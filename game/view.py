@@ -976,7 +976,7 @@ class View:
         for pos, control in level.gates.items():
             opening = float(gate_statuses[pos] != "closed")
             if control in level.receivers:
-                opening = float((control in powered_receivers and game.gate_wired(pos, state))
+                opening = float((control in powered_receivers and game.device_wired(pos, state))
                                 or gate_statuses[pos] == "held")
             if gate_statuses[pos] == "open" and control in self.plate_delays:
                 # 블록이 발판에 닿기 전까지 격자의 표시 위치를 유지한다.
@@ -1486,19 +1486,25 @@ class View:
         board = self.projection(game.level)
         state = game.state
         powered = (trace_magic(game.level, state)[1] if game.level.receivers else set())
+        paths = {wire.number: wire.path for wire in state.wires}
 
         def point(pos):
             x, y = board.screen(pos)
             return x, y - board.half_height * .48
 
         for index, circuit in enumerate(game.level.circuits, start=1):
-            connected = state.circuit == index
-            live = connected and (circuit.terminals[0] in powered or state.active)
+            connected = index in paths
+            target = circuit.terminals[1]
+            live = connected
+            if target in game.level.gates:
+                live = connected and game.gate_status(target, state, powered_receivers=powered) == "open"
+            elif target in game.level.traps:
+                live = connected and state.active
             bright = GOLD if index == 1 else TEAL
             color = bright if connected else (101, 83, 68)
             route = circuit.guide
             if connected and not circuit.gap:
-                route = state.wire_path
+                route = paths[index]
             for start, end in zip(route, route[1:]):
                 if not connected and (start, end) == circuit.gap:
                     continue
@@ -1517,19 +1523,28 @@ class View:
                     p.draw_circle(x, y, 10, *HUD_FILL, filled=True)
                     p.draw_circle(x, y, 10, *bright)
                     self.centered(x, y, str(index), 16, bright)
+            for relay_index, pos in enumerate(circuit.relays):
+                x, y = point(pos)
+                box(x - 9, y - 9, x + 9, y + 9, HUD_FILL)
+                box(x - 9, y - 9, x + 9, y + 9, bright, filled=False)
+                self.centered(x, y, chr(65 + relay_index), 16, bright)
 
     def blueprint_status(self, game, notice):
         if not notice:
-            if game.state.circuit:
+            if game.state.wires:
                 notice = "배선 연결됨"
-                if game.state.wire_path:
-                    notice += f" / 도선 {len(game.state.wire_path) - 1}/{game.level.wire_limit}칸"
+                if game.level.wire_limit is not None:
+                    length = sum(len(wire.path) - 1 for wire in game.state.wires)
+                    notice += f" / 도선 {length}/{game.level.wire_limit}칸"
             elif game.level.wire_limit is not None:
                 notice = f"벽과 붉은 X를 피해 배선 / 최대 {game.level.wire_limit}칸"
             else:
                 notice = game.blueprint_blocker() or "그림판에서 같은 번호의 단자를 잇고 Ctrl+S"
-        color = TEAL if game.state.circuit else GOLD
-        label = "마력 배선 완료" if game.state.active else f"B  마력 배선   |   {notice}"
+        if game.level.parallel_wires:
+            notice = f"회로 {len(game.state.wires)}/{len(game.level.circuits)}  /  {notice}"
+        color = TEAL if game.blueprint_complete(game.state) else GOLD
+        locked = game.state.active and game.trap_wires_required()
+        label = "마력 배선 완료" if locked else f"B  마력 배선   |   {notice}"
         right = WIDTH - 32
         left = right - self.text_width(label, 18) - 37
         bevel((left, BOARD_TOP + 8, right, BOARD_TOP + 42), HUD_FILL, HUD_EDGE)
@@ -1573,7 +1588,7 @@ class View:
             powered = origin in trace_magic(level, state)[1]
             title = f"마력 수신기  {level.device_labels[origin]}"
             status = "빛 수신 중" if powered else "빛 수신 대기"
-            if powered and not game.gate_wired(gate, state):
+            if powered and not game.device_wired(gate, state):
                 detail, color = "배선 필요 / B로 도면 열기", GOLD
             else:
                 gate_status = {"open": "열림", "held": "닫힘 대기", "closed": "닫힘"}[game.gate_status(gate)]
@@ -1798,9 +1813,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         feedback.replay = False
                         screen_changed = True
                     elif event.key in (p.SDLK_z, p.SDLK_BACKSPACE):
-                        prior_wiring = (game.state.circuit, game.state.wire_path)
+                        prior_wiring = game.state.wires
                         if game.undo():
-                            if blueprint_editor and (game.state.circuit, game.state.wire_path) != prior_wiring:
+                            if blueprint_editor and game.state.wires != prior_wiring:
                                 blueprint_editor.reset()
                                 blueprint_editor.notice = "배선을 되돌렸습니다. B로 도면을 다시 여세요."
                             view.reset_player()

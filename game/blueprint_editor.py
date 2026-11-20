@@ -6,6 +6,8 @@ from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
+from game.levels import Wire
+
 
 CELL = 52
 LEFT, TOP = 26, 116
@@ -43,7 +45,7 @@ def draw_terminals(draw, points, number, color, font):
         draw.text(terminal, str(number), fill=color, font=font, anchor="mm")
 
 
-def write_blueprint(path, level, selected, wire_path=()):
+def write_blueprint(path, level, wires):
     sheet = Image.new("RGB", paper_size(level), "#e9f1f6")
     draw = ImageDraw.Draw(sheet)
     title = ImageFont.truetype(FONT, 30)
@@ -55,7 +57,8 @@ def write_blueprint(path, level, selected, wire_path=()):
     routing = level.wire_limit is not None
     if routing:
         instruction = "검은 선으로 점을 가로세로 이어 같은 번호 단자를 연결하세요."
-        guide = f"벽과 붉은 X를 피해 한 쌍만 연결 / 최대 {level.wire_limit}칸 / Ctrl+S"
+        rule = "두 배선이 닿지 않게 연결" if level.parallel_wires else "벽과 붉은 X를 피해 연결"
+        guide = f"{rule} / 도선 최대 {level.wire_limit}칸 / Ctrl+S"
     else:
         instruction = "검은색 선 도구로 같은 번호 단자 2개를 잇고 Ctrl+S."
         guide = "저장하고 게임으로 돌아가 레버를 당기세요."
@@ -82,6 +85,10 @@ def write_blueprint(path, level, selected, wire_path=()):
         color = AMBER if index == 1 else TEAL
         if routing:
             draw_terminals(draw, tuple(map(paper_point, circuit.terminals)), index, color, small)
+            for relay_index, pos in enumerate(circuit.relays):
+                point = paper_point(pos)
+                draw.rounded_rectangle(circle(point, 11), radius=3, fill="white", outline=color, width=2)
+                draw.text(point, chr(65 + relay_index), fill=color, font=small, anchor="mm")
         elif circuit.gap:
             start, end = map(paper_point, circuit.gap)
             draw.line(tuple(map(paper_point, circuit.guide)), fill=color, width=5, joint="curve")
@@ -89,16 +96,20 @@ def write_blueprint(path, level, selected, wire_path=()):
                                    fill="white", outline="#b9cddc", width=2)
             draw.line((start, end), fill="#c6d7e3", width=2)
             draw_terminals(draw, (start, end), index, color, small)
-            if selected == index:
+            if any(wire.number == index for wire in wires):
                 draw.line((start, end), fill="black", width=5)
             for endpoint, label in zip(map(paper_point, circuit.terminals), circuit.labels):
                 x, y = endpoint
                 draw.rounded_rectangle((x - 43, y + 11, x + 43, y + 33), radius=5, fill="#25445b")
                 draw.text((x, y + 22), label, fill="white", font=small, anchor="mm")
-        draw.text((LEFT, height - 57 + (index - 1) * 24),
-                  f"{index}   {circuit.labels[0]}  /  {circuit.labels[1]}", font=body, fill=color)
-    if wire_path:
-        draw.line(tuple(map(paper_point, wire_path)), fill="black", width=5, joint="curve")
+        legend = f"{index}   {circuit.labels[0]}  /  {circuit.labels[1]}"
+        if circuit.relays:
+            relays = ", ".join(chr(65 + i) for i in range(len(circuit.relays)))
+            legend += f"  /  {relays} 순서로 경유" if len(circuit.relays) > 1 else f"  /  {relays} 경유"
+        draw.text((LEFT, height - 57 + (index - 1) * 24), legend, font=body, fill=color)
+    for wire in wires:
+        if wire.path:
+            draw.line(tuple(map(paper_point, wire.path)), fill="black", width=5, joint="curve")
     sheet.save(path, format="PNG")
 
 
@@ -117,7 +128,7 @@ def joined(ink, first, second, radius):
 def read_routed_circuit(black, readable_ink, level):
     bounds = (LEFT, TOP, LEFT + level.width * CELL, TOP + level.height * CELL)
     if not black.crop(bounds).getbbox():
-        return 0, ()
+        return ()
     blocked = level.walls | level.wire_blocks
     for pos in sorted(blocked, key=lambda pos: (pos[1], pos[0])):
         if black.crop(circle(paper_point(pos), CELL // 2 - 5)).getbbox():
@@ -137,43 +148,54 @@ def read_routed_circuit(black, readable_ink, level):
                 graph.setdefault(pos, set()).add(neighbor)
                 graph.setdefault(neighbor, set()).add(pos)
 
-    matches = [(index, circuit.terminals) for index, circuit in enumerate(level.circuits, start=1)
-               if set(circuit.terminals) <= graph.keys()]
-    if len(matches) > 1:
+    complete_pairs = sum(set(circuit.terminals) <= graph.keys() for circuit in level.circuits)
+    if not level.parallel_wires and complete_pairs > 1:
         raise ValueError("도선은 하나뿐입니다. 다른 회로의 선을 지우세요.")
-    if not matches:
+    if not complete_pairs:
         raise ValueError("같은 번호의 두 단자를 점을 따라 가로세로 이으세요.")
-    circuit, (start, end) = matches[0]
-    if any(pos in graph for other in level.circuits for pos in other.terminals if pos not in (start, end)):
-        raise ValueError("다른 번호의 단자를 지나갈 수 없습니다.")
-    ends = {pos for pos, links in graph.items() if len(links) == 1}
-    if ends != {start, end} or any(len(links) > 2 for links in graph.values()):
-        raise ValueError("갈라지거나 끊어진 선을 지우고 한 가닥으로 이으세요.")
+    if any(len(links) > 2 for links in graph.values()):
+        raise ValueError("가지가 갈라졌습니다. 두 선은 서로 닿지 않게 그리세요.")
 
-    route, seen = [start], {start}
-    while route[-1] != end:
-        remaining = graph[route[-1]] - seen
-        if not remaining:
-            break
-        pos = remaining.pop()
-        route.append(pos)
-        seen.add(pos)
-    if route[-1] != end or seen != graph.keys():
+    wires = []
+    used = set()
+    terminals = {pos for circuit in level.circuits for pos in circuit.terminals}
+    for number, circuit in enumerate(level.circuits, start=1):
+        start, end = circuit.terminals
+        if start not in graph or end not in graph:
+            continue
+        if len(graph[start]) != 1 or len(graph[end]) != 1:
+            raise ValueError("선은 단자에서 시작하고 끝나야 합니다.")
+        route, seen = [start], {start}
+        while route[-1] != end:
+            remaining = graph[route[-1]] - seen
+            if not remaining:
+                break
+            pos = remaining.pop()
+            route.append(pos)
+            seen.add(pos)
+        if route[-1] != end or seen & terminals != {start, end}:
+            raise ValueError("같은 번호끼리 연결하고 다른 번호의 단자를 피하세요.")
+        if tuple(pos for pos in route if pos in circuit.relays) != circuit.relays:
+            raise ValueError(f"{number}번 배선은 도면의 중계점을 표시된 순서로 지나야 합니다.")
+        used.update(seen)
+        wires.append(Wire(number, tuple(route)))
+    if used != graph.keys():
         raise ValueError("끊어진 구간을 잇고 떨어져 있는 선은 지우세요.")
-    length = len(route) - 1
+    length = sum(len(wire.path) - 1 for wire in wires)
     if length > level.wire_limit:
         raise ValueError(f"도선 {length}/{level.wire_limit}칸. 더 짧은 경로를 찾으세요.")
 
     # 인식한 경로의 바깥에 대각선, 추가 획 또는 끊긴 선이 남아 있으면 적용하지 않는다.
     corridor = Image.new("L", black.size)
     draw = ImageDraw.Draw(corridor)
-    points = tuple(map(paper_point, route))
-    draw.line(points, fill=255, width=ROUTING_CHANNEL * 2 + 1, joint="curve")
-    for point in points:
-        draw.ellipse(circle(point, ROUTING_CHANNEL), fill=255)
+    for wire in wires:
+        points = tuple(map(paper_point, wire.path))
+        draw.line(points, fill=255, width=ROUTING_CHANNEL * 2 + 1, joint="curve")
+        for point in points:
+            draw.ellipse(circle(point, ROUTING_CHANNEL), fill=255)
     if ImageChops.subtract(black.crop(bounds), corridor.crop(bounds)).getbbox():
         raise ValueError("점 사이에서 벗어난 선을 지우세요. 선 도구로 그리면 연결하기 쉬워요.")
-    return circuit, tuple(route)
+    return tuple(wires)
 
 
 def read_blueprint(path, level):
@@ -191,8 +213,8 @@ def read_blueprint(path, level):
         return read_routed_circuit(black, readable_ink, level)
     for index, circuit in enumerate(level.circuits, start=1):
         if circuit.gap and joined(readable_ink, *circuit.gap, CHANNEL):
-            return index, ()
-    return 0, ()
+            return (Wire(index),)
+    return ()
 
 
 def launch_paint(path):
@@ -220,7 +242,7 @@ class BlueprintEditor:
             if self.path is None or not self.path.exists():
                 self.serial += 1
                 path = Path(self.folder.name) / f"{game.level.title} 도면 {self.serial}.png"
-                write_blueprint(path, game.level, game.state.circuit, game.state.wire_path)
+                write_blueprint(path, game.level, game.state.wires)
                 self.stamp = self.file_stamp(path)
                 self.pending = None
                 self.path = path
@@ -251,17 +273,18 @@ class BlueprintEditor:
             return
         # 그림판이 쓰는 중인 파일을 읽지 않도록 두 번 확인한다.
         try:
-            circuit, path = read_blueprint(self.path, game.level)
+            wires = read_blueprint(self.path, game.level)
         except (OSError, Image.DecompressionBombError):
             self.notice = "도면을 읽을 수 없습니다. PNG로 다시 저장하세요."
         except ValueError as error:
             self.notice = str(error)
         else:
-            game.apply_circuit(circuit, path)
-            if circuit:
-                target = game.level.circuits[circuit - 1].labels[-1]
-                length = f" / 도선 {len(path) - 1}/{game.level.wire_limit}칸" if path else ""
-                self.notice = f"도면 반영 · {target} 연결{length}"
+            game.apply_wiring(wires)
+            if wires:
+                targets = ", ".join(game.level.circuits[wire.number - 1].labels[-1] for wire in wires)
+                length = sum(len(wire.path) - 1 for wire in wires if wire.path)
+                usage = f" / 도선 {length}/{game.level.wire_limit}칸" if length else ""
+                self.notice = f"도면 반영 · {targets} 연결{usage}"
             else:
                 self.notice = "도면 반영 · 연결된 단자가 없습니다."
         self.stamp = stamp

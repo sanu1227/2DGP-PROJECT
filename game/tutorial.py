@@ -141,7 +141,7 @@ def first_room_hint(game: Game) -> TutorialHint | None:
                             level.exit, "출구로 이동")
     if state.installed == level.traps:
         target = min(level.levers)
-        if level.circuits and not state.circuit:
+        if level.circuits and not state.wires:
             return TutorialHint(4, "마력 배선 복구", "B로 그림판 열기\n검은 선을 잇고 Ctrl+S",
                                 None, persistent=True)
         instruction = ("E로 가동. 가동하면 통과 불가."

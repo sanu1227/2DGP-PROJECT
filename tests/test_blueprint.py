@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw
 
 from game.blueprint_editor import BlueprintEditor, paper_point
 from game.blueprint_rooms import blueprint_rooms
-from game.levels import load_levels
+from game.levels import Wire, load_levels
 from game.model import Game
 from tests.solutions import SOLUTIONS
 
@@ -54,7 +54,7 @@ class BlueprintTests(unittest.TestCase):
         self.open(game)
         gap = game.level.circuits[0].gap
         self.save(game, [(gap, "black")])
-        self.assertEqual(game.state.circuit, 1)
+        self.assertEqual(game.state.wires, (Wire(1),))
         self.assertFalse(game.state.active)
         self.assertEqual(game.state.moves, 9)
         self.assertTrue(game.undo())
@@ -75,8 +75,7 @@ class BlueprintTests(unittest.TestCase):
         self.assertEqual(game.gate_status(warehouse), "open")
         self.assertEqual(game.gate_status(exit_gate), "closed")
         self.save(game, [(EXIT, "black")])
-        self.assertEqual(game.state.circuit, 1)
-        self.assertEqual(game.state.wire_path, WAREHOUSE)
+        self.assertEqual(game.state.wires, (Wire(1, WAREHOUSE),))
         self.assertIn("도선은 하나", self.editor.notice)
         self.play(game, 6, 62)
         self.assertEqual(game.gate_status(exit_gate), "closed")
@@ -94,15 +93,15 @@ class BlueprintTests(unittest.TestCase):
         self.open(game)
         self.save(game, [(leaking_shortcut, "black")])
         self.assertIn("붉은 X", self.editor.notice)
-        self.assertEqual(game.state.circuit, 0)
+        self.assertFalse(game.state.wires)
         self.save(game, [(leaking_shortcut, "white"), (long_detour, "black")])
         self.assertIn("12/11칸", self.editor.notice)
-        self.assertEqual(game.state.circuit, 0)
+        self.assertFalse(game.state.wires)
         self.save(game, [(long_detour, "white"), (WAREHOUSE, "black")])
-        self.assertEqual(game.state.wire_path, WAREHOUSE)
+        self.assertEqual(game.state.wires, (Wire(1, WAREHOUSE),))
         self.assertIn("10/11칸", self.editor.notice)
         self.save(game, [(WAREHOUSE, "white"), (WAREHOUSE_OTHER, "black")])
-        self.assertEqual(game.state.wire_path, WAREHOUSE_OTHER)
+        self.assertEqual(game.state.wires, (Wire(1, WAREHOUSE_OTHER),))
         self.assertTrue(game.undo())
-        self.assertEqual(game.state.wire_path, WAREHOUSE)
+        self.assertEqual(game.state.wires, (Wire(1, WAREHOUSE),))
         self.assertEqual(game.state.moves, 0)

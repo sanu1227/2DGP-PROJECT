@@ -3,7 +3,7 @@
 from copy import deepcopy
 from dataclasses import dataclass, field
 
-from game.levels import DIRECTIONS, Level, Pos, neighbors
+from game.levels import DIRECTIONS, Level, Pos, Wire, neighbors
 from game.magic import MIRROR_DIRECTIONS, MIRROR_LABELS
 from game.mechanics import trace_magic, fixed_devices
 
@@ -46,8 +46,7 @@ class State:
     echo: Echo | None = None
     replay_workers: dict[Pos, Pos] = field(default_factory=dict)
     recorded_stations: set[Pos] = field(default_factory=set)
-    circuit: int = 0
-    wire_path: tuple[Pos, ...] = ()
+    wires: tuple[Wire, ...] = ()
 
 
 class Game:
@@ -94,6 +93,8 @@ class Game:
         remaining_traps = len(level.traps - state.installed)
         remaining_posts = len(level.posts - state.soldiers)
         requirements = []
+        if not self.blueprint_complete(state):
+            requirements.append("B로 마력 배선 복구 필요")
         if remaining_traps:
             requirements.append(f"함정 {remaining_traps}개 설치 필요")
         elif level.traps and not state.active:
@@ -158,33 +159,37 @@ class Game:
         return True
 
     def blueprint_blocker(self) -> str | None:
-        if self.failed or self.state.cleared or self.state.active:
+        if self.failed or self.state.cleared or (self.state.active and self.trap_wires_required()):
             return "이제 이 도면은 수정할 수 없습니다."
-        if self.state.installed != self.level.traps:
+        if (any(circuit.gap for circuit in self.level.circuits)
+                and self.state.installed != self.level.traps):
             return "함정 부품을 먼저 설치하세요."
         return None
 
-    def apply_circuit(self, circuit: int, wire_path: tuple[Pos, ...] = ()) -> bool:
+    def blueprint_complete(self, state: State) -> bool:
+        required = len(self.level.circuits) if self.level.parallel_wires else int(bool(self.level.circuits))
+        return len(state.wires) >= required
+
+    def trap_wires_required(self) -> bool:
+        return any(circuit.terminals[1] in self.level.traps for circuit in self.level.circuits)
+
+    def apply_wiring(self, wires: tuple[Wire, ...]) -> bool:
         """도면 변경은 되돌릴 수 있으며 이동 횟수와 인부의 턴을 소비하지 않는다."""
-        blocker = self.blueprint_blocker()
-        if blocker or not self.level.circuits:
+        if self.blueprint_blocker() or not self.level.circuits or wires == self.state.wires:
             return False
-        if not 0 <= circuit <= len(self.level.circuits):
+        numbers = {wire.number for wire in wires}
+        if len(numbers) != len(wires) or not all(1 <= number <= len(self.level.circuits) for number in numbers):
             raise ValueError("도면에 없는 회로입니다.")
-        if self.level.wire_limit is not None and circuit and not wire_path:
-            raise ValueError("배선 경로가 필요합니다.")
-        if (self.state.circuit, self.state.wire_path) == (circuit, wire_path):
-            return False
         self.history.append(self.state)
         self.state = deepcopy(self.state)
-        self.state.circuit = circuit
-        self.state.wire_path = wire_path
+        self.state.wires = wires
+        self.state.cleared = self.state.player == self.level.exit and not self.exit_requirements()
         return True
 
-    def gate_wired(self, pos: Pos, state: State) -> bool:
+    def device_wired(self, pos: Pos, state: State) -> bool:
         for index, circuit in enumerate(self.level.circuits, start=1):
             if circuit.terminals[1] == pos:
-                return state.circuit == index
+                return any(wire.number == index for wire in state.wires)
         return True
 
     def context_action(self) -> str:
@@ -225,14 +230,14 @@ class Game:
         if control in self.level.receivers:
             if powered_receivers is None:
                 powered_receivers = trace_magic(self.level, state)[1]
-            powered = control in powered_receivers and self.gate_wired(pos, state)
+            powered = control in powered_receivers
         elif control in self.level.echo_links:
             powered = self.echo_pressed(pos, state)
         elif control in self.level.jobs:
             powered = control in state.workers
         else:
             powered = self.plate_pressed(control, state)
-        if powered:
+        if powered and self.device_wired(pos, state):
             return "open"
         if state.player == pos or pos in state.items:
             return "held"
@@ -260,6 +265,8 @@ class Game:
         for target in neighbors(pos):
             if target in self.level.benches:
                 stored = state.bench_bones.get(target, 0)
+                if not self.device_wired(target, state):
+                    return None, "B로 작업대에 전원을 연결하세요.", target
                 if state.carrying == "bone":
                     return "deliver", "E: 뼈 납품·병사 조립" if stored else "E: 뼈 납품 (1/2)", target
                 nearby_hint = nearby_hint or f"뼈 묶음을 가져오세요. ({stored}/2)"
@@ -315,7 +322,7 @@ class Game:
             return "send_bone", "E: 연결된 배출구로 뼈 보내기"
         if pos in self.level.traps:
             if pos in state.installed:
-                if self.level.circuits and not state.circuit:
+                if self.trap_wires_required() and not self.blueprint_complete(state):
                     return None, "B로 마력 배선을 복구하세요."
                 return None, "이미 설치했습니다. 레버로 가동하세요."
             if state.carrying != "part":
@@ -334,7 +341,7 @@ class Game:
                 return None, "함정이 이미 가동되었습니다."
             if state.installed != self.level.traps:
                 return None, "모든 함정을 먼저 설치하세요."
-            if self.level.circuits and not state.circuit:
+            if self.trap_wires_required() and not self.blueprint_complete(state):
                 return None, "B로 도면을 펼쳐 함정 회로를 이으세요."
             if any(pos in state.items for pos in self.level.traps):
                 return None, "함정 위의 물건을 먼저 치우세요."
@@ -400,6 +407,8 @@ class Game:
                 state.player = destination
                 return True, "한 칸 이동했습니다."
             if destination in self.level.gates:
+                if not self.device_wired(destination, state):
+                    return False, "B로 도면을 열어 이 문의 배선을 연결하세요."
                 control = self.level.gates[destination]
                 if control in self.level.timed_echoes:
                     actor = "해골 인부" if control in state.replay_workers else "분신"

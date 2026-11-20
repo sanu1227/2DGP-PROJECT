@@ -14,12 +14,19 @@ class Circuit:
     terminals: tuple[Pos, Pos]
     labels: tuple[str, str]
     gap: tuple[Pos, Pos] | None = None
+    relays: tuple[Pos, ...] = ()
 
     @property
     def guide(self) -> tuple[Pos, ...]:
         if self.gap is None:
             return ()
         return self.terminals[0], *self.gap, self.terminals[1]
+
+
+@dataclass(frozen=True)
+class Wire:
+    number: int
+    path: tuple[Pos, ...] = ()
 
 
 DIRECTIONS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
@@ -66,6 +73,7 @@ class Level:
     circuits: tuple[Circuit, ...] = ()
     wire_limit: int | None = None
     wire_blocks: frozenset[Pos] = frozenset()
+    parallel_wires: bool = False
 
     @property
     def solid_devices(self) -> frozenset[Pos]:
