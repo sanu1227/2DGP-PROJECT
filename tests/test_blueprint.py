@@ -109,7 +109,7 @@ class BlueprintTests(unittest.TestCase):
                        (2, 3), (2, 2), (3, 2), (3, 3), (3, 4), (4, 4))
         self.open(game)
         self.save(game, [(leaking_shortcut, "black")])
-        self.assertIn("붉은 X", self.editor.notice)
+        self.assertIn("회색 칸", self.editor.notice)
         self.assertFalse(game.state.wires)
         self.save(game, [(leaking_shortcut, "white"), (long_detour, "black")])
         self.assertIn("12/11칸", self.editor.notice)

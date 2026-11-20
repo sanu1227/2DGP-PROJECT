@@ -1557,9 +1557,9 @@ class View:
                     length = sum(len(wire.path) - 1 for wire in game.state.wires)
                     notice += f" / 도선 {length}/{game.level.wire_limit}칸"
             elif game.level.wire_limit is not None:
-                notice = f"벽과 붉은 X를 피해 배선 / 최대 {game.level.wire_limit}칸"
+                notice = f"단자 위치 확인 / 최대 {game.level.wire_limit}칸"
             else:
-                notice = game.blueprint_blocker() or "그림판에서 같은 번호의 단자를 잇고 Ctrl+S"
+                notice = game.blueprint_blocker() or "그림판에서 빈 원 두 개를 잇고 Ctrl+S"
         if game.level.parallel_wires:
             connected = len(game.state.wires) - len(blocked)
             notice = f"회로 {connected}/{len(game.level.circuits)}  /  {notice}"

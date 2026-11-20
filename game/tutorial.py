@@ -44,7 +44,7 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
         if any(circuit.gap for circuit in level.circuits):
             lessons.append(DeviceLesson("blueprint", "수리공의 마력 배선",
                                         "부품을 설치한 뒤 B를 누르면 실제 그림판이 열려요.\n"
-                                        "검은색 선 도구로 같은 번호의 두 단자를 이어요.\n"
+                                        "그림판의 빈 원 두 개를 검은 선으로 이어요.\n"
                                         "Ctrl+S로 저장하면 던전에 배선이 생겨요.", min(level.traps)))
             lever_hint = "배선을 저장한 뒤 게임으로 돌아와요.\n함정을 건너 레버에서 E를 누르면 가동돼요."
         elif any(circuit.terminals[1] in level.traps for circuit in level.circuits):
@@ -118,24 +118,23 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
 def routing_lesson(level: Level) -> DeviceLesson:
     circuit = level.circuits[0]
     target = circuit.terminals[1]
-    start, end = circuit.labels
-    lines = ["B로 그림판을 열고 검은 선으로 점을 가로세로 이어요."]
+    lines = ["게임에서 같은 번호의 단자를 확인하고 B로 그림판을 열어요.",
+             "같은 위치의 원을 검은 선으로 가로세로 이어요."]
     if level.parallel_wires:
-        lines.extend(("1번은 출구 통로 문, 2번은 보관실 문을 제어해요.",
-                      f"1번은 A를 지나고, 두 선은 서로 닿지 않게 합계 {level.wire_limit}칸 안으로 이어요."))
+        lines.append(f"1번은 A를 지나고, 두 선은 서로 닿지 않게 합계 {level.wire_limit}칸 이내로 이어요.")
     elif len(level.circuits) > 1:
-        lines.extend((f"창고 문과 출구 문을 한 번에 하나씩, {level.wire_limit}칸 이내로 이어요.",
-                      "창고 문으로 가는 1번 선은 A를 지나야 해요.",
-                      "다른 문을 연결할 때는 기존 선을 흰색으로 지워요."))
+        lines.extend((f"한 번에 한 쌍만 {level.wire_limit}칸 이내로 이어요. 1번 선은 A를 지나요.",
+                      "배선을 바꿀 때는 기존 선을 흰색으로 지워요."))
     else:
-        lines.extend((f"{start}에서 {end}까지 배선하세요.",
-                      f"벽과 붉은 X를 피해 {level.wire_limit}칸 이내로 이어요."))
+        lines.append(f"{level.wire_limit}칸 이내로 이어요.")
         if len(circuit.relays) > 1:
-            lines.append("발판에서 문으로 가며 A, B를 차례로 지나야 해요.")
+            lines.append("발판에서 시작해 A, B를 차례로 지나야 해요.")
         elif circuit.relays:
-            lines.append("중간에 A 중계점을 지나야 해요.")
+            lines.append("A 중계점을 지나야 해요.")
     if level.receivers or level.rubble:
-        lines.append("게임 안의 거울, 광원, 수신기, 잔해를 피해서 그리세요.")
+        lines.append("회색 칸과 게임 속 장치를 피해요.")
+    else:
+        lines.append("회색 칸은 피하세요.")
     lines.append("그림판에서 Ctrl+S로 저장하면 게임에 반영돼요.")
     return DeviceLesson("routed_wiring", "이 방의 마력 배선", "\n".join(lines), target)
 

@@ -10,14 +10,13 @@ from game.levels import Wire
 
 
 CELL = 52
-LEFT, TOP = 26, 116
+LEFT = TOP = 26
 PAD = 13
 CHANNEL = 20
 ROUTING_CHANNEL = 17
-FONT = Path(__file__).resolve().parents[1] / "assets" / "fonts" / "Jua-Regular.ttf"
-INK = (29, 60, 82)
-AMBER = (174, 99, 24)
-TEAL = (0, 108, 109)
+GRID = "#c9cdcf"
+BLOCKED = "#e0e2e3"
+MARKER = "#62686c"
 
 
 def paper_point(pos):
@@ -26,7 +25,7 @@ def paper_point(pos):
 
 
 def paper_size(level):
-    return max(540, 2 * LEFT + level.width * CELL), TOP + level.height * CELL + 65
+    return 2 * LEFT + level.width * CELL, 2 * TOP + level.height * CELL
 
 
 def circle(center, radius):
@@ -39,77 +38,37 @@ def channel_box(start, end, radius=CHANNEL):
     return min(xs) - radius, min(ys) - radius, max(xs) + radius + 1, max(ys) + radius + 1
 
 
-def draw_terminals(draw, points, number, color, font):
-    for terminal in points:
-        draw.ellipse(circle(terminal, PAD), fill="white", outline=color, width=3)
-        draw.text(terminal, str(number), fill=color, font=font, anchor="mm")
-
-
 def write_blueprint(path, level, wires):
-    sheet = Image.new("RGB", paper_size(level), "#e9f1f6")
+    """도면은 격자와 통과 가능 여부만 보여 주고 연결 단서는 게임에 둔다."""
+    sheet = Image.new("RGB", paper_size(level), "white")
     draw = ImageDraw.Draw(sheet)
-    title = ImageFont.truetype(FONT, 30)
-    body = ImageFont.truetype(FONT, 19)
-    small = ImageFont.truetype(FONT, 16)
-    width, height = sheet.size
-    draw.rectangle((0, 0, width, 53), fill="#25445b")
-    draw.text((LEFT, 13), f"마력 배선도  /  {level.title}", font=title, fill="white")
+    font = ImageFont.load_default(size=14)
     routing = level.wire_limit is not None
-    if routing:
-        instruction = "검은 선으로 점을 가로세로 이어 같은 번호 단자를 연결하세요."
-        if level.parallel_wires:
-            guide = f"벽과 X를 피해 두 선을 따로 연결 / 합계 {level.wire_limit}칸 / Ctrl+S"
-        else:
-            pair_rule = " 한 쌍만" if len(level.circuits) > 1 else ""
-            guide = f"벽과 붉은 X를 피해{pair_rule} 연결 / 최대 {level.wire_limit}칸 / Ctrl+S"
-    else:
-        instruction = "검은색 선 도구로 같은 번호 단자 2개를 잇고 Ctrl+S."
-        guide = "저장하고 게임으로 돌아가 레버를 당기세요."
-    draw.text((LEFT, 65), instruction, font=body, fill=INK)
-    draw.text((LEFT, 89), guide, font=small, fill=INK)
-    for y, row in enumerate(level.rows):
-        for x, tile in enumerate(row):
+    blocked = level.walls | level.wire_blocks
+    for y in range(level.height):
+        draw.text((LEFT // 2, paper_point((0, y))[1]), str(y + 1), font=font, fill=MARKER, anchor="mm")
+        for x in range(level.width):
             sx, sy = LEFT + x * CELL, TOP + y * CELL
-            leak = (x, y) in level.wire_blocks
-            fill = "#f5d6d3" if leak else "#b4c5d2" if tile == "#" else "#f1f6fa"
-            draw.rectangle((sx, sy, sx + CELL, sy + CELL), fill=fill, outline="#b9cddc")
-            center_x, center_y = paper_point((x, y))
-            if leak:
-                draw.line((center_x - 9, center_y - 9, center_x + 9, center_y + 9), fill="#982e2e", width=4)
-                draw.line((center_x - 9, center_y + 9, center_x + 9, center_y - 9), fill="#982e2e", width=4)
-            elif routing:
-                if y == 0 or x == 0:
-                    number = x + 1 if y == 0 else y + 1
-                    draw.text((center_x, center_y), str(number), font=small, fill=INK, anchor="mm")
-                elif tile != "#":
-                    draw.ellipse(circle((center_x, center_y), 6), outline="#8bafc3", width=2)
+            pos = (x, y)
+            draw.rectangle((sx, sy, sx + CELL, sy + CELL),
+                           fill=BLOCKED if pos in blocked else "white", outline=GRID)
+            if routing and pos not in blocked:
+                draw.ellipse(circle(paper_point(pos), 3), fill=GRID)
+    for x in range(level.width):
+        draw.text((paper_point((x, 0))[0], TOP // 2), str(x + 1), font=font, fill=MARKER, anchor="mm")
 
     for index, circuit in enumerate(level.circuits, start=1):
-        color = AMBER if index == 1 else TEAL
-        if routing:
-            draw_terminals(draw, tuple(map(paper_point, circuit.terminals)), index, color, small)
-            for relay_index, pos in enumerate(circuit.relays):
-                point = paper_point(pos)
-                draw.rounded_rectangle(circle(point, 11), radius=3, fill="white", outline=color, width=2)
-                draw.text(point, chr(65 + relay_index), fill=color, font=small, anchor="mm")
-        elif circuit.gap:
+        if circuit.gap:
             start, end = map(paper_point, circuit.gap)
-            draw.line(tuple(map(paper_point, circuit.guide)), fill=color, width=5, joint="curve")
-            draw.rounded_rectangle(channel_box(start, end), radius=14,
-                                   fill="white", outline="#b9cddc", width=2)
-            draw.line((start, end), fill="#c6d7e3", width=2)
-            draw_terminals(draw, (start, end), index, color, small)
-            if any(wire.number == index for wire in wires):
-                draw.line((start, end), fill="black", width=5)
-            for endpoint, label in zip(map(paper_point, circuit.terminals), circuit.labels):
-                x, y = endpoint
-                draw.rounded_rectangle((x - 43, y + 11, x + 43, y + 33), radius=5, fill="#25445b")
-                draw.text((x, y + 22), label, fill="white", font=small, anchor="mm")
-        legend = f"{index}   {circuit.labels[0]}  /  {circuit.labels[1]}"
-        if circuit.relays:
-            relays = ", ".join(chr(65 + i) for i in range(len(circuit.relays)))
-            legend += f"  /  {relays} 순서로 경유" if len(circuit.relays) > 1 else f"  /  {relays} 경유"
-        draw.text((LEFT, height - 57 + (index - 1) * 24), legend, font=body, fill=color)
+            source, target = map(paper_point, circuit.terminals)
+            draw.line((source, start), fill=MARKER, width=4)
+            draw.line((end, target), fill=MARKER, width=4)
+        for terminal in circuit.gap or circuit.terminals:
+            draw.ellipse(circle(paper_point(terminal), PAD), fill="white", outline=MARKER, width=2)
+        for pos in circuit.relays:
+            draw.rectangle(circle(paper_point(pos), 10), fill="white", outline=MARKER, width=2)
+        if circuit.gap and any(wire.number == index for wire in wires):
+            draw.line((start, end), fill="black", width=5)
     for wire in wires:
         if wire.path:
             draw.line(tuple(map(paper_point, wire.path)), fill="black", width=5, joint="curve")
@@ -136,7 +95,7 @@ def read_routed_circuit(black, readable_ink, level):
     for pos in sorted(blocked, key=lambda pos: (pos[1], pos[0])):
         if black.crop(circle(paper_point(pos), CELL // 2 - 5)).getbbox():
             x, y = pos
-            raise ValueError(f"{y + 1}행 {x + 1}열의 벽이나 붉은 X를 피하세요.")
+            raise ValueError(f"{y + 1}행 {x + 1}열의 회색 칸을 피하세요.")
 
     graph = {}
     for y in range(level.height):
@@ -155,7 +114,7 @@ def read_routed_circuit(black, readable_ink, level):
     if not level.parallel_wires and complete_pairs > 1:
         raise ValueError("도선은 하나뿐입니다. 다른 회로의 선을 지우세요.")
     if not complete_pairs:
-        raise ValueError("같은 번호의 두 단자를 점을 따라 가로세로 이으세요.")
+        raise ValueError("게임에서 번호가 같은 단자 두 곳을 확인하고 가로세로 이으세요.")
     if any(len(links) > 2 for links in graph.values()):
         raise ValueError("가지가 갈라졌습니다. 두 선은 서로 닿지 않게 그리세요.")
 
@@ -179,7 +138,7 @@ def read_routed_circuit(black, readable_ink, level):
         if route[-1] != end or seen & terminals != {start, end}:
             raise ValueError("같은 번호끼리 연결하고 다른 번호의 단자를 피하세요.")
         if tuple(pos for pos in route if pos in circuit.relays) != circuit.relays:
-            raise ValueError(f"{number}번 배선은 도면의 중계점을 표시된 순서로 지나야 합니다.")
+            raise ValueError(f"{number}번 배선은 게임에 표시된 순서대로 중계점을 지나야 합니다.")
         used.update(seen)
         wires.append(Wire(number, tuple(route)))
     if used != graph.keys():
