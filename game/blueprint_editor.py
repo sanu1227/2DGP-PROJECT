@@ -57,8 +57,11 @@ def write_blueprint(path, level, wires):
     routing = level.wire_limit is not None
     if routing:
         instruction = "검은 선으로 점을 가로세로 이어 같은 번호 단자를 연결하세요."
-        rule = "두 배선이 닿지 않게 연결" if level.parallel_wires else "벽과 붉은 X를 피해 연결"
-        guide = f"{rule} / 도선 최대 {level.wire_limit}칸 / Ctrl+S"
+        if level.parallel_wires:
+            guide = f"벽과 X를 피해 두 선을 따로 연결 / 합계 {level.wire_limit}칸 / Ctrl+S"
+        else:
+            pair_rule = " 한 쌍만" if len(level.circuits) > 1 else ""
+            guide = f"벽과 붉은 X를 피해{pair_rule} 연결 / 최대 {level.wire_limit}칸 / Ctrl+S"
     else:
         instruction = "검은색 선 도구로 같은 번호 단자 2개를 잇고 Ctrl+S."
         guide = "저장하고 게임으로 돌아가 레버를 당기세요."

@@ -9,6 +9,7 @@ from game.blueprint_editor import BlueprintEditor, paper_point
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import Wire, load_levels
 from game.model import Game
+from game.tutorial import device_introductions
 from tests.solutions import SOLUTIONS
 
 
@@ -16,6 +17,21 @@ WAREHOUSE = ((3, 5), (2, 5), (2, 4), (1, 4), (1, 3), (1, 2),
              (2, 2), (3, 2), (3, 3), (4, 3), (4, 4))
 WAREHOUSE_OTHER = WAREHOUSE[:2] + ((1, 5),) + WAREHOUSE[3:]
 EXIT = ((3, 1), (2, 1), (1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (2, 5), (2, 6), (2, 7))
+WORKER_ROUTE = ((1, 1), (1, 2), (2, 2), (3, 2), (3, 1), (4, 1), (4, 2), (4, 3))
+PALACE_EXIT = ((4, 7), (4, 6), (4, 5), (5, 5), (5, 6), (6, 6), (7, 6))
+PALACE_STORAGE = ((9, 4), (8, 4), (8, 3), (8, 2), (8, 1), (9, 1))
+
+# 배선 없이는 실패하는 실제 이동 또는 상호작용 바로 전에 그림판 저장을 재생한다.
+WIRING_TURNS = {
+    "stage_02": {7: ((1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (2, 5), (3, 5))},
+    "stage_03": {53: ((4, 2), (3, 2), (2, 2), (1, 2), (1, 3), (1, 4), (1, 5), (2, 5), (3, 5), (4, 5))},
+    "stage_04": {35: ((1, 6), (1, 7), (2, 7), (3, 7), (3, 6), (3, 5), (4, 5),
+                      (5, 5), (6, 5), (7, 5), (8, 5))},
+    "stage_06": {13: ((1, 5), (1, 4), (2, 4), (3, 4), (4, 4), (5, 4), (5, 5), (5, 6),
+                      (5, 7), (6, 7), (7, 7), (8, 7))},
+    "stage_07": {8: WORKER_ROUTE},
+    "stage_08": {8: PALACE_EXIT, 47: PALACE_STORAGE},
+}
 
 
 class BlueprintTests(unittest.TestCase):
@@ -105,3 +121,52 @@ class BlueprintTests(unittest.TestCase):
         self.assertTrue(game.undo())
         self.assertEqual(game.state.wires, (Wire(1, WAREHOUSE),))
         self.assertEqual(game.state.moves, 0)
+
+    def test_new_rooms_have_briefings_and_require_paint_to_clear(self):
+        briefings = device_introductions(self.levels)
+        for level in self.levels:
+            with self.subTest(room=level.id):
+                self.assertTrue(level.circuits)
+                self.assertTrue({"blueprint", "routed_wiring"} & {page.kind for page in briefings[level.id]})
+                if level.id not in WIRING_TURNS:
+                    continue  # 정비실과 배수로는 위에서 별도로 완주한다.
+                self.editor.reset()
+                game = Game(level)
+                changes = WIRING_TURNS[level.id]
+                for turn, action in enumerate(SOLUTIONS[level.id], 1):
+                    if turn in changes:
+                        self.assertFalse(game.act(action))
+                        self.assertIn("B로", game.message)
+                        if self.editor.path is None:
+                            self.open(game)
+                        workers, echo = game.state.replay_workers.copy(), game.state.echo
+                        previous_count = len(game.state.wires)
+                        self.save(game, [(changes[turn], "black")])
+                        self.assertEqual(len(game.state.wires), previous_count + 1, self.editor.notice)
+                        self.assertEqual(game.state.moves, turn - 1)
+                        self.assertEqual(game.state.replay_workers, workers)
+                        self.assertEqual(game.state.echo, echo)
+                    self.assertTrue(game.act(action), (turn, game.message))
+                self.assertTrue(game.state.cleared)
+
+    def test_ordered_relays_and_shared_budget_are_enforced(self):
+        game = Game(self.levels[6])
+        skip_b = WORKER_ROUTE[:4] + WORKER_ROUTE[-2:]
+        self.open(game)
+        self.save(game, [(skip_b, "black")])
+        self.assertIn("중계점", self.editor.notice)
+        self.assertFalse(game.state.wires)
+
+        game = Game(self.levels[7])
+        self.editor.reset()
+        self.open(game)
+        long_exit = PALACE_EXIT[:1] + ((3, 7), (3, 6)) + PALACE_EXIT[1:]
+        self.save(game, [(long_exit, "black")])
+        self.assertEqual(game.state.wires, (Wire(1, long_exit),))
+        self.assertFalse(game.blueprint_complete(game.state))
+        self.save(game, [(PALACE_STORAGE, "black")])
+        self.assertIn("13/11칸", self.editor.notice)
+        self.assertEqual(game.state.wires, (Wire(1, long_exit),))
+        self.save(game, [(long_exit, "white"), (PALACE_EXIT, "black")])
+        self.assertTrue(game.blueprint_complete(game.state))
+        self.assertEqual(game.state.wires, (Wire(1, PALACE_EXIT), Wire(2, PALACE_STORAGE)))

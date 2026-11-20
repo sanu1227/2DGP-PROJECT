@@ -41,12 +41,14 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
     if level.traps and level.levers:
         lessons.append(DeviceLesson("trap", "함정", "부품을 들고 함정 칸에서 설치해요.", min(level.traps)))
         lever_hint = "함정을 모두 설치한 뒤 레버 칸에서\n빈손으로 레버를 당겨요."
-        if level.circuits:
+        if any(circuit.gap for circuit in level.circuits):
             lessons.append(DeviceLesson("blueprint", "수리공의 마력 배선",
                                         "부품을 설치한 뒤 B를 누르면 실제 그림판이 열려요.\n"
                                         "검은색 선 도구로 같은 번호의 두 단자를 이어요.\n"
                                         "Ctrl+S로 저장하면 던전에 배선이 생겨요.", min(level.traps)))
             lever_hint = "배선을 저장한 뒤 게임으로 돌아와요.\n함정을 건너 레버에서 E를 누르면 가동돼요."
+        elif any(circuit.terminals[1] in level.traps for circuit in level.circuits):
+            lever_hint = "함정을 설치하고 도면에서 이어 주세요.\n게임 안에서 레버를 당기면 함정이 가동돼요."
         lessons.append(DeviceLesson("trap", "가동 레버", lever_hint, min(level.levers)))
     if level.benches and level.posts:
         lessons.extend((
@@ -83,16 +85,10 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
         lessons.append(DeviceLesson("fixed_mirror", "고정 거울", "빈손으로 거울 옆 칸에 서서 돌려요.\n"
                                     "빛은 거울의 화살표 방향으로 나가요.", min(fixed)))
     if level.receivers:
-        receiver_hint = ("빛이 닿은 수신기가 전원을 공급해요.\n전원이 들어온 수신기와 배선으로 이은 문이 열려요."
-                         if level.circuits else "빛이 수신기에 닿아 있는 동안 연결문이 열려요.")
+        receiver_hint = ("빛이 닿은 수신기가 문에 전원을 공급해요.\n도면에 표시된 문은 배선도 연결돼 있어야 해요."
+                         if level.receivers & {circuit.terminals[0] for circuit in level.circuits}
+                         else "빛이 수신기에 닿아 있는 동안 연결문이 열려요.")
         lessons.append(DeviceLesson("receiver", "빛 수신기", receiver_hint, min(level.receivers)))
-        if level.wire_limit is not None:
-            lessons.append(DeviceLesson("rewiring", "도면에서 배선 경로 찾기",
-                                        "B로 도면을 열고 격자 점을 가로세로 이어 같은 번호를 연결해요.\n"
-                                        f"벽과 붉은 X를 피하고, 갈림 없이 {level.wire_limit}칸 안에 이어요.\n"
-                                        "1번은 창고 문, 2번은 출구 문이에요. 한 쌍만 연결해요.\n"
-                                        "문을 바꿀 때는 기존 선을 흰색으로 지우고 다시 그린 뒤 Ctrl+S.",
-                                        level.circuits[0].terminals[1]))
     if level.echo_links:
         station = min(level.echo_links)
         workers = level.replay_workers if state is None else state.replay_workers
@@ -114,7 +110,32 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
     if winches:
         lessons.append(DeviceLesson("winch", "작업 윈치", "병사를 들고 윈치 칸에서 배치해요.\n"
                                     "배치한 인부가 연결문을 열어 둬요.", min(winches)))
+    if level.wire_limit is not None:
+        lessons.append(routing_lesson(level))
     return tuple(lessons)
+
+
+def routing_lesson(level: Level) -> DeviceLesson:
+    circuit = level.circuits[0]
+    target = circuit.terminals[1]
+    start, end = circuit.labels
+    lines = ["B로 그림판을 열고 검은 선으로 점을 가로세로 이어요."]
+    if level.parallel_wires:
+        lines.extend(("1번은 출구 통로 문, 2번은 보관실 문을 제어해요.",
+                      f"1번은 A를 지나고, 두 선은 서로 닿지 않게 합계 {level.wire_limit}칸 안으로 이어요."))
+    elif len(level.circuits) > 1:
+        lines.extend(("창고 문과 출구 문은 한 번에 하나만 연결해요.",
+                      f"벽과 붉은 X를 피해 {level.wire_limit}칸 이내로 이어요.",
+                      "다른 문을 연결할 때는 기존 선을 흰색으로 지워요."))
+    else:
+        lines.extend((f"{start}에서 {end}까지 배선하세요.",
+                      f"벽과 붉은 X를 피해 {level.wire_limit}칸 이내로 이어요."))
+        if len(circuit.relays) > 1:
+            lines.append("발판에서 문으로 가며 A, B를 차례로 지나야 해요.")
+        elif circuit.relays:
+            lines.append("중간에 A 중계점을 지나야 해요.")
+    lines.append("그림판에서 Ctrl+S로 저장하면 게임에 반영돼요.")
+    return DeviceLesson("routed_wiring", "이 방의 마력 배선", "\n".join(lines), target)
 
 
 def device_introductions(levels):
@@ -123,7 +144,8 @@ def device_introductions(levels):
     introductions = {}
     for level in levels:
         lessons = device_lessons(level)
-        introductions[level.id] = tuple(lesson for lesson in lessons if lesson.kind not in known)
+        introductions[level.id] = tuple(lesson for lesson in lessons
+                                         if lesson.kind == "routed_wiring" or lesson.kind not in known)
         known.update(lesson.kind for lesson in lessons)
     return introductions
 
