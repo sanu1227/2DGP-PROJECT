@@ -47,6 +47,7 @@ class State:
     replay_workers: dict[Pos, Pos] = field(default_factory=dict)
     recorded_stations: set[Pos] = field(default_factory=set)
     circuit: int = 0
+    wire_path: tuple[Pos, ...] = ()
 
 
 class Game:
@@ -163,23 +164,26 @@ class Game:
             return "함정 부품을 먼저 설치하세요."
         return None
 
-    def apply_circuit(self, circuit: int) -> bool:
+    def apply_circuit(self, circuit: int, wire_path: tuple[Pos, ...] = ()) -> bool:
         """도면 변경은 되돌릴 수 있으며 이동 횟수와 인부의 턴을 소비하지 않는다."""
         blocker = self.blueprint_blocker()
         if blocker or not self.level.circuits:
             return False
         if not 0 <= circuit <= len(self.level.circuits):
             raise ValueError("도면에 없는 회로입니다.")
-        if self.state.circuit == circuit:
+        if self.level.wire_limit is not None and circuit and not wire_path:
+            raise ValueError("배선 경로가 필요합니다.")
+        if (self.state.circuit, self.state.wire_path) == (circuit, wire_path):
             return False
         self.history.append(self.state)
         self.state = deepcopy(self.state)
         self.state.circuit = circuit
+        self.state.wire_path = wire_path
         return True
 
     def gate_wired(self, pos: Pos, state: State) -> bool:
         for index, circuit in enumerate(self.level.circuits, start=1):
-            if circuit.path[-1] == pos:
+            if circuit.terminals[1] == pos:
                 return state.circuit == index
         return True
 

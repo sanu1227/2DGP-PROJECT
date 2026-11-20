@@ -1493,10 +1493,13 @@ class View:
 
         for index, circuit in enumerate(game.level.circuits, start=1):
             connected = state.circuit == index
-            live = connected and (circuit.path[0] in powered or state.active)
+            live = connected and (circuit.terminals[0] in powered or state.active)
             bright = GOLD if index == 1 else TEAL
             color = bright if connected else (101, 83, 68)
-            for start, end in zip(circuit.path, circuit.path[1:]):
+            route = circuit.guide
+            if connected and not circuit.gap:
+                route = state.wire_path
+            for start, end in zip(route, route[1:]):
                 if not connected and (start, end) == circuit.gap:
                     continue
                 x, y = point(start)
@@ -1506,14 +1509,23 @@ class View:
                     line(x, y + offset, end_x, end_y + offset, color)
                 if live:
                     line(x, y, end_x, end_y, INK)
-            for pos in circuit.gap:
+            for pos in circuit.gap or circuit.terminals:
                 x, y = point(pos)
-                diamond(x, y, 8, 8, HUD_FILL, color)
+                if circuit.gap:
+                    diamond(x, y, 8, 8, HUD_FILL, color)
+                else:
+                    p.draw_circle(x, y, 10, *HUD_FILL, filled=True)
+                    p.draw_circle(x, y, 10, *bright)
+                    self.centered(x, y, str(index), 16, bright)
 
     def blueprint_status(self, game, notice):
         if not notice:
             if game.state.circuit:
                 notice = "배선 연결됨"
+                if game.state.wire_path:
+                    notice += f" / 도선 {len(game.state.wire_path) - 1}/{game.level.wire_limit}칸"
+            elif game.level.wire_limit is not None:
+                notice = f"벽과 붉은 X를 피해 배선 / 최대 {game.level.wire_limit}칸"
             else:
                 notice = game.blueprint_blocker() or "그림판에서 같은 번호의 단자를 잇고 Ctrl+S"
         color = TEAL if game.state.circuit else GOLD
@@ -1561,8 +1573,11 @@ class View:
             powered = origin in trace_magic(level, state)[1]
             title = f"마력 수신기  {level.device_labels[origin]}"
             status = "빛 수신 중" if powered else "빛 수신 대기"
-            gate_status = {"open": "열림", "held": "닫힘 대기", "closed": "닫힘"}[game.gate_status(gate)]
-            detail, color = f"연결문 {gate_status}", TEAL if powered else GOLD
+            if powered and not game.gate_wired(gate, state):
+                detail, color = "배선 필요 / B로 도면 열기", GOLD
+            else:
+                gate_status = {"open": "열림", "held": "닫힘 대기", "closed": "닫힘"}[game.gate_status(gate)]
+                detail, color = f"연결문 {gate_status}", TEAL if powered else GOLD
         else:
             echo = state.echo
             active = echo and echo.origin == origin
@@ -1783,9 +1798,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         feedback.replay = False
                         screen_changed = True
                     elif event.key in (p.SDLK_z, p.SDLK_BACKSPACE):
-                        prior_circuit = game.state.circuit
+                        prior_wiring = (game.state.circuit, game.state.wire_path)
                         if game.undo():
-                            if blueprint_editor and game.state.circuit != prior_circuit:
+                            if blueprint_editor and (game.state.circuit, game.state.wire_path) != prior_wiring:
                                 blueprint_editor.reset()
                                 blueprint_editor.notice = "배선을 되돌렸습니다. B로 도면을 다시 여세요."
                             view.reset_player()

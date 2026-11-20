@@ -86,12 +86,13 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
         receiver_hint = ("빛이 닿은 수신기가 전원을 공급해요.\n전원이 들어온 수신기와 배선으로 이은 문이 열려요."
                          if level.circuits else "빛이 수신기에 닿아 있는 동안 연결문이 열려요.")
         lessons.append(DeviceLesson("receiver", "빛 수신기", receiver_hint, min(level.receivers)))
-        if len(level.circuits) > 1:
-            lessons.append(DeviceLesson("rewiring", "마력 배선으로 문 바꾸기",
-                                        "B로 그림판을 열고 검은 선으로 같은 번호를 이어요.\n"
-                                        "1번은 창고 문, 2번은 출구 문이에요. 한 쌍만 연결할 수 있어요.\n"
-                                        "문을 바꿀 때는 기존 선을 흰색으로 지우고 새로 이은 뒤 Ctrl+S.",
-                                        level.circuits[0].path[-1]))
+        if level.wire_limit is not None:
+            lessons.append(DeviceLesson("rewiring", "도면에서 배선 경로 찾기",
+                                        "B로 도면을 열고 격자 점을 가로세로 이어 같은 번호를 연결해요.\n"
+                                        f"벽과 붉은 X를 피하고, 갈림 없이 {level.wire_limit}칸 안에 이어요.\n"
+                                        "1번은 창고 문, 2번은 출구 문이에요. 한 쌍만 연결해요.\n"
+                                        "문을 바꿀 때는 기존 선을 흰색으로 지우고 다시 그린 뒤 Ctrl+S.",
+                                        level.circuits[0].terminals[1]))
     if level.echo_links:
         station = min(level.echo_links)
         workers = level.replay_workers if state is None else state.replay_workers
