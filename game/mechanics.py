@@ -19,6 +19,17 @@ def beam_obstacles(level, state, rubble=None):
     return level.walls | state.soldiers | level.sources.keys() | blocks
 
 
+def wire_obstructions(level, state, wire):
+    """도면에 없는 돌출 장치를 현재 방 상태에서 찾아 배선을 끊는다."""
+    equipment = {pos: "광원" for pos in level.sources}
+    equipment.update({pos: "수신기" for pos in level.receivers})
+    equipment.update({pos: "거울" for pos in mirror_cells(level, state)})
+    equipment.update({pos: "잔해" for pos in state.rubble})
+    circuit = level.circuits[wire.number - 1]
+    path = wire.path or circuit.guide
+    return tuple((pos, equipment[pos]) for pos in path[1:-1] if pos in equipment)
+
+
 def trace_magic(level, state):
     """마력 광선의 선분과 작동 수신기. 순환 경로도 유한하게 끝낸다.
 

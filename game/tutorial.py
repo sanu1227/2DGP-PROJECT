@@ -124,8 +124,8 @@ def routing_lesson(level: Level) -> DeviceLesson:
         lines.extend(("1번은 출구 통로 문, 2번은 보관실 문을 제어해요.",
                       f"1번은 A를 지나고, 두 선은 서로 닿지 않게 합계 {level.wire_limit}칸 안으로 이어요."))
     elif len(level.circuits) > 1:
-        lines.extend(("창고 문과 출구 문은 한 번에 하나만 연결해요.",
-                      f"벽과 붉은 X를 피해 {level.wire_limit}칸 이내로 이어요.",
+        lines.extend((f"창고 문과 출구 문을 한 번에 하나씩, {level.wire_limit}칸 이내로 이어요.",
+                      "창고 문으로 가는 1번 선은 A를 지나야 해요.",
                       "다른 문을 연결할 때는 기존 선을 흰색으로 지워요."))
     else:
         lines.extend((f"{start}에서 {end}까지 배선하세요.",
@@ -134,6 +134,8 @@ def routing_lesson(level: Level) -> DeviceLesson:
             lines.append("발판에서 문으로 가며 A, B를 차례로 지나야 해요.")
         elif circuit.relays:
             lines.append("중간에 A 중계점을 지나야 해요.")
+    if level.receivers or level.rubble:
+        lines.append("게임 안의 거울, 광원, 수신기, 잔해를 피해서 그리세요.")
     lines.append("그림판에서 Ctrl+S로 저장하면 게임에 반영돼요.")
     return DeviceLesson("routed_wiring", "이 방의 마력 배선", "\n".join(lines), target)
 

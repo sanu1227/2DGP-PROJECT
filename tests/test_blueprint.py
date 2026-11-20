@@ -8,17 +8,18 @@ from PIL import Image, ImageDraw
 from game.blueprint_editor import BlueprintEditor, paper_point
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import Wire, load_levels
+from game.mechanics import trace_magic, wire_obstructions
 from game.model import Game
 from game.tutorial import device_introductions
 from tests.solutions import SOLUTIONS
 
 
-WAREHOUSE = ((3, 5), (2, 5), (2, 4), (1, 4), (1, 3), (1, 2),
-             (2, 2), (3, 2), (3, 3), (4, 3), (4, 4))
-WAREHOUSE_OTHER = WAREHOUSE[:2] + ((1, 5),) + WAREHOUSE[3:]
-EXIT = ((3, 1), (2, 1), (1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (2, 5), (2, 6), (2, 7))
+WAREHOUSE = ((3, 5), (2, 5), (2, 4), (2, 3), (3, 3), (3, 4), (4, 4))
+WAREHOUSE_OTHER = WAREHOUSE[:2] + ((1, 5), (1, 4)) + WAREHOUSE[2:]
+WAREHOUSE_SHORTCUT = ((3, 5), (3, 4), (3, 3), (4, 3), (4, 4))
+EXIT = ((3, 1), (2, 1), (2, 2), (2, 3), (2, 4), (2, 5), (2, 6), (2, 7))
 WORKER_ROUTE = ((1, 1), (1, 2), (2, 2), (3, 2), (3, 1), (4, 1), (4, 2), (4, 3))
-PALACE_EXIT = ((4, 7), (4, 6), (4, 5), (5, 5), (5, 6), (6, 6), (7, 6))
+PALACE_EXIT = ((4, 7), (4, 6), (5, 6), (5, 5), (6, 5), (7, 5), (7, 6))
 PALACE_STORAGE = ((9, 4), (8, 4), (8, 3), (8, 2), (8, 1), (9, 1))
 
 # 배선 없이는 실패하는 실제 이동 또는 상호작용 바로 전에 그림판 저장을 재생한다.
@@ -27,8 +28,7 @@ WIRING_TURNS = {
     "stage_03": {53: ((4, 2), (3, 2), (2, 2), (1, 2), (1, 3), (1, 4), (1, 5), (2, 5), (3, 5), (4, 5))},
     "stage_04": {35: ((1, 6), (1, 7), (2, 7), (3, 7), (3, 6), (3, 5), (4, 5),
                       (5, 5), (6, 5), (7, 5), (8, 5))},
-    "stage_06": {13: ((1, 5), (1, 4), (2, 4), (3, 4), (4, 4), (5, 4), (5, 5), (5, 6),
-                      (5, 7), (6, 7), (7, 7), (8, 7))},
+    "stage_06": {13: ((1, 5), (2, 5), (3, 5), (4, 5), (5, 5), (5, 6), (5, 7), (6, 7), (7, 7), (8, 7))},
     "stage_07": {8: WORKER_ROUTE},
     "stage_08": {8: PALACE_EXIT, 47: PALACE_STORAGE},
 }
@@ -104,8 +104,9 @@ class BlueprintTests(unittest.TestCase):
 
     def test_sewer_checks_route_constraints_and_undo_restores_the_drawn_path(self):
         game = Game(self.levels[4])
-        leaking_shortcut = ((3, 5), (3, 4), (4, 4))
-        long_detour = WAREHOUSE_OTHER[:6] + ((1, 1), (2, 1)) + WAREHOUSE_OTHER[6:]
+        leaking_shortcut = ((3, 5), (2, 5), (1, 5), (1, 4), (1, 3))
+        long_detour = ((3, 5), (3, 6), (2, 6), (2, 5), (1, 5), (1, 4), (2, 4),
+                       (2, 3), (2, 2), (3, 2), (3, 3), (3, 4), (4, 4))
         self.open(game)
         self.save(game, [(leaking_shortcut, "black")])
         self.assertIn("붉은 X", self.editor.notice)
@@ -115,12 +116,43 @@ class BlueprintTests(unittest.TestCase):
         self.assertFalse(game.state.wires)
         self.save(game, [(long_detour, "white"), (WAREHOUSE, "black")])
         self.assertEqual(game.state.wires, (Wire(1, WAREHOUSE),))
-        self.assertIn("10/11칸", self.editor.notice)
+        self.assertIn("6/11칸", self.editor.notice)
         self.save(game, [(WAREHOUSE, "white"), (WAREHOUSE_OTHER, "black")])
         self.assertEqual(game.state.wires, (Wire(1, WAREHOUSE_OTHER),))
         self.assertTrue(game.undo())
         self.assertEqual(game.state.wires, (Wire(1, WAREHOUSE),))
         self.assertEqual(game.state.moves, 0)
+
+    def test_room_objects_interrupt_saved_wires_and_moving_them_restores_the_circuit(self):
+        game = Game(self.levels[4])
+        receiver, warehouse = game.level.circuits[0].terminals
+        self.open(game)
+        self.save(game, [(EXIT, "black")])
+        self.assertEqual(wire_obstructions(game.level, game.state, game.state.wires[0]), (((2, 2), "거울"),))
+
+        self.save(game, [(EXIT, "white"), (WAREHOUSE, "black")])
+        saved = game.state.wires
+        self.assertEqual(wire_obstructions(game.level, game.state, saved[0]), (((3, 3), "잔해"),))
+        self.assertFalse(game.blueprint_complete(game.state))
+        self.play(game, 0, 6)
+        self.assertEqual(game.state.wires, saved)
+        self.assertTrue(game.blueprint_complete(game.state))
+        self.assertEqual(game.gate_status(warehouse), "open")
+
+        self.save(game, [(WAREHOUSE, "white"), (WAREHOUSE_SHORTCUT, "black")])
+        self.assertEqual(game.state.wires, (Wire(1, WAREHOUSE_SHORTCUT),))
+        self.assertIn(receiver, trace_magic(game.level, game.state)[1])
+        self.assertEqual(wire_obstructions(game.level, game.state, game.state.wires[0]), (((4, 3), "잔해"),))
+        self.assertEqual(game.gate_status(warehouse), "closed")
+        self.assertFalse(game.ready_to_exit)
+        self.assertTrue(game.undo())
+        self.assertEqual(game.gate_status(warehouse), "open")
+
+        # 고정 광원도 도면에는 찍히지 않지만 실제 배선을 막는다.
+        over_source = EXIT[:2] + ((1, 1), (1, 2)) + EXIT[2:]
+        self.save(game, [(WAREHOUSE_SHORTCUT, "white"), (over_source, "black")])
+        self.assertEqual(game.state.wires, (Wire(2, over_source),))
+        self.assertEqual(wire_obstructions(game.level, game.state, game.state.wires[0]), (((1, 2), "광원"),))
 
     def test_new_rooms_have_briefings_and_require_paint_to_clear(self):
         briefings = device_introductions(self.levels)
@@ -158,6 +190,7 @@ class BlueprintTests(unittest.TestCase):
         self.assertFalse(game.state.wires)
 
         game = Game(self.levels[7])
+        self.play(game, 0, 7)
         self.editor.reset()
         self.open(game)
         long_exit = PALACE_EXIT[:1] + ((3, 7), (3, 6)) + PALACE_EXIT[1:]

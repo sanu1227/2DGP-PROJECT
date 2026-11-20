@@ -21,7 +21,7 @@ from game.layout import (
 from game.front_end import FrontEnd, bevel
 from game.device_links import device_links, draw_link_line
 from game.tutorial import device_introductions, first_room_hint
-from game.mechanics import fixed_devices, mirror_axis, mirror_cells, trace_magic
+from game.mechanics import fixed_devices, mirror_axis, mirror_cells, trace_magic, wire_obstructions
 from game.optics import TOPDOWN_SOURCE_REACH, trace_display_magic
 from game.play_menu import PlayClock, PlayMenu
 from game.stage_feedback import StageFeedback
@@ -1297,6 +1297,8 @@ class View:
             self.text(sx - width / 2 + 5, sy - 17, label, 16, color)
             self.hit_regions.append((pos, (sx - width / 2, sy - 28, sx + width / 2, sy - 6)))
         self.highlight_chute_pair(game, projection)
+        if level.circuits:
+            self.draw_circuits(game, projection)
         self.interaction_markers(game, projection)
         if self.show_coordinates:
             self.coordinate_overlay(level, projection)
@@ -1482,11 +1484,11 @@ class View:
             axes = "x 오른쪽 / y 아래" if self.top_down else "x 오른쪽 아래 / y 왼쪽 아래"
             self.text(32, 27, f"F2 좌표 · {axes}", 16, MUTED)
 
-    def draw_circuits(self, game):
-        board = self.projection(game.level)
+    def draw_circuits(self, game, board):
         state = game.state
         powered = (trace_magic(game.level, state)[1] if game.level.receivers else set())
         paths = {wire.number: wire.path for wire in state.wires}
+        blocks = {wire.number: dict(wire_obstructions(game.level, state, wire)) for wire in state.wires}
 
         def point(pos):
             x, y = board.screen(pos)
@@ -1494,14 +1496,15 @@ class View:
 
         for index, circuit in enumerate(game.level.circuits, start=1):
             connected = index in paths
+            obstructions = blocks.get(index, {})
             target = circuit.terminals[1]
-            live = connected
+            live = connected and not obstructions
             if target in game.level.gates:
                 live = connected and game.gate_status(target, state, powered_receivers=powered) == "open"
             elif target in game.level.traps:
-                live = connected and state.active
+                live = connected and state.active and not obstructions
             bright = GOLD if index == 1 else TEAL
-            color = bright if connected else (101, 83, 68)
+            color = (175, 131, 108) if obstructions else bright if connected else (101, 83, 68)
             route = circuit.guide
             if connected and not circuit.gap:
                 route = paths[index]
@@ -1510,6 +1513,11 @@ class View:
                     continue
                 x, y = point(start)
                 end_x, end_y = point(end)
+                dx, dy = end_x - x, end_y - y
+                if start in obstructions:
+                    x, y = x + .24 * dx, y + .24 * dy
+                if end in obstructions:
+                    end_x, end_y = end_x - .24 * dx, end_y - .24 * dy
                 for offset in (-1, 0, 1):
                     line(x + offset, y, end_x + offset, end_y, color)
                     line(x, y + offset, end_x, end_y + offset, color)
@@ -1528,9 +1536,21 @@ class View:
                 box(x - 9, y - 9, x + 9, y + 9, HUD_FILL)
                 box(x - 9, y - 9, x + 9, y + 9, bright, filled=False)
                 self.centered(x, y, chr(65 + relay_index), 16, bright)
+            for pos in obstructions:
+                x, y = point(pos)
+                p.draw_circle(x, y, 13, *HUD_FILL, filled=True)
+                p.draw_circle(x, y, 13, *RED)
+                for offset in (-1, 0, 1):
+                    line(x - 5, y - 5 + offset, x + 5, y + 5 + offset, RED)
+                    line(x - 5, y + 5 + offset, x + 5, y - 5 + offset, RED)
 
-    def blueprint_status(self, game, notice):
-        if not notice:
+    def blueprint_status(self, game, notice, *, invalid=False):
+        blocked = [(wire.number, stops[0]) for wire in game.state.wires
+                   if (stops := wire_obstructions(game.level, game.state, wire))]
+        if blocked and not invalid:
+            number, ((x, y), equipment) = blocked[0]
+            notice = f"{number}번 배선 차단 / {y + 1}행 {x + 1}열 {equipment}"
+        elif not notice:
             if game.state.wires:
                 notice = "배선 연결됨"
                 if game.level.wire_limit is not None:
@@ -1541,8 +1561,9 @@ class View:
             else:
                 notice = game.blueprint_blocker() or "그림판에서 같은 번호의 단자를 잇고 Ctrl+S"
         if game.level.parallel_wires:
-            notice = f"회로 {len(game.state.wires)}/{len(game.level.circuits)}  /  {notice}"
-        color = TEAL if game.blueprint_complete(game.state) else GOLD
+            connected = len(game.state.wires) - len(blocked)
+            notice = f"회로 {connected}/{len(game.level.circuits)}  /  {notice}"
+        color = RED if blocked or invalid else TEAL if game.blueprint_complete(game.state) else GOLD
         locked = game.state.active and game.trap_wires_required()
         label = "마력 배선 완료" if locked else f"B  마력 배선   |   {notice}"
         right = WIDTH - 32
@@ -1632,8 +1653,6 @@ class View:
             self.navigation.cancel()
         box(0, 0, WIDTH, HEIGHT, room_background(scene_for(game.level)))
         self.board(game)
-        if game.level.circuits:
-            self.draw_circuits(game)
         if game.state.recording and game.state.replay_workers:
             draw_recording_progress(game, self.projection(game.level), self.echo_motion, self.now())
         self.tutorial_overlay(game)
@@ -1867,7 +1886,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     play_menu.draw(view, game)
                 else:
                     if game.level.circuits and not (game.failed or game.state.cleared):
-                        view.blueprint_status(game, blueprint_editor.notice)
+                        view.blueprint_status(game, blueprint_editor.notice, invalid=blueprint_editor.invalid_drawing)
                     feedback.draw(view, game, index, len(levels))
             else:
                 front_end.draw(view)

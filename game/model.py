@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from game.levels import DIRECTIONS, Level, Pos, Wire, neighbors
 from game.magic import MIRROR_DIRECTIONS, MIRROR_LABELS
-from game.mechanics import trace_magic, fixed_devices
+from game.mechanics import trace_magic, fixed_devices, wire_obstructions
 
 
 ITEM_NAMES = {"part": "함정 부품", "bone": "뼈 묶음", "soldier": "해골 병사"}
@@ -168,7 +168,8 @@ class Game:
 
     def blueprint_complete(self, state: State) -> bool:
         required = len(self.level.circuits) if self.level.parallel_wires else int(bool(self.level.circuits))
-        return len(state.wires) >= required
+        connected = sum(not wire_obstructions(self.level, state, wire) for wire in state.wires)
+        return connected >= required
 
     def trap_wires_required(self) -> bool:
         return any(circuit.terminals[1] in self.level.traps for circuit in self.level.circuits)
@@ -189,7 +190,8 @@ class Game:
     def device_wired(self, pos: Pos, state: State) -> bool:
         for index, circuit in enumerate(self.level.circuits, start=1):
             if circuit.terminals[1] == pos:
-                return any(wire.number == index for wire in state.wires)
+                return any(wire.number == index and not wire_obstructions(self.level, state, wire)
+                           for wire in state.wires)
         return True
 
     def context_action(self) -> str:

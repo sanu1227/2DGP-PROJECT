@@ -20,12 +20,12 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
             Circuit(((1, 6), (8, 5)), ("P3 발판", "부품 창고 문")),
         ), wire_limit=12, wire_blocks=frozenset({(2, 6), (4, 6)})),
         "stage_05": dict(circuits=(
-            Circuit(((3, 5), (4, 4)), ("M1 수신기", "창고 문")),
+            Circuit(((3, 5), (4, 4)), ("M1 수신기", "창고 문"), relays=((3, 3),)),
             Circuit(((3, 1), (2, 7)), ("M2 수신기", "출구 문")),
-        ), wire_limit=11, wire_blocks=frozenset({(2, 3), (3, 4)})),
+        ), wire_limit=11, wire_blocks=frozenset({(1, 3)})),
         "stage_06": dict(circuits=(
-            Circuit(((1, 5), (8, 7)), ("M1 수신기", "남쪽 정비실 문"), relays=((5, 4),)),
-        ), wire_limit=12, wire_blocks=frozenset({(4, 5), (6, 6)})),
+            Circuit(((1, 5), (8, 7)), ("M1 수신기", "남쪽 정비실 문"), relays=((5, 6),)),
+        ), wire_limit=12, wire_blocks=frozenset({(6, 6)})),
         "stage_07": dict(circuits=(
             Circuit(((1, 1), (4, 3)), ("J1 인부 발판", "첫 번째 인부 문"), relays=((1, 2), (4, 1))),
         ), wire_limit=9, wire_blocks=frozenset({(2, 1)})),

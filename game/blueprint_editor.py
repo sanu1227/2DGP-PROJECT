@@ -235,8 +235,10 @@ class BlueprintEditor:
         self.stamp = self.pending = None
         self.next_check = 0.0
         self.notice = ""
+        self.invalid_drawing = False
 
     def open(self, game):
+        self.invalid_drawing = False
         blocker = game.blueprint_blocker()
         if blocker:
             self.notice = blocker
@@ -279,15 +281,18 @@ class BlueprintEditor:
             wires = read_blueprint(self.path, game.level)
         except (OSError, Image.DecompressionBombError):
             self.notice = "도면을 읽을 수 없습니다. PNG로 다시 저장하세요."
+            self.invalid_drawing = True
         except ValueError as error:
             self.notice = str(error)
+            self.invalid_drawing = True
         else:
+            self.invalid_drawing = False
             game.apply_wiring(wires)
             if wires:
                 targets = ", ".join(game.level.circuits[wire.number - 1].labels[-1] for wire in wires)
                 length = sum(len(wire.path) - 1 for wire in wires if wire.path)
                 usage = f" / 도선 {length}/{game.level.wire_limit}칸" if length else ""
-                self.notice = f"도면 반영 · {targets} 연결{usage}"
+                self.notice = f"도면 반영 · {targets} 배선{usage}"
             else:
                 self.notice = "도면 반영 · 연결된 단자가 없습니다."
         self.stamp = stamp
