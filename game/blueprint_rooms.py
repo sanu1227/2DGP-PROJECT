@@ -1,4 +1,4 @@
-"""기존 방 배치에 마력 배선을 추가하는 시범 모드."""
+"""정비실과 배수로의 마력 배선 배치."""
 
 from dataclasses import replace
 
