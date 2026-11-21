@@ -25,9 +25,7 @@ def wire_obstructions(level, state, wire):
     equipment.update({pos: "수신기" for pos in level.receivers})
     equipment.update({pos: "거울" for pos in mirror_cells(level, state)})
     equipment.update({pos: "잔해" for pos in state.rubble})
-    circuit = level.circuits[wire.number - 1]
-    path = wire.path or circuit.guide
-    return tuple((pos, equipment[pos]) for pos in path[1:-1] if pos in equipment)
+    return tuple((pos, equipment[pos]) for pos in wire.path[1:-1] if pos in equipment)
 
 
 def trace_magic(level, state):

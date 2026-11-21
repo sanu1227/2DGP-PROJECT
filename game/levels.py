@@ -10,23 +10,16 @@ Pos = tuple[int, int]
 
 
 @dataclass(frozen=True)
-class Circuit:
-    terminals: tuple[Pos, Pos]
-    labels: tuple[str, str]
-    gap: tuple[Pos, Pos] | None = None
-    relays: tuple[Pos, ...] = ()
+class Wire:
+    path: tuple[Pos, ...]
 
     @property
-    def guide(self) -> tuple[Pos, ...]:
-        if self.gap is None:
-            return ()
-        return self.terminals[0], *self.gap, self.terminals[1]
+    def plate(self) -> Pos:
+        return self.path[0]
 
-
-@dataclass(frozen=True)
-class Wire:
-    number: int
-    path: tuple[Pos, ...] = ()
+    @property
+    def gate(self) -> Pos:
+        return self.path[-1]
 
 
 DIRECTIONS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
@@ -54,7 +47,8 @@ class Level:
     posts: frozenset[Pos]
     initial_items: dict[Pos, str]
     plates: frozenset[Pos] = frozenset()
-    gates: dict[Pos, Pos] = field(default_factory=dict)
+    # None인 문은 현재 도면에 연결된 무게 발판을 제어원으로 쓴다.
+    gates: dict[Pos, Pos | None] = field(default_factory=dict)
     device_labels: dict[Pos, str] = field(default_factory=dict)
     chutes: dict[Pos, Pos] = field(default_factory=dict)
     mirrors: frozenset[Pos] = frozenset()
@@ -70,10 +64,14 @@ class Level:
     mirror_directions: dict[Pos, str] = field(default_factory=dict)
     movable_mirrors: frozenset[Pos] = frozenset()
     rubble_track: frozenset[Pos] = frozenset()
-    circuits: tuple[Circuit, ...] = ()
+    paint_plates: frozenset[Pos] = frozenset()
     wire_limit: int | None = None
     wire_blocks: frozenset[Pos] = frozenset()
-    parallel_wires: bool = False
+    wire_slots: int = 1
+
+    @property
+    def paint_gates(self) -> frozenset[Pos]:
+        return frozenset(gate for gate, control in self.gates.items() if control is None)
 
     @property
     def solid_devices(self) -> frozenset[Pos]:

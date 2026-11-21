@@ -187,7 +187,7 @@ class PlayMenu:
                 ("일시정지 / 계속하기", "Esc"),
             )
             spacing = 45
-            if game.level.circuits:
+            if game.level.paint_plates:
                 controls += (("마력 배선", "B로 그림판 열기 / Ctrl+S로 저장"),)
                 spacing = 41
             for i, (label, keys) in enumerate(controls):

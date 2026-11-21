@@ -976,8 +976,7 @@ class View:
         for pos, control in level.gates.items():
             opening = float(gate_statuses[pos] != "closed")
             if control in level.receivers:
-                opening = float((control in powered_receivers and game.device_wired(pos, state))
-                                or gate_statuses[pos] == "held")
+                opening = float(control in powered_receivers or gate_statuses[pos] == "held")
             if gate_statuses[pos] == "open" and control in self.plate_delays:
                 # 블록이 발판에 닿기 전까지 격자의 표시 위치를 유지한다.
                 opening = self.plate_delays[control][1]
@@ -1297,7 +1296,7 @@ class View:
             self.text(sx - width / 2 + 5, sy - 17, label, 16, color)
             self.hit_regions.append((pos, (sx - width / 2, sy - 28, sx + width / 2, sy - 6)))
         self.highlight_chute_pair(game, projection)
-        if level.circuits:
+        if level.paint_plates:
             self.draw_circuits(game, projection)
         self.interaction_markers(game, projection)
         if self.show_coordinates:
@@ -1486,31 +1485,16 @@ class View:
 
     def draw_circuits(self, game, board):
         state = game.state
-        powered = (trace_magic(game.level, state)[1] if game.level.receivers else set())
-        paths = {wire.number: wire.path for wire in state.wires}
-        blocks = {wire.number: dict(wire_obstructions(game.level, state, wire)) for wire in state.wires}
 
         def point(pos):
             x, y = board.screen(pos)
             return x, y - board.half_height * .48
 
-        for index, circuit in enumerate(game.level.circuits, start=1):
-            connected = index in paths
-            obstructions = blocks.get(index, {})
-            target = circuit.terminals[1]
-            live = connected and not obstructions
-            if target in game.level.gates:
-                live = connected and game.gate_status(target, state, powered_receivers=powered) == "open"
-            elif target in game.level.traps:
-                live = connected and state.active and not obstructions
-            bright = GOLD if index == 1 else TEAL
-            color = (175, 131, 108) if obstructions else bright if connected else (101, 83, 68)
-            route = circuit.guide
-            if connected and not circuit.gap:
-                route = paths[index]
-            for start, end in zip(route, route[1:]):
-                if not connected and (start, end) == circuit.gap:
-                    continue
+        for index, wire in enumerate(state.wires):
+            obstructions = dict(wire_obstructions(game.level, state, wire))
+            live = game.gate_status(wire.gate, state) == "open"
+            color = (175, 131, 108) if obstructions else (GOLD, TEAL)[index % 2]
+            for start, end in zip(wire.path, wire.path[1:]):
                 x, y = point(start)
                 end_x, end_y = point(end)
                 dx, dy = end_x - x, end_y - y
@@ -1523,19 +1507,6 @@ class View:
                     line(x, y + offset, end_x, end_y + offset, color)
                 if live:
                     line(x, y, end_x, end_y, INK)
-            for pos in circuit.gap or circuit.terminals:
-                x, y = point(pos)
-                if circuit.gap:
-                    diamond(x, y, 8, 8, HUD_FILL, color)
-                else:
-                    p.draw_circle(x, y, 10, *HUD_FILL, filled=True)
-                    p.draw_circle(x, y, 10, *bright)
-                    self.centered(x, y, str(index), 16, bright)
-            for relay_index, pos in enumerate(circuit.relays):
-                x, y = point(pos)
-                box(x - 9, y - 9, x + 9, y + 9, HUD_FILL)
-                box(x - 9, y - 9, x + 9, y + 9, bright, filled=False)
-                self.centered(x, y, chr(65 + relay_index), 16, bright)
             for pos in obstructions:
                 x, y = point(pos)
                 p.draw_circle(x, y, 13, *HUD_FILL, filled=True)
@@ -1543,29 +1514,39 @@ class View:
                 for offset in (-1, 0, 1):
                     line(x - 5, y - 5 + offset, x + 5, y + 5 + offset, RED)
                     line(x - 5, y + 5 + offset, x + 5, y - 5 + offset, RED)
+        for pos in game.level.paint_plates:
+            x, y = point(pos)
+            color = TEAL if game.plate_pressed(pos) else GOLD
+            box(x - 11, y - 9, x + 11, y + 8, HUD_FILL)
+            box(x - 8, y - 2, x + 8, y + 5, color, filled=False)
+            line(x - 9, y - 6, x + 9, y - 6, color)
+        for pos in game.level.paint_gates:
+            x, y = point(pos)
+            color = TEAL if game.gate_status(pos) == "open" else GOLD
+            box(x - 9, y - 11, x + 9, y + 11, HUD_FILL)
+            box(x - 6, y - 8, x + 6, y + 8, color, filled=False)
+            for offset in (-2, 2):
+                line(x + offset, y - 8, x + offset, y + 8, color)
 
     def blueprint_status(self, game, notice, *, invalid=False):
-        blocked = [(wire.number, stops[0]) for wire in game.state.wires
+        blocked = [(game.level.device_labels[wire.gate], stops[0]) for wire in game.state.wires
                    if (stops := wire_obstructions(game.level, game.state, wire))]
         if blocked and not invalid:
-            number, ((x, y), equipment) = blocked[0]
-            notice = f"{number}번 배선 차단 / {y + 1}행 {x + 1}열 {equipment}"
+            door, ((x, y), equipment) = blocked[0]
+            notice = f"{door} 차단 / {y + 1}행 {x + 1}열 {equipment}"
         elif not notice:
             if game.state.wires:
                 notice = "배선 연결됨"
                 if game.level.wire_limit is not None:
                     length = sum(len(wire.path) - 1 for wire in game.state.wires)
                     notice += f" / 도선 {length}/{game.level.wire_limit}칸"
-            elif game.level.wire_limit is not None:
-                notice = f"단자 위치 확인 / 최대 {game.level.wire_limit}칸"
             else:
-                notice = game.blueprint_blocker() or "그림판에서 빈 원 두 개를 잇고 Ctrl+S"
-        if game.level.parallel_wires:
+                notice = f"발판과 문 연결 / 최대 {game.level.wire_limit}칸"
+        if game.level.wire_slots > 1:
             connected = len(game.state.wires) - len(blocked)
-            notice = f"회로 {connected}/{len(game.level.circuits)}  /  {notice}"
+            notice = f"연결 {connected}/{game.level.wire_slots}  /  {notice}"
         color = RED if blocked or invalid else TEAL if game.blueprint_complete(game.state) else GOLD
-        locked = game.state.active and game.trap_wires_required()
-        label = "마력 배선 완료" if locked else f"B  마력 배선   |   {notice}"
+        label = f"B  마력 배선   |   {notice}"
         right = WIDTH - 32
         left = right - self.text_width(label, 18) - 37
         bevel((left, BOARD_TOP + 8, right, BOARD_TOP + 42), HUD_FILL, HUD_EDGE)
@@ -1609,11 +1590,8 @@ class View:
             powered = origin in trace_magic(level, state)[1]
             title = f"마력 수신기  {level.device_labels[origin]}"
             status = "빛 수신 중" if powered else "빛 수신 대기"
-            if powered and not game.device_wired(gate, state):
-                detail, color = "배선 필요 / B로 도면 열기", GOLD
-            else:
-                gate_status = {"open": "열림", "held": "닫힘 대기", "closed": "닫힘"}[game.gate_status(gate)]
-                detail, color = f"연결문 {gate_status}", TEAL if powered else GOLD
+            gate_status = {"open": "열림", "held": "닫힘 대기", "closed": "닫힘"}[game.gate_status(gate)]
+            detail, color = f"연결문 {gate_status}", TEAL if powered else GOLD
         else:
             echo = state.echo
             active = echo and echo.origin == origin
@@ -1683,7 +1661,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         feedback = StageFeedback()
         introductions = device_introductions(levels)
         game = Game(levels[index])
-        if any(level.circuits for level in levels):
+        if any(level.paint_plates for level in levels):
             from game.blueprint_editor import BlueprintEditor
 
             blueprint_editor = BlueprintEditor()
@@ -1819,10 +1797,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                                 ready_at = view.motion[2] + view.move_seconds if view.motion else now
                                 view.navigation.start(game, target, now, ready_at=ready_at)
                 elif event.type == p.SDL_KEYDOWN:
-                    if event.key == p.SDLK_q or (event.key == p.SDLK_b and not game.level.circuits):
+                    if event.key == p.SDLK_q or (event.key == p.SDLK_b and not game.level.paint_plates):
                         continue
                     view.navigation.cancel()
-                    if event.key == p.SDLK_b and game.level.circuits:
+                    if event.key == p.SDLK_b and game.level.paint_plates:
                         blueprint_editor.open(game)
                     elif event.key == p.SDLK_F2:
                         view.show_coordinates = not view.show_coordinates
@@ -1863,7 +1841,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 play_menu.offer(game, view, intro_pages=introductions[game.level.id])
             now = view.now()
             front_end.update(perf_counter())
-            if (running and blueprint_editor and game.level.circuits
+            if (running and blueprint_editor and game.level.paint_plates
                     and front_end.screen == "playing" and not play_menu.active):
                 blueprint_editor.update(game, perf_counter())
             if running:
@@ -1885,7 +1863,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 if play_menu.active:
                     play_menu.draw(view, game)
                 else:
-                    if game.level.circuits and not (game.failed or game.state.cleared):
+                    if game.level.paint_plates and not (game.failed or game.state.cleared):
                         view.blueprint_status(game, blueprint_editor.notice, invalid=blueprint_editor.invalid_drawing)
                     feedback.draw(view, game, index, len(levels))
             else:

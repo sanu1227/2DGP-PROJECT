@@ -46,7 +46,7 @@ def device_links(level):
     """연결 장치의 좌표를 원인부터 결과까지 순서대로 모은다."""
     echoes = {gate: (station, seal, gate) for station, (seals, _) in level.echo_links.items()
               for gate, seal in seals.items()}
-    routes = [echoes.get(gate, (control, gate)) for gate, control in level.gates.items()]
+    routes = [echoes.get(gate, (control, gate)) for gate, control in level.gates.items() if control is not None]
     routes.extend(level.chutes.items())
     return tuple(DeviceLink(route, index) for index, route in enumerate(sorted(routes)))
 

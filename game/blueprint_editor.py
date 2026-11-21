@@ -12,7 +12,6 @@ from game.levels import Wire
 CELL = 52
 LEFT = TOP = 26
 PAD = 13
-CHANNEL = 20
 ROUTING_CHANNEL = 17
 GRID = "#c9cdcf"
 BLOCKED = "#e0e2e3"
@@ -33,7 +32,7 @@ def circle(center, radius):
     return x - radius, y - radius, x + radius, y + radius
 
 
-def channel_box(start, end, radius=CHANNEL):
+def channel_box(start, end, radius=ROUTING_CHANNEL):
     xs, ys = zip(start, end)
     return min(xs) - radius, min(ys) - radius, max(xs) + radius + 1, max(ys) + radius + 1
 
@@ -57,18 +56,15 @@ def write_blueprint(path, level, wires):
     for x in range(level.width):
         draw.text((paper_point((x, 0))[0], TOP // 2), str(x + 1), font=font, fill=MARKER, anchor="mm")
 
-    for index, circuit in enumerate(level.circuits, start=1):
-        if circuit.gap:
-            start, end = map(paper_point, circuit.gap)
-            source, target = map(paper_point, circuit.terminals)
-            draw.line((source, start), fill=MARKER, width=4)
-            draw.line((end, target), fill=MARKER, width=4)
-        for terminal in circuit.gap or circuit.terminals:
-            draw.ellipse(circle(paper_point(terminal), PAD), fill="white", outline=MARKER, width=2)
-        for pos in circuit.relays:
-            draw.rectangle(circle(paper_point(pos), 10), fill="white", outline=MARKER, width=2)
-        if circuit.gap and any(wire.number == index for wire in wires):
-            draw.line((start, end), fill="black", width=5)
+    for pos in level.paint_plates:
+        x, y = paper_point(pos)
+        draw.rectangle((x - 14, y - 6, x + 14, y + 6), fill="white", outline=MARKER, width=2)
+        draw.line((x - 16, y + 10, x + 16, y + 10), fill=MARKER, width=2)
+    for pos in level.paint_gates:
+        x, y = paper_point(pos)
+        draw.rectangle((x - 10, y - 13, x + 10, y + 13), fill="white", outline=MARKER, width=2)
+        for offset in (-4, 4):
+            draw.line((x + offset, y - 12, x + offset, y + 12), fill=MARKER, width=2)
     for wire in wires:
         if wire.path:
             draw.line(tuple(map(paper_point, wire.path)), fill="black", width=5, joint="curve")
@@ -110,39 +106,35 @@ def read_routed_circuit(black, readable_ink, level):
                 graph.setdefault(pos, set()).add(neighbor)
                 graph.setdefault(neighbor, set()).add(pos)
 
-    complete_pairs = sum(set(circuit.terminals) <= graph.keys() for circuit in level.circuits)
-    if not level.parallel_wires and complete_pairs > 1:
-        raise ValueError("도선은 하나뿐입니다. 다른 회로의 선을 지우세요.")
-    if not complete_pairs:
-        raise ValueError("게임에서 번호가 같은 단자 두 곳을 확인하고 가로세로 이으세요.")
+    if not graph:
+        raise ValueError("발판과 문 사이의 점을 검은 선으로 가로세로 이으세요.")
     if any(len(links) > 2 for links in graph.values()):
-        raise ValueError("가지가 갈라졌습니다. 두 선은 서로 닿지 않게 그리세요.")
+        raise ValueError("한 선은 발판 하나와 문 하나만 잇습니다. 가지를 지우세요.")
 
     wires = []
     used = set()
-    terminals = {pos for circuit in level.circuits for pos in circuit.terminals}
-    for number, circuit in enumerate(level.circuits, start=1):
-        start, end = circuit.terminals
-        if start not in graph or end not in graph:
+    plates, gates = level.paint_plates, level.paint_gates
+    for start, links in sorted(graph.items()):
+        if len(links) != 1 or start in used:
             continue
-        if len(graph[start]) != 1 or len(graph[end]) != 1:
-            raise ValueError("선은 단자에서 시작하고 끝나야 합니다.")
         route, seen = [start], {start}
-        while route[-1] != end:
+        while True:
             remaining = graph[route[-1]] - seen
             if not remaining:
                 break
             pos = remaining.pop()
             route.append(pos)
             seen.add(pos)
-        if route[-1] != end or seen & terminals != {start, end}:
-            raise ValueError("같은 번호끼리 연결하고 다른 번호의 단자를 피하세요.")
-        if tuple(pos for pos in route if pos in circuit.relays) != circuit.relays:
-            raise ValueError(f"{number}번 배선은 게임에 표시된 순서대로 중계점을 지나야 합니다.")
+        if route[0] in gates and route[-1] in plates:
+            route.reverse()
+        if route[0] not in plates or route[-1] not in gates:
+            raise ValueError("선의 양 끝을 발판 하나와 문 하나에 맞추세요.")
         used.update(seen)
-        wires.append(Wire(number, tuple(route)))
+        wires.append(Wire(tuple(route)))
     if used != graph.keys():
         raise ValueError("끊어진 구간을 잇고 떨어져 있는 선은 지우세요.")
+    if len(wires) > level.wire_slots:
+        raise ValueError(f"이 방에서는 연결을 {level.wire_slots}개까지 만들 수 있어요.")
     length = sum(len(wire.path) - 1 for wire in wires)
     if length > level.wire_limit:
         raise ValueError(f"도선 {length}/{level.wire_limit}칸. 더 짧은 경로를 찾으세요.")
@@ -157,7 +149,7 @@ def read_routed_circuit(black, readable_ink, level):
             draw.ellipse(circle(point, ROUTING_CHANNEL), fill=255)
     if ImageChops.subtract(black.crop(bounds), corridor.crop(bounds)).getbbox():
         raise ValueError("점 사이에서 벗어난 선을 지우세요. 선 도구로 그리면 연결하기 쉬워요.")
-    return tuple(wires)
+    return tuple(sorted(wires, key=lambda wire: wire.plate))
 
 
 def read_blueprint(path, level):
@@ -171,12 +163,7 @@ def read_blueprint(path, level):
     black = paper.convert("L").point(lambda value: 255 if value <= 35 else 0)
     # 1px 대각선도 이어서 인식하도록 판정용 잉크가 한 픽셀 더 넓다.
     readable_ink = black.filter(ImageFilter.MaxFilter(3))
-    if level.wire_limit is not None:
-        return read_routed_circuit(black, readable_ink, level)
-    for index, circuit in enumerate(level.circuits, start=1):
-        if circuit.gap and joined(readable_ink, *circuit.gap, CHANNEL):
-            return (Wire(index),)
-    return ()
+    return read_routed_circuit(black, readable_ink, level) if level.paint_plates else ()
 
 
 def launch_paint(path):
@@ -248,7 +235,7 @@ class BlueprintEditor:
             self.invalid_drawing = False
             game.apply_wiring(wires)
             if wires:
-                targets = ", ".join(game.level.circuits[wire.number - 1].labels[-1] for wire in wires)
+                targets = ", ".join(game.level.device_labels[wire.gate] for wire in wires)
                 length = sum(len(wire.path) - 1 for wire in wires if wire.path)
                 usage = f" / 도선 {length}/{game.level.wire_limit}칸" if length else ""
                 self.notice = f"도면 반영 · {targets} 배선{usage}"

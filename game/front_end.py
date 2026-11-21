@@ -392,8 +392,8 @@ class FrontEnd:
         self.draw_comic(2 + self.guide_page)
         self.page_mark(view, "작업 안내", self.guide_page + 1, 2)
         if self.guide_page == 0:
-            has_blueprints = self.levels and self.levels[0].circuits
-            first_task = ("모든 방의 도면을 그림판으로 고쳐 장치에 마력을 연결하세요."
+            has_blueprints = self.levels and self.levels[0].paint_plates
+            first_task = ("모든 방에서 그림판에 선을 그어 발판과 문을 연결하세요."
                           if has_blueprints else "방마다 요구하는 함정과 병사를 모두 복구하세요.")
             self.caption(view, "당신은 던전의 수리공",
                          first_task,
@@ -405,7 +405,7 @@ class FrontEnd:
             view.centered(160, 503, "함정에 설치", 18, INK)
             self.key_hint(view, 160, 414, "E / Space", "빈손으로 레버 가동")
             if has_blueprints:
-                self.key_hint(view, 160, 321, "B", "부품 설치 후 도면 열기")
+                self.key_hint(view, 160, 321, "B", "그림판 도면 열기")
             view.centered(1440, 837, "병사 복구", 32, GOLD)
             view.item("bone", 1440, 725, 0.48)
             view.centered(1440, 669, "뼈 묶음 2개를 작업대로", 18, INK)

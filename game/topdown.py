@@ -421,9 +421,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     player_x, player_y = state.player
     above = (player_x, player_y - 1)
     badge_obstacles = level.sources.keys() | level.receivers
-    if level.circuits:
-        badge_obstacles |= state.rubble | {pos for circuit in level.circuits
-                                          for pos in (*circuit.terminals, *circuit.relays)}
+    if level.paint_plates:
+        badge_obstacles |= state.rubble | level.paint_plates | level.paint_gates
     if above in badge_obstacles:
         badge_x += size * (-1 if (player_x + 1, player_y - 1) in badge_obstacles else 1)
     elif state.echo and state.echo.position == above:
@@ -454,7 +453,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     details = {pos: (label, color) for pos, (_, label, color) in entries.items()}
     if level.sources:
         details.update({pos: ("차광 블록", GOLD) for pos in rubble})
-    if level.circuits:
+    if level.paint_plates:
         view.draw_circuits(game, board)
     view.interaction_markers(game, board)
     draw_device_links(board, links, focused, hovered)

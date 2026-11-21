@@ -1,37 +1,48 @@
-"""본편 각 방의 도면 단자, 중계점, 도선 제약."""
+"""본편 도면에 연결할 수 있는 발판과 문의 배치."""
 
 from dataclasses import replace
 
-from game.levels import Circuit, Level
+from game.levels import Level
+
+
+def fit_blueprint(level, plates, doors, budget, *, weighted=(), walls=(), slots=1, blocks=(), hint):
+    rows = [list(row) for row in level.rows]
+    for glyph, positions in (("#", walls), ("F", plates), ("G", doors)):
+        for x, y in positions:
+            rows[y][x] = glyph
+    labels = dict(level.device_labels)
+    labels.update({cell: f"배선 발판 {index}" for index, cell in enumerate(plates, 1)})
+    labels.update({cell: f"배선문 {index}" for index, cell in enumerate(doors, 1)})
+    return replace(level, rows=tuple("".join(row) for row in rows),
+                   plates=level.plates | set(plates), paint_plates=frozenset(plates),
+                   gates=level.gates | dict.fromkeys(doors), device_labels=labels,
+                   walls=level.walls | set(walls), rubble=level.rubble | set(weighted),
+                   wire_limit=budget, wire_slots=slots, wire_blocks=frozenset(blocks),
+                   minimum_actions=None, hint=hint)
 
 
 def blueprint_rooms(levels: list[Level]) -> list[Level]:
     rooms = {
-        "stage_01": dict(circuits=(
-                Circuit(((4, 3), (2, 3)), ("레버", "함정"), gap=((4, 4), (2, 4))),
-        )),
-        "stage_02": dict(circuits=(
-            Circuit(((1, 1), (3, 5)), ("전원 단자", "조립 작업대")),
-        ), wire_limit=8, wire_blocks=frozenset({(2, 3)})),
-        "stage_03": dict(circuits=(
-            Circuit(((4, 2), (4, 5)), ("위쪽 함정", "아래쪽 함정")),
-        ), wire_limit=11, wire_blocks=frozenset({(2, 3)})),
-        "stage_04": dict(circuits=(
-            Circuit(((1, 6), (8, 5)), ("P3 발판", "부품 창고 문")),
-        ), wire_limit=12, wire_blocks=frozenset({(2, 6), (4, 6)})),
-        "stage_05": dict(circuits=(
-            Circuit(((3, 5), (4, 4)), ("M1 수신기", "창고 문"), relays=((3, 3),)),
-            Circuit(((3, 1), (2, 7)), ("M2 수신기", "출구 문")),
-        ), wire_limit=11, wire_blocks=frozenset({(1, 3)})),
-        "stage_06": dict(circuits=(
-            Circuit(((1, 5), (8, 7)), ("M1 수신기", "남쪽 정비실 문"), relays=((5, 6),)),
-        ), wire_limit=12, wire_blocks=frozenset({(6, 6)})),
-        "stage_07": dict(circuits=(
-            Circuit(((1, 1), (4, 3)), ("J1 인부 발판", "첫 번째 인부 문"), relays=((1, 2), (4, 1))),
-        ), wire_limit=9, wire_blocks=frozenset({(2, 1)})),
-        "stage_08": dict(circuits=(
-            Circuit(((4, 7), (7, 6)), ("M1 수신기", "출구 통로 문"), relays=((5, 5),)),
-            Circuit(((9, 4), (9, 1)), ("J2 인부 발판", "보관실 문")),
-        ), wire_limit=11, wire_blocks=frozenset({(9, 3)}), parallel_wires=True),
+        "stage_01": dict(plates=((3, 2),), doors=((2, 4),), budget=4, weighted=((3, 2),),
+                         hint="잔해가 누른 발판을 도면에서 문에 연결하세요."),
+        "stage_02": dict(plates=((2, 2),), doors=((5, 3), (2, 6)), budget=8,
+                         weighted=((2, 2),), walls=((1, 5),),
+                         hint="같은 발판으로 창고를 열고, 복구를 마치면 출구 쪽 문으로 배선을 옮기세요."),
+        "stage_03": dict(plates=((2, 1),), doors=((5, 2), (5, 5)), budget=11,
+                         weighted=((2, 1),), blocks=((2, 3),),
+                         hint="위아래 재료실의 문을 번갈아 열고, 함정을 가동한 뒤 돌아갈 길을 남기세요."),
+        "stage_04": dict(plates=((3, 5), (1, 6)), doors=((5, 5), (8, 5)), budget=12,
+                         blocks=((4, 6),), hint="밟히거나 무게가 실린 발판을 지금 통과할 문에 연결하세요."),
+        "stage_05": dict(plates=((5, 6), (1, 5)), doors=((5, 7), (3, 7)), budget=9,
+                         weighted=((1, 5),), slots=2,
+                         hint="벽 너머로 보낸 뼈로 발판을 눌러 재료실을 열 수 있어요."),
+        "stage_06": dict(plates=((6, 3), (2, 2)), doors=((9, 2), (2, 8)), budget=14,
+                         weighted=((2, 2),), walls=((1, 7),),
+                         hint="광로로 구역을 오가고, 도면으로 작업실과 복귀 통로의 문을 여세요."),
+        "stage_07": dict(plates=((2, 5), (7, 2)), doors=((3, 6), (9, 5)), budget=12, slots=2,
+                         hint="물건과 인부가 누른 발판을 각각 필요한 문으로 이으세요."),
+        "stage_08": dict(plates=((3, 7), (3, 1)), doors=((8, 6), (8, 2)), budget=18,
+                         weighted=((3, 7),), slots=2,
+                         hint="두 발판의 신호로 상층 보관 구역과 출구 통로를 여세요."),
     }
-    return [replace(level, **rooms[level.id]) if level.id in rooms else level for level in levels]
+    return [fit_blueprint(level, **rooms[level.id]) if level.id in rooms else level for level in levels]

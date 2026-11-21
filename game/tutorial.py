@@ -41,14 +41,6 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
     if level.traps and level.levers:
         lessons.append(DeviceLesson("trap", "함정", "부품을 들고 함정 칸에서 설치해요.", min(level.traps)))
         lever_hint = "함정을 모두 설치한 뒤 레버 칸에서\n빈손으로 레버를 당겨요."
-        if any(circuit.gap for circuit in level.circuits):
-            lessons.append(DeviceLesson("blueprint", "수리공의 마력 배선",
-                                        "부품을 설치한 뒤 B를 누르면 실제 그림판이 열려요.\n"
-                                        "그림판의 빈 원 두 개를 검은 선으로 이어요.\n"
-                                        "Ctrl+S로 저장하면 던전에 배선이 생겨요.", min(level.traps)))
-            lever_hint = "배선을 저장한 뒤 게임으로 돌아와요.\n함정을 건너 레버에서 E를 누르면 가동돼요."
-        elif any(circuit.terminals[1] in level.traps for circuit in level.circuits):
-            lever_hint = "함정을 설치하고 도면에서 이어 주세요.\n게임 안에서 레버를 당기면 함정이 가동돼요."
         lessons.append(DeviceLesson("trap", "가동 레버", lever_hint, min(level.levers)))
     if level.benches and level.posts:
         lessons.extend((
@@ -56,8 +48,9 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
                          "같은 작업대에 두 묶음을 모으면 병사가 완성돼요.", min(level.benches)),
             DeviceLesson("assembly", "초소", "병사를 배치하면 이 칸을 지나갈 수 없어요.", min(level.posts)),
         ))
-    if level.plates:
-        gate, plate = min((gate, control) for gate, control in level.gates.items() if control in level.plates)
+    fixed_plate_links = [(gate, control) for gate, control in level.gates.items() if control in level.plates]
+    if fixed_plate_links:
+        gate, plate = min(fixed_plate_links)
         lessons.extend((
             DeviceLesson("plate", "발판", "직접 밟거나 물건을 올려 연결문을 열어요.", plate),
             DeviceLesson("plate", "연결문", "발판이 비면 문이 닫혀요.", gate),
@@ -85,10 +78,7 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
         lessons.append(DeviceLesson("fixed_mirror", "고정 거울", "빈손으로 거울 옆 칸에 서서 돌려요.\n"
                                     "빛은 거울의 화살표 방향으로 나가요.", min(fixed)))
     if level.receivers:
-        receiver_hint = ("빛이 닿은 수신기가 문에 전원을 공급해요.\n도면에 표시된 문은 배선도 연결돼 있어야 해요."
-                         if level.receivers & {circuit.terminals[0] for circuit in level.circuits}
-                         else "빛이 수신기에 닿아 있는 동안 연결문이 열려요.")
-        lessons.append(DeviceLesson("receiver", "빛 수신기", receiver_hint, min(level.receivers)))
+        lessons.append(DeviceLesson("receiver", "빛 수신기", "빛이 수신기에 닿는 동안 연결문이 열려요.", min(level.receivers)))
     if level.echo_links:
         station = min(level.echo_links)
         workers = level.replay_workers if state is None else state.replay_workers
@@ -110,33 +100,20 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
     if winches:
         lessons.append(DeviceLesson("winch", "작업 윈치", "병사를 들고 윈치 칸에서 배치해요.\n"
                                     "배치한 인부가 연결문을 열어 둬요.", min(winches)))
-    if level.wire_limit is not None:
+    if level.paint_plates:
         lessons.append(routing_lesson(level))
     return tuple(lessons)
 
 
 def routing_lesson(level: Level) -> DeviceLesson:
-    circuit = level.circuits[0]
-    target = circuit.terminals[1]
-    lines = ["게임에서 같은 번호의 단자를 확인하고 B로 그림판을 열어요.",
-             "같은 위치의 원을 검은 선으로 가로세로 이어요."]
-    if level.parallel_wires:
-        lines.append(f"1번은 A를 지나고, 두 선은 서로 닿지 않게 합계 {level.wire_limit}칸 이내로 이어요.")
-    elif len(level.circuits) > 1:
-        lines.extend((f"한 번에 한 쌍만 {level.wire_limit}칸 이내로 이어요. 1번 선은 A를 지나요.",
-                      "배선을 바꿀 때는 기존 선을 흰색으로 지워요."))
-    else:
-        lines.append(f"{level.wire_limit}칸 이내로 이어요.")
-        if len(circuit.relays) > 1:
-            lines.append("발판에서 시작해 A, B를 차례로 지나야 해요.")
-        elif circuit.relays:
-            lines.append("A 중계점을 지나야 해요.")
-    if level.receivers or level.rubble:
-        lines.append("회색 칸과 게임 속 장치를 피해요.")
-    else:
-        lines.append("회색 칸은 피하세요.")
-    lines.append("그림판에서 Ctrl+S로 저장하면 게임에 반영돼요.")
-    return DeviceLesson("routed_wiring", "이 방의 마력 배선", "\n".join(lines), target)
+    lines = ["B로 그림판을 열고 검은 선의 양 끝을 발판과 원하는 문에 맞추세요.",
+             "Ctrl+S로 저장하면 발판이 눌려 있는 동안 연결한 문이 열려요.",
+             f"회색 칸과 장치를 피해 가로세로 이어요. 도선은 합계 {level.wire_limit}칸이에요."]
+    if level.wire_slots > 1:
+        lines.append("두 발판과 두 문을 따로 연결할 수 있어요. 두 선은 서로 닿으면 안 돼요.")
+    elif len(level.paint_gates) > 1:
+        lines.append("문을 바꿀 때는 기존 선을 흰색으로 지우고 다시 이어요.")
+    return DeviceLesson("routed_wiring", "발판과 문 연결하기", "\n".join(lines), min(level.paint_plates))
 
 
 def device_introductions(levels):
@@ -164,8 +141,8 @@ def first_room_hint(game: Game) -> TutorialHint | None:
                             level.exit, "출구로 이동")
     if state.installed == level.traps:
         target = min(level.levers)
-        if level.circuits and not state.wires:
-            return TutorialHint(4, "마력 배선 복구", "B로 그림판 열기\n검은 선을 잇고 Ctrl+S",
+        if level.paint_plates and not state.wires:
+            return TutorialHint(4, "발판과 문 연결", "B로 그림판 열기\n발판과 문을 잇고 Ctrl+S",
                                 None, persistent=True)
         instruction = ("E로 가동. 가동하면 통과 불가."
                        if state.player in level.levers else
