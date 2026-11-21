@@ -952,6 +952,7 @@ class View:
 
     def draw_blueprint_room(self, game, board):
         """도면 옆에 방을 보여주되 적용된 배선과 차단 표시는 숨긴다."""
+        box(0, 0, WIDTH, HEIGHT, room_background(scene_for(game.level)))
         top_down = self.top_down
         self.top_down = True
         try:
