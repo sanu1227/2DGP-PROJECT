@@ -1,13 +1,11 @@
-"""PNG 저장부터 동작하는 문과 본편 완주까지 검증한다."""
+"""도면 입력과 일부 수정, 적용 후 문 작동과 본편 완주를 검증한다."""
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pico2d.pico2d as p
-from PIL import Image, ImageDraw
-
-from game.blueprint_editor import BlueprintEditor, paper_point
+from game.blueprint_editor import BlueprintEditor
 from game.blueprint_rooms import blueprint_rooms
 from game.front_end import FrontEnd
 from game.layout import HEIGHT
@@ -90,35 +88,37 @@ class BlueprintGuideTests(unittest.TestCase):
 class BlueprintTests(unittest.TestCase):
     def setUp(self):
         self.levels = blueprint_rooms(load_levels())
-        self.editor = BlueprintEditor()
-        self.addCleanup(self.editor.close)
-        self.now = 0
 
-    def open(self, game):
-        self.editor.reset()
-        with patch("game.blueprint_editor.launch_paint") as launch:
-            self.editor.open(game)
-            launch.assert_called_once_with(self.editor.path)
-        with Image.open(self.editor.path) as original:
-            self.blank = original.convert("RGB")
+    def mouse(self, editor, game, cell, kind, button=p.SDL_BUTTON_LEFT):
+        x, y = editor.paper.screen(cell)
+        event = SimpleNamespace(type=kind, x=round(x), y=HEIGHT - 1 - round(y), button=button)
+        return editor.handle(game, event)
 
-    def save(self, game, *routes):
-        paper = self.blank.copy()
-        draw = ImageDraw.Draw(paper)
+    def draw(self, editor, game, route):
+        self.mouse(editor, game, route[0], p.SDL_MOUSEBUTTONDOWN)
+        for cell in route[1:-1]:
+            self.mouse(editor, game, cell, p.SDL_MOUSEMOTION)
+        self.mouse(editor, game, route[-1], p.SDL_MOUSEBUTTONUP)
+
+    def apply(self, editor, game):
+        event = SimpleNamespace(type=p.SDL_KEYDOWN, key=p.SDLK_RETURN)
+        self.assertEqual(editor.handle(game, event), "apply", editor.notice)
+        return game.apply_wiring(editor.wires)
+
+    def connect(self, game, *routes):
+        editor = BlueprintEditor(game)
+        for wire in editor.wires:
+            self.mouse(editor, game, wire.plate, p.SDL_MOUSEBUTTONDOWN, p.SDL_BUTTON_RIGHT)
         for route in routes:
-            draw.line(tuple(map(paper_point, route)), fill="black", width=5, joint="curve")
-        paper.save(self.editor.path)
-        self.now += 1
-        self.editor.update(game, self.now)
-        self.editor.update(game, self.now + .25)
+            self.draw(editor, game, route)
+        self.apply(editor, game)
 
     def test_the_same_pressure_plate_can_switch_doors(self):
         game = Game(self.levels[1])
-        self.open(game)
         for action in PUSH_TO_PLATE[game.level.id]:
             self.assertTrue(game.act(action), game.message)
         self.assertEqual(game.gate_status(STORAGE[-1]), "closed")
-        self.save(game, STORAGE[::-1])  # 그림판에서는 문에서 발판으로 그려도 된다.
+        self.connect(game, STORAGE[::-1])  # 문에서 발판으로 그려도 된다.
         self.assertEqual(game.state.wires, (Wire(STORAGE),))
         self.assertEqual(game.gate_status(STORAGE[-1]), "open")
         self.assertEqual(game.gate_status(OSSUARY_EXIT[-1]), "closed")
@@ -129,34 +129,46 @@ class BlueprintTests(unittest.TestCase):
         self.assertEqual(game.gate_status(STORAGE[-1]), "closed")
         self.assertTrue(game.act("right"))
         self.assertTrue(game.plate_pressed(STORAGE[0]))
-        self.save(game, OSSUARY_EXIT)
+        editor = BlueprintEditor(game)
+        self.draw(editor, game, OSSUARY_EXIT[1:])
+        self.apply(editor, game)
         self.assertEqual(game.gate_status(STORAGE[-1]), "closed")
         self.assertEqual(game.gate_status(OSSUARY_EXIT[-1]), "open")
         self.assertTrue(game.undo())
         self.assertEqual(game.gate_status(STORAGE[-1]), "open")
         self.assertEqual(game.gate_status(OSSUARY_EXIT[-1]), "closed")
 
-    def test_invalid_drawings_keep_the_previous_door_connected(self):
+    def test_partial_edit_replaces_only_the_dragged_section(self):
         game = Game(self.levels[1])
-        self.open(game)
-        for action in PUSH_TO_PLATE[game.level.id]:
-            self.assertTrue(game.act(action), game.message)
-        self.save(game, STORAGE)
-        cases = [((STORAGE, OSSUARY_EXIT), "가지"),
-                 (((*STORAGE[::-1][:-1], *OSSUARY_EXIT[2:]),), "발판 하나와 문 하나"),
-                 ((((2, 2), (3, 2), (4, 2), (5, 2), (5, 3)),), "회색 칸")]
-        for routes, notice in cases:
-            with self.subTest(notice=notice):
-                self.save(game, *routes)
-                self.assertIn(notice, self.editor.notice)
-                self.assertEqual(game.state.wires, (Wire(STORAGE),))
-                self.assertEqual(game.gate_status(STORAGE[-1]), "open")
+        self.connect(game, STORAGE)
+        editor = BlueprintEditor(game)
+        section = ((3, 3), (3, 2), (2, 2))
+        self.draw(editor, game, section)
+        revised = (Wire(section[::-1] + STORAGE[3:]),)
+        self.assertEqual(editor.wires, revised)
+        self.assertEqual(game.state.wires, (Wire(STORAGE),))
+        editor.undo()
+        self.assertEqual(editor.wires, (Wire(STORAGE),))
+        self.draw(editor, game, section[::-1])
+        self.assertTrue(self.apply(editor, game))
+        self.assertEqual(game.state.wires, revised)
+        self.assertEqual(game.state.moves, 0)
 
-    def test_early_rooms_require_both_a_rubble_push_and_saved_wiring(self):
+    def test_wall_and_incomplete_stroke_leave_applied_route_alone(self):
+        game = Game(self.levels[1])
+        self.connect(game, STORAGE)
+        editor = BlueprintEditor(game)
+        self.draw(editor, game, ((2, 2), (3, 2), (4, 2)))
+        self.assertIn("회색 칸", editor.notice)
+        self.assertEqual(editor.wires, (Wire(STORAGE),))
+        self.assertIsNone(editor.activate("apply"))
+        self.assertEqual(editor.activate("cancel"), "cancel")
+        self.assertEqual(game.state.wires, (Wire(STORAGE),))
+
+    def test_early_rooms_require_both_a_rubble_push_and_applied_wiring(self):
         for level, route in zip(self.levels[:3], (WORKSHOP_EXIT, STORAGE, LOWER_SUPPLIES), strict=True):
             with self.subTest(room=level.id):
                 game = Game(level)
-                self.open(game)
                 plate, gate = route[0], route[-1]
                 self.assertFalse(game.state.rubble.intersection(level.paint_plates))
                 self.assertFalse(game.plate_pressed(plate))
@@ -168,10 +180,10 @@ class BlueprintTests(unittest.TestCase):
                 self.assertIn(plate, game.state.rubble)
                 self.assertTrue(game.plate_pressed(plate))
                 self.assertTrue(all(game.gate_status(pos) == "closed" for pos in level.paint_gates))
-                self.save(game, route)
-                self.assertTrue(game.walkable(gate), self.editor.notice)
+                self.connect(game, route)
+                self.assertTrue(game.walkable(gate))
                 self.assertTrue(all(game.gate_status(pos) == "closed" for pos in level.paint_gates - {gate}))
-                self.save(game)
+                self.connect(game)
                 self.assertEqual(game.state.wires, ())
                 self.assertTrue(game.plate_pressed(plate))
                 self.assertFalse(game.walkable(gate))
@@ -180,8 +192,7 @@ class BlueprintTests(unittest.TestCase):
         game = Game(self.levels[5])
         detour = ((2, 2), (3, 2), (3, 3), (3, 4), (3, 5), (4, 5), (5, 5),
                   (5, 6), (4, 6), (3, 6), (2, 6), (2, 7), (2, 8))
-        self.open(game)
-        self.save(game, detour)
+        self.connect(game, detour)
         self.assertEqual(game.state.wires, (Wire(detour),))
         self.assertEqual(game.gate_status(detour[-1]), "closed")
         for action in SOLUTIONS[game.level.id][:12]:
@@ -196,7 +207,6 @@ class BlueprintTests(unittest.TestCase):
                 game = Game(level)
                 self.assertTrue(level.paint_plates and level.paint_gates)
                 self.assertTrue(any(lesson.kind == "routed_wiring" for lesson in briefings[level.id]))
-                self.open(game)
                 actions = SOLUTIONS[level.id]
                 if level.id == "stage_01":
                     actions = [*PUSH_TO_PLATE[level.id], "up", *actions[1:]]
@@ -211,9 +221,8 @@ class BlueprintTests(unittest.TestCase):
                         self.assertFalse(game.act(action))
                         self.assertIn("B로", game.message)
                         workers, echo = game.state.replay_workers.copy(), game.state.echo
-                        self.save(game, *routes)
-                        expected = tuple(Wire(path) for path in sorted(routes))
-                        self.assertEqual(game.state.wires, expected, self.editor.notice)
+                        self.connect(game, *routes)
+                        self.assertEqual(game.state.wires, tuple(Wire(path) for path in routes))
                         self.assertEqual(game.state.moves, turn - 1)
                         self.assertEqual((game.state.replay_workers, game.state.echo), (workers, echo))
                     self.assertTrue(game.act(action), (turn, game.state.player, game.message))

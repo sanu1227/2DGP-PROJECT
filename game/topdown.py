@@ -252,7 +252,7 @@ def room_lights(level, lights, powered, exit_ready):
 
 
 def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror_positions,
-               gate_statuses, gate_openings, rubble_contacts):
+               gate_statuses, gate_openings, rubble_contacts, *, preview=False):
     level, state = game.level, game.state
     art = view.topdown_art
     size, half = board.cell_size, board.half_width
@@ -427,7 +427,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         badge_x += size * (-1 if (player_x + 1, player_y - 1) in badge_obstacles else 1)
     elif state.echo and state.echo.position == above:
         badge_x -= size * .85
-    view.place_action_badge(game, badge_x, head, now)
+    if not preview:
+        view.place_action_badge(game, badge_x, head, now)
     view.worker_effort((px - size * .3, py - size * .27, px + size * .3, head), tired, now)
 
     view.chute_feedback.draw(board, now, top_down=True)
@@ -450,6 +451,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         if progress < 1:
             p.draw_circle(sx, sy, max(2, round(size * (.26 + progress * .16))), *VIOLET, filled=False)
 
+    if preview:
+        return
     details = {pos: (label, color) for pos, (_, label, color) in entries.items()}
     if level.sources:
         details.update({pos: ("차광 블록", GOLD) for pos in rubble})

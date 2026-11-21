@@ -110,7 +110,7 @@ def routing_lesson(level: Level) -> DeviceLesson:
     if level.wire_slots > 1:
         lines.append("두 발판과 두 문을 따로 연결할 수 있어요. 두 선은 서로 닿으면 안 돼요.")
     elif len(level.paint_gates) > 1:
-        lines.append("문을 바꿀 때는 기존 선을 흰색으로 지우고 다시 이어요.")
+        lines.append("기존 선에서 다른 문까지 드래그하면 그 뒤쪽 연결이 바뀌어요.")
     return DeviceLesson("routed_wiring", "이 방의 배선 조건", "\n".join(lines), min(level.paint_plates))
 
 
@@ -145,7 +145,7 @@ def first_room_hint(game: Game) -> TutorialHint | None:
     if state.installed == level.traps:
         target = min(level.levers)
         if level.paint_plates and not state.wires:
-            return TutorialHint(4, "발판과 문 연결", "B로 그림판 열기\n발판과 문을 잇고 Ctrl+S",
+            return TutorialHint(4, "발판과 문 연결", "B로 도면 열기\n발판과 문을 잇고 Enter",
                                 None, persistent=True)
         instruction = ("E로 가동. 가동하면 통과 불가."
                        if state.player in level.levers else

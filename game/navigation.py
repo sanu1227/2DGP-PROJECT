@@ -66,6 +66,7 @@ class TopDownBoard:
     height: int
     tutorial: bool = False
     floor_bounds: tuple[int, int, int, int] | None = None
+    viewport: tuple[int, int, int, int] | None = None
 
     @classmethod
     @lru_cache(maxsize=32)
@@ -90,6 +91,9 @@ class TopDownBoard:
 
     @cached_property
     def cell_size(self) -> int:
+        if self.viewport is not None:
+            left, bottom, right, top = self.viewport
+            return min((right - left) // self.width, (top - bottom) // self.height)
         columns, rows = self.cell_span
         return int(min(144, (WIDTH - 40 - self.left_margin) / columns,
                        (BOARD_TOP - BOARD_BOTTOM - 32) / rows))
@@ -105,6 +109,10 @@ class TopDownBoard:
     @cached_property
     def origin(self) -> tuple[float, float]:
         size = self.cell_size
+        if self.viewport is not None:
+            left, bottom, right, top = self.viewport
+            return ((left + right - (self.width - 1) * size) / 2,
+                    (bottom + top + (self.height - 1) * size) / 2)
         left, top, right, bottom = self.bounds
         center_x = max(WIDTH / 2 + (80 if self.tutorial else 0),
                        self.left_margin + self.cell_span[0] * size / 2)

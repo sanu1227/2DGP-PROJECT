@@ -14,6 +14,10 @@ class Wire:
     path: tuple[Pos, ...]
 
     @property
+    def length(self) -> int:
+        return len(self.path) - 1
+
+    @property
     def plate(self) -> Pos:
         return self.path[0]
 
@@ -72,6 +76,10 @@ class Level:
     @property
     def paint_gates(self) -> frozenset[Pos]:
         return frozenset(gate for gate, control in self.gates.items() if control is None)
+
+    @property
+    def wire_walls(self) -> frozenset[Pos]:
+        return self.walls | self.wire_blocks
 
     @property
     def solid_devices(self) -> frozenset[Pos]:

@@ -41,7 +41,7 @@ def draw_paper(view):
     for col in range(6):
         view.centered(238 + col * 76, 614, str(col + 1), 16, marker)
 
-    # 그림판의 발판, 문 기호와 같은 모양으로 그리고 가운데에 선을 맞춘다.
+    # 도면의 발판과 문 기호 가운데에 선을 맞춘다.
     box((218, 476, 258, 492), paper)
     box((218, 476, 258, 492), marker, filled=False)
     p.draw_line(215, 470, 261, 470, *marker)
@@ -49,7 +49,7 @@ def draw_paper(view):
     box((604, 465, 632, 503), marker, filled=False)
     for x in (612, 624):
         p.draw_line(x, 465, x, 503, *marker)
-    pen = (12, 15, 17)
+    pen = (15, 85, 77)
     for bounds in ((235, 484, 241, 560), (238, 557, 618, 563), (615, 484, 621, 560)):
         box(bounds, pen)
     for x, y in ((238, 484), (238, 560), (618, 560), (618, 484)):
@@ -90,20 +90,20 @@ def draw_blueprint_guide(view):
         rounded((left + 1, 269, right - 1, 753), 13, (26, 43, 45))
 
     keycap(view, "B", 124, 53)
-    view.text(195, 707, "그림판 열기", 32, INK)
-    view.text(124, 654, "발판과 문의 중심을 검은 선으로 가로세로 이어요.", 22, MUTED)
+    view.text(195, 707, "도면 열기", 32, INK)
+    view.text(124, 654, "발판에서 문까지 가로세로 드래그하세요.", 22, MUTED)
     draw_paper(view)
 
     p.draw_line(788, 499, 811, 499, *TEAL)
     p.draw_line(803, 507, 811, 499, *TEAL)
     p.draw_line(803, 491, 811, 499, *TEAL)
-    keycap(view, "Ctrl + S", 868, 119)
-    view.text(1005, 707, "저장하고 게임으로", 32, INK)
+    keycap(view, "Enter", 868, 99)
+    view.text(985, 707, "배선 적용", 32, INK)
     view.text(868, 654, "발판이 눌린 동안 배선으로 연결된 문만 열려요.", 22, MUTED)
     draw_result(view)
 
     rounded((80, 145, 1520, 235), 10, (28, 40, 42))
-    view.text(116, 190, "선이 막히면", 22, GOLD)
-    view.text(292, 207, "도면의 회색 칸과 게임 화면의 장치를 피해 그리세요.", 22, INK)
-    view.text(292, 172, "빨간 X가 뜨면 게임에서 막힌 칸을 확인하고, 그림판에서 선을 지워 우회하세요.", 22, MUTED)
+    view.text(116, 190, "선 고치기", 22, GOLD)
+    view.text(292, 207, "기존 선에서 드래그해 같은 선에 다시 붙이면 그 구간만 바뀌어요.", 22, INK)
+    view.text(292, 172, "장치에 막힌 칸은 배선을 적용한 뒤 게임 화면에 빨간 X로 표시돼요.", 22, MUTED)
     view.centered(800, 28, "클릭 / Enter 선택     Esc 돌아가기", 16, MUTED)

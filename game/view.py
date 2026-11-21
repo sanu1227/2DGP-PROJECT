@@ -19,6 +19,7 @@ from game.layout import (
     STATUS_BOTTOM, STATUS_TOP, STATUS_Y, TUTORIAL_PANEL,
 )
 from game.front_end import FrontEnd, bevel
+from game.blueprint_editor import BlueprintEditor
 from game.device_links import device_links, draw_link_line
 from game.tutorial import device_introductions, first_room_hint
 from game.mechanics import fixed_devices, mirror_axis, mirror_cells, trace_magic, wire_obstructions
@@ -949,7 +950,16 @@ class View:
     def board(self, game):
         self._draw_board(game, self.now())
 
-    def _draw_board(self, game, now):
+    def draw_blueprint_room(self, game, board):
+        """도면 옆에 방을 보여주되 적용된 배선과 차단 표시는 숨긴다."""
+        top_down = self.top_down
+        self.top_down = True
+        try:
+            self._draw_board(game, self.now(), preview=board)
+        finally:
+            self.top_down = top_down
+
+    def _draw_board(self, game, now, *, preview=None):
         level, state = game.level, game.state
         if self.mirror_game is not game:
             self.mirror_game, self.mirror_motions = game, {}
@@ -985,8 +995,10 @@ class View:
         if self.top_down:
             if self.topdown_art is None:
                 self.topdown_art = TopDownArt()
-            draw_topdown_board(self, game, self.projection(level), now, beam_segments, powered_receivers,
-                               mirror_rotations, mirror_positions, gate_statuses, gate_openings, rubble_contacts)
+            board = preview if preview is not None else self.projection(level)
+            draw_topdown_board(self, game, board, now, beam_segments, powered_receivers,
+                               mirror_rotations, mirror_positions, gate_statuses, gate_openings, rubble_contacts,
+                               preview=preview is not None)
             return
         rubble_draws = {}
         mirror_draws = {}
@@ -1528,24 +1540,23 @@ class View:
             for offset in (-2, 2):
                 line(x + offset, y - 8, x + offset, y + 8, color)
 
-    def blueprint_status(self, game, notice, *, invalid=False):
+    def blueprint_status(self, game):
         blocked = [(game.level.device_labels[wire.gate], stops[0]) for wire in game.state.wires
                    if (stops := wire_obstructions(game.level, game.state, wire))]
-        if blocked and not invalid:
+        if blocked:
             door, ((x, y), equipment) = blocked[0]
             notice = f"{door} 차단 / {y + 1}행 {x + 1}열 {equipment}"
-        elif not notice:
-            if game.state.wires:
-                notice = "배선 연결됨"
-                if game.level.wire_limit is not None:
-                    length = sum(len(wire.path) - 1 for wire in game.state.wires)
-                    notice += f" / 도선 {length}/{game.level.wire_limit}칸"
-            else:
-                notice = f"발판과 문 연결 / 최대 {game.level.wire_limit}칸"
+        elif game.state.wires:
+            notice = "배선 연결됨"
+            if game.level.wire_limit is not None:
+                length = sum(wire.length for wire in game.state.wires)
+                notice += f" / 도선 {length}/{game.level.wire_limit}칸"
+        else:
+            notice = f"발판과 문 연결 / 최대 {game.level.wire_limit}칸"
         if game.level.wire_slots > 1:
             connected = len(game.state.wires) - len(blocked)
             notice = f"연결 {connected}/{game.level.wire_slots}  /  {notice}"
-        color = RED if blocked or invalid else TEAL if game.blueprint_complete(game.state) else GOLD
+        color = RED if blocked else TEAL if game.blueprint_complete(game.state) else GOLD
         label = f"B  마력 배선   |   {notice}"
         right = WIDTH - 32
         left = right - self.text_width(label, 18) - 37
@@ -1661,10 +1672,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         feedback = StageFeedback()
         introductions = device_introductions(levels)
         game = Game(levels[index])
-        if any(level.paint_plates for level in levels):
-            from game.blueprint_editor import BlueprintEditor
-
-            blueprint_editor = BlueprintEditor()
         track_progress = False
         saved_clear = None
 
@@ -1672,8 +1679,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             nonlocal game, index
             index = new_index
             game = Game(levels[index])
-            if blueprint_editor:
-                blueprint_editor.reset()
             if replay_intro:
                 play_menu.introduced_rooms.discard(game.level.id)
             view.reset_player()
@@ -1700,8 +1705,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
 
         def restart_room():
             game.restart()
-            if blueprint_editor:
-                blueprint_editor.reset()
             feedback.enter(game, view.now())
             view.tutorial_phase = None
             view.navigation.cancel()
@@ -1772,6 +1775,15 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             front_end.activate("title")
                     if result is not None:
                         screen_changed = True
+                elif blueprint_editor is not None:
+                    result = blueprint_editor.handle(game, event)
+                    if result is not None:
+                        previous = game.state
+                        view.resume()
+                        if result == "apply" and game.apply_wiring(blueprint_editor.wires):
+                            view.animate_devices(game, previous)
+                        blueprint_editor = None
+                        screen_changed = True
                 elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_ESCAPE:
                     play_menu.open(view)
                     screen_changed = True
@@ -1801,7 +1813,14 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         continue
                     view.navigation.cancel()
                     if event.key == p.SDLK_b and game.level.paint_plates:
-                        blueprint_editor.open(game)
+                        blocker = game.blueprint_blocker()
+                        if blocker:
+                            game.message = blocker
+                        else:
+                            blueprint_editor = BlueprintEditor(game)
+                            view.mouse_position = None
+                            view.pause()
+                            screen_changed = True
                     elif event.key == p.SDLK_F2:
                         view.show_coordinates = not view.show_coordinates
                     elif event.key in stage_keys and stage_keys[event.key] < len(levels):
@@ -1810,11 +1829,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         feedback.replay = False
                         screen_changed = True
                     elif event.key in (p.SDLK_z, p.SDLK_BACKSPACE):
-                        prior_wiring = game.state.wires
                         if game.undo():
-                            if blueprint_editor and game.state.wires != prior_wiring:
-                                blueprint_editor.reset()
-                                blueprint_editor.notice = "배선을 되돌렸습니다. B로 도면을 다시 여세요."
                             view.reset_player()
                             view.gate_motions.clear()
                             view.reset_plates()
@@ -1841,19 +1856,19 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 play_menu.offer(game, view, intro_pages=introductions[game.level.id])
             now = view.now()
             front_end.update(perf_counter())
-            if (running and blueprint_editor and game.level.paint_plates
-                    and front_end.screen == "playing" and not play_menu.active):
-                blueprint_editor.update(game, perf_counter())
             if running:
-                music.update(front_end.screen, quiet=play_menu.active)
+                music.update(front_end.screen, quiet=play_menu.active or blueprint_editor is not None)
             if (running and front_end.screen == "playing" and not play_menu.active
+                    and blueprint_editor is None
                     and (view.motion is None or now >= view.motion[2] + view.move_seconds)):
                 previous = game.state
                 action = view.navigation.tick(game, now)
                 if action is not None:
                     view.animate_move(game, previous, action)
                     view.animate_devices(game, previous)
-            if front_end.screen == "playing":
+            if blueprint_editor is not None:
+                blueprint_editor.draw(view, game)
+            elif front_end.screen == "playing":
                 if (track_progress or feedback.replay) and game.state.cleared and saved_clear is not game.state:
                     progress.complete(game.level.id, game.state.moves)
                     saved_clear = game.state
@@ -1864,7 +1879,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     play_menu.draw(view, game)
                 else:
                     if game.level.paint_plates and not (game.failed or game.state.cleared):
-                        view.blueprint_status(game, blueprint_editor.notice, invalid=blueprint_editor.invalid_drawing)
+                        view.blueprint_status(game)
                     feedback.draw(view, game, index, len(levels))
             else:
                 front_end.draw(view)
@@ -1874,8 +1889,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             if smoke_frames is not None and frames >= smoke_frames:
                 running = False
     finally:
-        if blueprint_editor:
-            blueprint_editor.close()
         if music:
             music.close()
         if front_end:

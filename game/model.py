@@ -167,18 +167,33 @@ class Game:
         return not self.level.paint_plates or any(not wire_obstructions(self.level, state, wire)
                                                  for wire in state.wires)
 
+    def validate_wiring(self, wires: tuple[Wire, ...]) -> None:
+        """도면의 규칙을 검사한다. 실제 장치에 의한 차단은 방에서 판정한다."""
+        level = self.level
+        if len(wires) > level.wire_slots:
+            raise ValueError(f"이 방에선 배선을 {level.wire_slots}개까지 이을 수 있어요.")
+        used_cells = set()
+        walls = level.wire_walls
+        for wire in wires:
+            if len(wire.path) < 2 or wire.plate not in level.paint_plates or wire.gate not in level.paint_gates:
+                raise ValueError("선의 양 끝을 배선 발판과 문에 맞추세요.")
+            for x, y in wire.path:
+                if not (0 <= x < level.width and 0 <= y < level.height) or (x, y) in walls:
+                    raise ValueError("회색 칸을 피해 그리세요.")
+                if (x, y) in used_cells:
+                    raise ValueError("배선이 겹쳤어요. 두 선은 같은 점을 지날 수 없어요.")
+                used_cells.add((x, y))
+            if any(abs(x - nx) + abs(y - ny) != 1 for (x, y), (nx, ny) in zip(wire.path, wire.path[1:])):
+                raise ValueError("이웃한 점을 가로세로 이으세요.")
+        length = sum(wire.length for wire in wires)
+        if level.wire_limit is not None and length > level.wire_limit:
+            raise ValueError(f"도선 {length}/{level.wire_limit}칸. 더 짧게 이으세요.")
+
     def apply_wiring(self, wires: tuple[Wire, ...]) -> bool:
         """도면 변경은 되돌릴 수 있으며 이동 횟수와 인부의 턴을 소비하지 않는다."""
         if self.blueprint_blocker() or not self.level.paint_plates or wires == self.state.wires:
             return False
-        if len(wires) > self.level.wire_slots or any(len(wire.path) < 2 or wire.plate not in self.level.paint_plates
-                                                  or wire.gate not in self.level.paint_gates for wire in wires):
-            raise ValueError("도면에서 쓸 수 없는 발판 또는 문입니다.")
-        used_cells = [pos for wire in wires for pos in wire.path]
-        if len(used_cells) != len(set(used_cells)):
-            raise ValueError("한 발판에는 문 하나만 연결하세요. 두 선은 서로 닿을 수 없어요.")
-        if self.level.wire_limit is not None and len(used_cells) - len(wires) > self.level.wire_limit:
-            raise ValueError("도선 길이 제한을 넘었습니다.")
+        self.validate_wiring(wires)
         self.history.append(self.state)
         self.state = deepcopy(self.state)
         self.state.wires = wires
