@@ -9,6 +9,7 @@ import pico2d.pico2d as p
 from game.layout import WIDTH, HEIGHT
 from game.story import ENDING, ENDING_DURATIONS, MIDPOINT, MIDPOINT_DURATIONS, STORY, ComicPlayback, REVEAL_SECONDS
 from game.comic import COMIC_PAGES, draw_comic_page
+from game.blueprint_guide import draw_blueprint_guide
 from game.comic_effects import PANEL_BEATS
 from game.comic_motion import MOTION_IMAGES
 from game.story_audio import StoryAudio
@@ -175,10 +176,16 @@ class FrontEnd:
                                   "자동재생" if comic.paused else "일시정지", (680, bottom + 4, 920, bottom + 46)))
             return tuple(buttons)
         if self.screen == "controls":
+            next_label = "조작과 복귀"
+            if self.guide_page == 1:
+                next_label = "마력 배선 안내" if self.levels and self.levels[0].paint_plates else "1번 방 시작"
             return (
-                Button("guide_next", "1번 방 시작" if self.guide_page == 1 else "조작과 복귀", (1260, 44, 1520, 100)),
+                Button("guide_next", next_label, (1260, 44, 1520, 100)),
                 Button("guide_back", "이전 안내" if self.guide_page else "이야기로", (80, 44, 340, 100)),
             )
+        if self.screen == "blueprint_guide":
+            return (Button("start", "1번 방 시작", (1260, 44, 1520, 100)),
+                    Button("blueprint_back", "이전 안내", (80, 44, 340, 100)))
         return ()
 
     @property
@@ -233,10 +240,14 @@ class FrontEnd:
         elif action == "guide_next":
             if self.guide_page == 0:
                 self.guide_page = 1
+            elif self.levels and self.levels[0].paint_plates:
+                self.screen = "blueprint_guide"
             else:
-                self.screen = "playing"
-                self.audio.stop()
-                return "start"
+                self.screen, action = "playing", "start"
+        elif action == "start":
+            self.screen = "playing"
+        elif action == "blueprint_back":
+            self.screen = "controls"
         elif action == "guide_back":
             if self.guide_page:
                 self.guide_page -= 1
@@ -295,6 +306,8 @@ class FrontEnd:
                     return self.activate("midpoint_continue")
                 if self.screen == "ending":
                     return self.activate(self.ending_return)
+                if self.screen == "blueprint_guide":
+                    return self.activate("blueprint_back")
                 return self.activate("quit" if self.screen == "title" else "title")
             if self.screen in self.comics and event.key in (p.SDLK_LEFT, p.SDLK_RIGHT):
                 return self.activate("story_back" if event.key == p.SDLK_LEFT else "story_next")
@@ -319,6 +332,8 @@ class FrontEnd:
             view.centered(800, 895, "복구한 방", 48, GOLD)
             view.centered(920, 841, "내 최고 기록", 16, MUTED)
             view.centered(1090, 841, "최단 횟수", 16, MUTED)
+        elif self.screen == "blueprint_guide":
+            draw_blueprint_guide(view)
         else:
             self.draw_controls(view)
         for index, button in enumerate(self.buttons):
@@ -392,11 +407,8 @@ class FrontEnd:
         self.draw_comic(2 + self.guide_page)
         self.page_mark(view, "작업 안내", self.guide_page + 1, 2)
         if self.guide_page == 0:
-            has_blueprints = self.levels and self.levels[0].paint_plates
-            first_task = ("모든 방에서 그림판에 선을 그어 발판과 문을 연결하세요."
-                          if has_blueprints else "방마다 요구하는 함정과 병사를 모두 복구하세요.")
             self.caption(view, "당신은 던전의 수리공",
-                         first_task,
+                         "방마다 요구하는 함정과 병사를 모두 복구하세요.",
                          "부품과 뼈는 하나씩 운반합니다. 같은 칸에서 E / Space로 작업하세요.")
             view.centered(160, 837, "함정 복구", 32, GOLD)
             view.item("part", 160, 725, 0.48)
@@ -404,8 +416,6 @@ class FrontEnd:
             view.art.draw("trap_installed", 160, 553, 0.65)
             view.centered(160, 503, "함정에 설치", 18, INK)
             self.key_hint(view, 160, 414, "E / Space", "빈손으로 레버 가동")
-            if has_blueprints:
-                self.key_hint(view, 160, 321, "B", "그림판 도면 열기")
             view.centered(1440, 837, "병사 복구", 32, GOLD)
             view.item("bone", 1440, 725, 0.48)
             view.centered(1440, 669, "뼈 묶음 2개를 작업대로", 18, INK)

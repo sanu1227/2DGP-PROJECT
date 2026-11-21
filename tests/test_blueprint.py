@@ -1,14 +1,19 @@
 """PNG 저장부터 동작하는 문과 본편 완주까지 검증한다."""
 
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
+import pico2d.pico2d as p
 from PIL import Image, ImageDraw
 
 from game.blueprint_editor import BlueprintEditor, paper_point
 from game.blueprint_rooms import blueprint_rooms
+from game.front_end import FrontEnd
+from game.layout import HEIGHT
 from game.levels import Wire, load_levels
 from game.model import Game
+from game.play_menu import PlayMenu
 from game.tutorial import device_introductions
 from tests.solutions import SOLUTIONS
 
@@ -38,6 +43,42 @@ WIRING_TURNS = {
     "stage_07": {16: (VAULT_LOCKER,), 48: (VAULT_LOCKER, VAULT_EXIT)},
     "stage_08": {9: (PALACE_EXIT,), 39: (PALACE_EXIT, PALACE_STORAGE)},
 }
+
+
+class BlueprintGuideTests(unittest.TestCase):
+    def test_onboarding_opens_the_skill_screen_before_room_one(self):
+        front = FrontEnd(audio=Mock())
+        front.levels = blueprint_rooms(load_levels())
+        front.activate("controls")
+        enter = SimpleNamespace(type=p.SDL_KEYDOWN, key=p.SDLK_RETURN)
+        escape = SimpleNamespace(type=p.SDL_KEYDOWN, key=p.SDLK_ESCAPE)
+
+        front.handle(enter)
+        self.assertEqual(front.buttons[0].label, "마력 배선 안내")
+        self.assertNotEqual(front.handle(enter), "start")
+        self.assertEqual(front.screen, "blueprint_guide")
+        front.handle(escape)
+        self.assertEqual((front.screen, front.guide_page), ("controls", 1))
+        front.handle(enter)
+        self.assertEqual(front.handle(enter), "start")
+
+    def test_pause_menu_reopens_the_skill_screen_and_returns_to_menu(self):
+        menu = PlayMenu()
+        game = Game(blueprint_rooms(load_levels())[-1])
+        display = Mock()
+        menu.offer(game, display)
+        menu.open(display)
+        button = next(button for button in menu.buttons if button.action == "blueprint_guide")
+        left, bottom, right, top = button.bounds
+        event = SimpleNamespace(type=p.SDL_MOUSEBUTTONDOWN, button=p.SDL_BUTTON_LEFT,
+                                x=(left + right) // 2, y=HEIGHT - 1 - (bottom + top) // 2)
+
+        menu.handle(event)
+        self.assertEqual(menu.mode, "blueprint_guide")
+        menu.handle(SimpleNamespace(type=p.SDL_KEYDOWN, key=p.SDLK_ESCAPE))
+        self.assertEqual(menu.mode, "pause")
+        self.assertEqual(menu.buttons[menu.selected], button)
+        display.resume.assert_not_called()
 
 
 class BlueprintTests(unittest.TestCase):

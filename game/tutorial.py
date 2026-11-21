@@ -106,14 +106,12 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
 
 
 def routing_lesson(level: Level) -> DeviceLesson:
-    lines = ["B로 그림판을 열고 검은 선의 양 끝을 발판과 원하는 문에 맞추세요.",
-             "Ctrl+S로 저장하면 발판이 눌려 있는 동안 연결한 문이 열려요.",
-             f"회색 칸과 장치를 피해 가로세로 이어요. 도선은 합계 {level.wire_limit}칸이에요."]
+    lines = [f"이 방에서 쓸 수 있는 도선은 합계 {level.wire_limit}칸이에요."]
     if level.wire_slots > 1:
         lines.append("두 발판과 두 문을 따로 연결할 수 있어요. 두 선은 서로 닿으면 안 돼요.")
     elif len(level.paint_gates) > 1:
         lines.append("문을 바꿀 때는 기존 선을 흰색으로 지우고 다시 이어요.")
-    return DeviceLesson("routed_wiring", "발판과 문 연결하기", "\n".join(lines), min(level.paint_plates))
+    return DeviceLesson("routed_wiring", "이 방의 배선 조건", "\n".join(lines), min(level.paint_plates))
 
 
 def device_introductions(levels):

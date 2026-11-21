@@ -2,6 +2,7 @@
 
 import pico2d.pico2d as p
 
+from game.blueprint_guide import draw_blueprint_guide
 from game.front_end import Button, bevel
 from game.layout import WIDTH, HEIGHT
 from game.logo_mode import fade_to_black
@@ -53,6 +54,10 @@ class PlayMenu:
     def active(self):
         return self.mode is not None
 
+    @property
+    def has_blueprint(self):
+        return self.room is not None and bool(self.room.level.paint_plates)
+
     def open(self, view):
         self.mode, self.selected = "pause", 0
         if self.room is not None:
@@ -91,6 +96,8 @@ class PlayMenu:
     def buttons(self):
         if self.mode == "catalog":
             return catalog_buttons()
+        if self.mode == "blueprint_guide":
+            return (Button("blueprint_back", "메뉴로 돌아가기", (650, 44, 950, 100)),)
         if self.mode == "device":
             left, bottom, right, _ = self.guide_card
             if self.page_index == len(self.pages) - 1:
@@ -104,10 +111,14 @@ class PlayMenu:
                 return (Button("devices", "이 방 안내", (420, 224, 780, 282)),
                         Button("back", "메뉴로 돌아가기", (820, 224, 1180, 282)))
             return (Button("back", "메뉴로 돌아가기", (610, 224, 990, 282)),)
-        return tuple(Button(action, label, (550, 574 - i * 80, 1050, 636 - i * 80))
-                     for i, (action, label) in enumerate((
-                         ("resume", "계속하기"), ("restart", "다시 시작"),
-                         ("controls", "조작법"), ("catalog", "장치 도감"), ("title", "타이틀로"))))
+        entries = [("resume", "계속하기"), ("restart", "다시 시작"),
+                   ("controls", "조작법"), ("catalog", "장치 도감")]
+        if self.has_blueprint:
+            entries.append(("blueprint_guide", "마력 배선 안내"))
+        entries.append(("title", "타이틀로"))
+        spacing = 74 if self.has_blueprint else 80
+        return tuple(Button(action, label, (550, 574 - i * spacing, 1050, 636 - i * spacing))
+                     for i, (action, label) in enumerate(entries))
 
     def activate(self, action):
         if action == "catalog":
@@ -116,6 +127,10 @@ class PlayMenu:
             self.catalog_page = (self.catalog_page + (1 if action == "catalog_next" else -1)) % PAGE_COUNT
         elif action == "catalog_back":
             self.mode, self.selected = "pause", 3
+        elif action == "blueprint_guide":
+            self.mode, self.selected = "blueprint_guide", 0
+        elif action == "blueprint_back":
+            self.mode, self.selected = "pause", 4
         elif action in ("guide_next", "guide_skip"):
             if action == "guide_skip" or self.page_index + 1 == len(self.pages):
                 return self.finish_guide()
@@ -144,7 +159,8 @@ class PlayMenu:
             if self.mode == "catalog" and event.key in (p.SDLK_LEFT, p.SDLK_RIGHT):
                 return self.activate("catalog_prev" if event.key == p.SDLK_LEFT else "catalog_next")
             if event.key == p.SDLK_ESCAPE:
-                action = {"device": "guide_skip", "controls": "back", "catalog": "catalog_back"}.get(self.mode, "resume")
+                action = {"device": "guide_skip", "controls": "back", "catalog": "catalog_back",
+                          "blueprint_guide": "blueprint_back"}.get(self.mode, "resume")
                 return self.activate(action)
             if event.key in (p.SDLK_UP, p.SDLK_w, p.SDLK_DOWN, p.SDLK_s, p.SDLK_TAB):
                 step = -1 if event.key in (p.SDLK_UP, p.SDLK_w) else 1
@@ -163,6 +179,10 @@ class PlayMenu:
     def draw(self, view, game):
         if self.mode == "catalog":
             draw_catalog(view, game, self.catalog_page)
+            self.draw_buttons(view)
+            return
+        if self.mode == "blueprint_guide":
+            draw_blueprint_guide(view)
             self.draw_buttons(view)
             return
         if self.mode == "device":
@@ -186,21 +206,18 @@ class PlayMenu:
                 ("현재 방 다시 시작", "R"),
                 ("일시정지 / 계속하기", "Esc"),
             )
-            spacing = 45
-            if game.level.paint_plates:
-                controls += (("마력 배선", "B로 그림판 열기 / Ctrl+S로 저장"),)
-                spacing = 41
             for i, (label, keys) in enumerate(controls):
-                y = 650 - i * spacing
+                y = 650 - i * 45
                 view.text(436, y, label, 22, INK)
                 view.text(800, y, keys, 22, TEAL)
             view.centered(800, 315, "목표를 모두 복구한 뒤, 빈손으로 출구에 도착하세요.", 18, MUTED)
         else:
             view.centered(800, 742, "잠깐 휴식", 48, GOLD)
             view.centered(800, 686, game.level.title, 22, INK)
-            hint = ("다시 시작하면 현재 방의 작업과 행동 횟수가 초기화됩니다." if self.selected == 1 else
-                    "타이틀로 돌아가면 현재 방의 진행이 초기화됩니다." if self.selected == 4 else
-                    "이동과 장치가 멈춰 있습니다. 천천히 쉬어 가세요.")
-            view.centered(800, 198, hint, 18, MUTED)
+            selected = self.buttons[self.selected].action
+            hint = {"restart": "다시 시작하면 현재 방의 작업과 행동 횟수가 초기화됩니다.",
+                    "title": "타이틀로 돌아가면 현재 방의 진행이 초기화됩니다."}.get(
+                        selected, "이동과 장치가 멈춰 있습니다. 천천히 쉬어 가세요.")
+            view.centered(800, 171 if self.has_blueprint else 198, hint, 18, MUTED)
         self.draw_buttons(view)
         view.centered(800, 98, "↑ ↓ 선택    Enter / Space 결정    Esc 돌아가기    마우스 클릭", 18, MUTED)
