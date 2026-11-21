@@ -14,12 +14,15 @@ from game.layout import HEIGHT
 from game.levels import Wire, load_levels
 from game.model import Game
 from game.play_menu import PlayMenu
-from game.tutorial import device_introductions
+from game.tutorial import device_introductions, first_room_hint
 from tests.solutions import SOLUTIONS
 
 
+WORKSHOP_EXIT = ((3, 2), (2, 2), (2, 3), (2, 4))
 STORAGE = ((2, 2), (2, 3), (3, 3), (4, 3), (5, 3))
 OSSUARY_EXIT = ((2, 2), (2, 3), (2, 4), (2, 5), (2, 6))
+LOWER_SUPPLIES = ((2, 4), (2, 5), (3, 5), (4, 5), (5, 5))
+UPPER_SUPPLIES = ((2, 4), (1, 4), (1, 3), (1, 2), (2, 2), (3, 2), (4, 2), (5, 2))
 POWER_EXIT = ((2, 2), (2, 3), (2, 4), (2, 5), (2, 6), (2, 7), (2, 8))
 PALACE_EXIT = ((3, 7), (3, 6), (4, 6), (5, 6), (5, 5), (6, 5), (7, 5), (7, 6), (8, 6))
 PALACE_STORAGE = ((3, 1), (4, 1), (5, 1), (6, 1), (7, 1), (7, 2), (8, 2))
@@ -27,12 +30,9 @@ VAULT_LOCKER = ((2, 5), (3, 5), (3, 6))
 VAULT_EXIT = ((7, 2), (7, 3), (7, 4), (7, 5), (8, 5), (9, 5))
 
 WIRING_TURNS = {
-    "stage_01": {6: (((3, 2), (2, 2), (2, 3), (2, 4)),)},
-    "stage_02": {10: (STORAGE,), 27: (OSSUARY_EXIT,)},
-    "stage_03": {
-        8: (((2, 1), (2, 2), (1, 2), (1, 3), (1, 4), (1, 5), (2, 5), (3, 5), (4, 5), (5, 5)),),
-        29: (((2, 1), (2, 2), (3, 2), (4, 2), (5, 2)),),
-    },
+    "stage_01": {8: (WORKSHOP_EXIT,)},
+    "stage_02": {14: (STORAGE,), 31: (OSSUARY_EXIT,)},
+    "stage_03": {10: (LOWER_SUPPLIES,), 31: (UPPER_SUPPLIES,)},
     "stage_04": {
         16: (((3, 5), (4, 5), (5, 5)),),
         35: (((1, 6), (2, 6), (3, 6), (3, 5), (4, 5), (5, 5), (6, 5), (7, 5), (8, 5)),),
@@ -42,6 +42,12 @@ WIRING_TURNS = {
     "stage_06": {33: (((6, 3), (7, 3), (7, 2), (8, 2), (9, 2)),), 100: (POWER_EXIT,)},
     "stage_07": {16: (VAULT_LOCKER,), 48: (VAULT_LOCKER, VAULT_EXIT)},
     "stage_08": {9: (PALACE_EXIT,), 39: (PALACE_EXIT, PALACE_STORAGE)},
+}
+
+PUSH_TO_PLATE = {
+    "stage_01": ("down", "right"),
+    "stage_02": ("down", "down", "down", "right", "up"),
+    "stage_03": ("down", "down", "down", "down", "down", "right", "up"),
 }
 
 
@@ -109,13 +115,15 @@ class BlueprintTests(unittest.TestCase):
     def test_the_same_pressure_plate_can_switch_doors(self):
         game = Game(self.levels[1])
         self.open(game)
+        for action in PUSH_TO_PLATE[game.level.id]:
+            self.assertTrue(game.act(action), game.message)
         self.assertEqual(game.gate_status(STORAGE[-1]), "closed")
         self.save(game, STORAGE[::-1])  # 그림판에서는 문에서 발판으로 그려도 된다.
         self.assertEqual(game.state.wires, (Wire(STORAGE),))
         self.assertEqual(game.gate_status(STORAGE[-1]), "open")
         self.assertEqual(game.gate_status(OSSUARY_EXIT[-1]), "closed")
 
-        for action in ("down", "right", "left"):
+        for action in ("left", "up", "right", "left"):
             self.assertTrue(game.act(action), game.message)
         self.assertFalse(game.plate_pressed(STORAGE[0]))
         self.assertEqual(game.gate_status(STORAGE[-1]), "closed")
@@ -131,6 +139,8 @@ class BlueprintTests(unittest.TestCase):
     def test_invalid_drawings_keep_the_previous_door_connected(self):
         game = Game(self.levels[1])
         self.open(game)
+        for action in PUSH_TO_PLATE[game.level.id]:
+            self.assertTrue(game.act(action), game.message)
         self.save(game, STORAGE)
         cases = [((STORAGE, OSSUARY_EXIT), "가지"),
                  (((*STORAGE[::-1][:-1], *OSSUARY_EXIT[2:]),), "발판 하나와 문 하나"),
@@ -141,6 +151,30 @@ class BlueprintTests(unittest.TestCase):
                 self.assertIn(notice, self.editor.notice)
                 self.assertEqual(game.state.wires, (Wire(STORAGE),))
                 self.assertEqual(game.gate_status(STORAGE[-1]), "open")
+
+    def test_early_rooms_require_both_a_rubble_push_and_saved_wiring(self):
+        for level, route in zip(self.levels[:3], (WORKSHOP_EXIT, STORAGE, LOWER_SUPPLIES), strict=True):
+            with self.subTest(room=level.id):
+                game = Game(level)
+                self.open(game)
+                plate, gate = route[0], route[-1]
+                self.assertFalse(game.state.rubble.intersection(level.paint_plates))
+                self.assertFalse(game.plate_pressed(plate))
+                self.assertFalse(game.walkable(gate))
+                if level.id == "stage_01":
+                    self.assertEqual(first_room_hint(game).title, "잔해로 발판 누르기")
+                for action in PUSH_TO_PLATE[level.id]:
+                    self.assertTrue(game.act(action), game.message)
+                self.assertIn(plate, game.state.rubble)
+                self.assertTrue(game.plate_pressed(plate))
+                self.assertTrue(all(game.gate_status(pos) == "closed" for pos in level.paint_gates))
+                self.save(game, route)
+                self.assertTrue(game.walkable(gate), self.editor.notice)
+                self.assertTrue(all(game.gate_status(pos) == "closed" for pos in level.paint_gates - {gate}))
+                self.save(game)
+                self.assertEqual(game.state.wires, ())
+                self.assertTrue(game.plate_pressed(plate))
+                self.assertFalse(game.walkable(gate))
 
     def test_moving_a_real_obstacle_restores_a_saved_wire(self):
         game = Game(self.levels[5])
@@ -164,7 +198,13 @@ class BlueprintTests(unittest.TestCase):
                 self.assertTrue(any(lesson.kind == "routed_wiring" for lesson in briefings[level.id]))
                 self.open(game)
                 actions = SOLUTIONS[level.id]
-                if level.id == "stage_06":
+                if level.id == "stage_01":
+                    actions = [*PUSH_TO_PLATE[level.id], "up", *actions[1:]]
+                elif level.id == "stage_02":
+                    actions = [*PUSH_TO_PLATE[level.id], "left", "down", *actions[3:]]
+                elif level.id == "stage_03":
+                    actions = [*PUSH_TO_PLATE[level.id], *actions[5:20], "left", "up", *actions[22:]]
+                elif level.id == "stage_06":
                     actions = actions[:-2] + ["right", "down", "down", "left"]
                 for turn, action in enumerate(actions, 1):
                     if routes := WIRING_TURNS[level.id].get(turn):

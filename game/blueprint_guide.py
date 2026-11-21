@@ -99,7 +99,7 @@ def draw_blueprint_guide(view):
     p.draw_line(803, 491, 811, 499, *TEAL)
     keycap(view, "Ctrl + S", 868, 119)
     view.text(1005, 707, "저장하고 게임으로", 32, INK)
-    view.text(868, 654, "발판이 눌려 있는 동안 연결한 문이 열려요.", 22, MUTED)
+    view.text(868, 654, "발판이 눌린 동안 배선으로 연결된 문만 열려요.", 22, MUTED)
     draw_result(view)
 
     rounded((80, 145, 1520, 235), 10, (28, 40, 42))

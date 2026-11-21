@@ -137,6 +137,11 @@ def first_room_hint(game: Game) -> TutorialHint | None:
     if state.active:
         return TutorialHint(5, "빈손으로 출구 복귀", "가동된 함정을 피해 출구로 가세요.",
                             level.exit, "출구로 이동")
+    if level.paint_plates and not state.rubble.intersection(level.paint_plates):
+        instruction = ("E로 부품을 내려놓고 잔해를 미세요." if state.carrying else
+                       "잔해 왼쪽에서 D를 눌러\n발판 위까지 밀어 주세요.")
+        step = 4 if state.installed == level.traps else 1
+        return TutorialHint(step, "잔해로 발판 누르기", instruction, None, persistent=True)
     if state.installed == level.traps:
         target = min(level.levers)
         if level.paint_plates and not state.wires:
