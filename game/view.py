@@ -276,9 +276,6 @@ class View:
             self.device_reactions.start("air", outlet, now + self.chute_feedback.arrival)
         for pos in game.state.workers - previous.workers:
             self.device_reactions.start("work", pos, now)
-        if outlet in game.level.plates and not game.plate_pressed(outlet, previous):
-            self.plate_motions.setdefault(outlet, (0, 0, now, 0))
-            self.plate_delays[outlet] = (now + self.chute_feedback.arrival, 0)
         if self.mirror_game is not game:
             self.mirror_game, self.mirror_motions = game, {}
         for pos in mirror_cells(game.level, previous) & mirror_cells(game.level, game.state):
@@ -878,27 +875,13 @@ class View:
     def chute_outlet_labels(level):
         return {outlet: f"{level.device_labels[inlet]} 배출구" for inlet, outlet in level.chutes.items()}
 
-    def draw_chute_outlet(self, board, pos, *, lighting=None):
+    def draw_chute_outlet(self, board, pos):
         self.art.load_chute_outlet()
         name = "chute_dispenser"
         x, y = board.screen(pos)
-        height = board.half_width * (1.38 if self.top_down else .79)
-        y += board.half_width * (.24 if self.top_down else .18)
-        sprite = self.art.manifest["sprites"][name]
-        scale = height / sprite["height"]
-        if lighting:
-            atlas = sprite["atlas"]
-            left, bottom, width, source_height = sprite["clip_rect_pico2d"]
-            top = self.art.atlases[atlas].h - bottom - source_height
-            anchor = sprite["anchor"]
-            rect = p.to_sdl_rect(x - anchor["x"] * scale, y + (anchor["y"] - source_height) * scale,
-                                 width * scale, height)
-            self.topdown_art.outlines.draw(self.art.atlas_paths[atlas], (left, top, width, source_height),
-                                           rect, 0, lighting.strength, lighting.color, glow=lighting.strength)
-        if lighting and lighting.tint:
-            draw_tinted(self.art, name, x, y, scale, lighting.tint)
-        else:
-            self.art.draw(name, x, y, scale)
+        y += board.half_width * .18
+        scale = board.half_width * .79 / self.art.manifest["sprites"][name]["height"]
+        self.art.draw(name, x, y, scale)
         self.sprite_hit_region(pos, name, x, y, scale)
 
     def highlight_chute_pair(self, game, board):
@@ -1233,8 +1216,7 @@ class View:
                     pressed = game.plate_pressed(pos, state)
                     objects.append((depth, 1, "plate_down" if pressed else "plate_up", sx, sy))
                     plate_label = "잔해 적재" if pos in state.rubble else "눌림" if pressed else "발판"
-                    if pos not in outlet_labels:
-                        labels.append((pos, f"{level.device_labels[pos]} {plate_label}"))
+                    labels.append((pos, f"{level.device_labels[pos]} {plate_label}"))
                 elif pos in level.gates:
                     status = gate_statuses[pos]
                     objects.append((depth, 1, f"gate_{status}", sx, sy))

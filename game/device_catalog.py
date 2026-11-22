@@ -69,18 +69,19 @@ def catalog_buttons():
 
 
 def picture(view, name, x, y, width=160, height=126):
-    if name == "chute_dispenser":
-        view.art.load_chute_outlet()
-    if view.top_down and name != "chute_dispenser":
+    if view.top_down:
         if name in ("gate_open", "gate_closed"):
             view.topdown_art.draw_gate(x, y, min(width, height), float(name == "gate_open"))
             return
-        sprite = {"mirror": "mirror_base", "mana_receiver": "receiver", "push_rubble": "rubble"}.get(name, name)
+        sprite = {"mirror": "mirror_base", "mana_receiver": "receiver", "push_rubble": "rubble",
+                  "chute_dispenser": "chute_outlet"}.get(name, name)
         size = min(width, height)
         view.topdown_art.draw(ROOM_SPRITES.get(sprite, sprite), x, y, size)
         if name == "mirror":
             draw_mirror(x, y, size, 0)
         return
+    if name == "chute_dispenser":
+        view.art.load_chute_outlet()
     if name == "mirror":
         left, bottom, right, top = view.art.bounds(name, 0, 0, 1)
         scale = min(width / (right - left), height / (top - bottom))

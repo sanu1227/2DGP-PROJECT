@@ -200,11 +200,11 @@ class DeviceLevelTests(unittest.TestCase):
                     load_stage(stage)
 
     def test_chute_links_reject_missing_or_unsafe_endpoints_and_shared_ids(self):
-        for outlet in ("O", ".", "F"):
+        for outlet in ("O", "."):
             with self.subTest(outlet=outlet):
                 level = load_stage(chute_stage(outlet))
                 self.assertEqual(level.chutes, {(2, 1): (5, 1)})
-        invalid = []
+        invalid = [chute_stage("F")]
         missing = chute_stage()
         del missing["chute_links"]
         invalid.append(missing)
@@ -221,7 +221,9 @@ class DeviceLevelTests(unittest.TestCase):
         shared_outlet["map"][4] = "#.C....#"
         shared_outlet["chute_links"].append({"id": "C2", "inlet": [2, 4], "outlet": [5, 1]})
         invalid.append(shared_outlet)
-        duplicate_id = chute_stage("F")
+        duplicate_id = chute_stage()
+        duplicate_id["map"][4] = "#...GF.#"
+        duplicate_id["plate_links"] = [{"id": "P1", "plate": [5, 4], "gate": [4, 4]}]
         duplicate_id["chute_links"][0]["id"] = "P1"
         invalid.append(duplicate_id)
         for stage in invalid:
@@ -244,8 +246,11 @@ class ChuteTests(unittest.TestCase):
         self.assertEqual(self.game.state, previous)
         self.assertEqual(self.game.history, history)
 
-    def test_bone_transfer_and_remote_plate_pressure_form_one_undo(self):
-        self.game = Game(load_stage(chute_stage("F")))
+    def test_bone_transfer_only_moves_the_bone_and_can_be_undone(self):
+        stage = chute_stage()
+        stage["map"][4] = "#...GF.#"
+        stage["plate_links"] = [{"id": "P1", "plate": [5, 4], "gate": [4, 4]}]
+        self.game = Game(load_stage(stage))
         self.act("down", "interact", "up", "right")
         before = deepcopy(self.game.state)
         self.assertEqual(self.game.gate_status((4, 4)), "closed")
@@ -253,9 +258,8 @@ class ChuteTests(unittest.TestCase):
         self.assertEqual(self.game.state.items[(5, 1)], "bone")
         self.assertIsNone(self.game.state.carrying)
         self.assertEqual(self.game.state.moves, before.moves + 1)
-        self.assertEqual(self.game.gate_status((4, 4)), "open")
-        self.assertIn("P1", self.game.level.device_labels[(5, 1)])
-        self.assertIn("C1", self.game.level.device_labels[(5, 1)])
+        self.assertEqual(self.game.gate_status((4, 4)), "closed")
+        self.assertEqual(self.game.level.device_labels[(5, 1)], "C1")
         self.assertTrue(self.game.undo())
         self.assertEqual(self.game.state, before)
         self.assertEqual(self.game.gate_status((4, 4)), "closed")

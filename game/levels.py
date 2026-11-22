@@ -279,11 +279,10 @@ def load_levels(path: Path | str | None = None) -> list[Level]:
         for gate, plate in worker_plate_gates.items():
             labels[plate] = f"{labels[plate]}/{labels[gate]}" if plate in labels else labels[gate]
         chutes, chute_labels = read_links(raw, "chute_links", "inlet", "outlet", positions["C"],
-                                         positions["O"] | positions["."] | positions["F"], prefix, used_ids)
+                                         positions["O"] | positions["."], prefix, used_ids)
         if set(chutes) != positions["C"] or not positions["O"] <= set(chutes.values()):
             raise ValueError(prefix + "모든 투입구와 표시된 배출구를 연결해야 합니다.")
-        for pos, identifier in chute_labels.items():
-            labels[pos] = labels[pos] + "/" + identifier if pos in labels else identifier
+        labels.update(chute_labels)
         items = {pos: "part" for pos in positions["P"]}
         items.update({pos: "bone" for pos in positions["B"]})
         items.update({pos: "soldier" for pos in soldiers})

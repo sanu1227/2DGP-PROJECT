@@ -309,11 +309,6 @@ def mechanic_required_by_layout(level, mechanic):
         state.rubble.clear()
         inactive = level.receivers - trace_magic(level, state)[1]
         blocked = {gate for gate, control in level.gates.items() if control in inactive}
-    elif mechanic == "chute":
-        # 발판이 자기 문 안쪽에 있고 비어 있으면 바깥에서 직접 누를 수 없다.
-        blocked = {gate for gate, control in level.gates.items() if control in level.plates
-                   and control not in level.initial_items and control not in level.rubble
-                   and control not in reachable({gate})}
     else:
         blocked = {gate for gate, control in level.gates.items() if control in controls[mechanic]}
     required_cells = level.initial_items.keys() | level.traps | level.posts | {level.exit}
@@ -349,7 +344,7 @@ def main():
                                  f"기준={MINIMUM_ACTIONS[level.id]}, 제한={level.action_limit})")
         if result is None:
             raise ValueError(f"{level.id}: 완료 가능한 풀이가 없습니다.")
-        required = {4: ("rubble", "plate"), 5: ("rubble", "mirror", "chute", "plate"), 6: ("rubble", "plate"),
+        required = {4: ("rubble", "plate"), 5: ("rubble", "mirror", "plate"), 6: ("rubble", "plate"),
                     7: ("helper", "plate"), 8: ("rubble", "mirror", "helper")}
         if level.movable_mirrors:
             required[index] = (*required.get(index, ()), "mirror_push")
@@ -371,8 +366,7 @@ def main():
                     if action != "interact":
                         return False
                     operation = game._interaction(game.state)[0]
-                    return ((mechanic == "chute" and operation == "send_bone")
-                            or (mechanic == "mirror" and operation == "rotate")
+                    return ((mechanic == "mirror" and operation == "rotate")
                             or (mechanic == "helper" and operation in ("assign", "record")))
 
                 bypass_level = replace(level, replay_workers={}) if mechanic == "helper" else level

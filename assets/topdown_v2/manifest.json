@@ -19,6 +19,7 @@
     "device_magic": "atlases/device_magic.png",
     "device_recording": "atlases/device_recording.png",
     "device_gates": "atlases/device_gates.png",
+    "standalone_chute": "atlases/standalone_chute.png",
     "skeleton_worker_walk": "atlases/skeleton_worker_walk.png"
   },
   "sprites": {
@@ -1124,11 +1125,11 @@
       224
     ],
     "depth_chute_outlet": [
-      "device_fixtures",
-      773,
-      260,
-      246,
-      248
+      "standalone_chute",
+      0,
+      0,
+      239,
+      256
     ],
     "depth_chute_inlet": [
       "device_fixtures",

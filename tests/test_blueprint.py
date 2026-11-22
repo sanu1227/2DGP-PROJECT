@@ -26,9 +26,12 @@ LOWER_SUPPLIES = ((2, 4), (2, 5), (3, 5), (4, 5), (5, 5))
 UPPER_SUPPLIES = ((2, 4), (1, 4), (1, 3), (1, 2), (2, 2), (3, 2), (4, 2), (5, 2))
 POWER_EXIT = ((2, 2), (2, 3), (3, 3), (3, 4), (3, 5), (2, 5), (2, 6), (2, 7), (2, 8))
 SEWER_EXIT = ((1, 5), (2, 5), (2, 6), (2, 7), (3, 7))
-SEWER_SUPPLIES = ((5, 6), (5, 7))
-SEWER_APPROACH = [*SOLUTIONS["stage_05"][:11], "up", "right", "interact", "left", "down", "interact",
-                  *SOLUTIONS["stage_05"][19:25]]
+SEWER_SUPPLIES = ((5, 8), (5, 7))
+SEWER_APPROACH = ("down right down right interact down right right right right right up right interact "
+                  "left down interact left left left left left down").split()
+SEWER_ACTIONS = [*SEWER_APPROACH, *("left right down interact interact down down right up right right up right "
+                                    "interact left down left left left up interact up up left left interact up "
+                                    "right up interact interact down down down right down down left left").split()]
 PALACE_EXIT = ((3, 7), (3, 6), (4, 6), (5, 6), (5, 5), (6, 5), (7, 5), (7, 6), (8, 6))
 PALACE_STORAGE = ((3, 1), (4, 1), (5, 1), (6, 1), (7, 1), (7, 2), (8, 2))
 VAULT_LOCKER = ((2, 5), (2, 4), (3, 4), (4, 4), (4, 5), (4, 6), (3, 6))
@@ -43,7 +46,7 @@ WIRING_TURNS = {
         35: (((1, 6), (2, 6), (3, 6), (3, 5), (4, 5), (5, 5), (6, 5), (7, 5), (8, 5)),),
         43: (((1, 6), (2, 6), (3, 6), (3, 5), (4, 5), (5, 5)),),
     },
-    "stage_05": {27: (SEWER_EXIT, SEWER_SUPPLIES)},
+    "stage_05": {29: (SEWER_EXIT, SEWER_SUPPLIES)},
     "stage_06": {33: (((6, 3), (7, 3), (7, 2), (8, 2), (9, 2)),), 100: (POWER_EXIT,)},
     "stage_07": {16: (VAULT_LOCKER,), 50: (VAULT_LOCKER, VAULT_EXIT)},
     "stage_08": {11: (PALACE_EXIT,), 45: (PALACE_EXIT, PALACE_STORAGE)},
@@ -246,11 +249,31 @@ class BlueprintTests(unittest.TestCase):
         self.connect(game, SEWER_EXIT, SEWER_SUPPLIES)
         self.assertEqual(wire_obstructions(game.level, game.state, game.state.wires[0]), ((SEWER_EXIT[1], "잔해"),))
         self.assertEqual(game.gate_status(SEWER_EXIT[-1]), "closed")
-        for action in [*SEWER_APPROACH, "left"]:
+        for action in SEWER_ACTIONS[:24]:
             self.assertTrue(game.act(action), game.message)
         self.assertIn(SEWER_EXIT[0], game.state.rubble)
         self.assertEqual(game.state.wires, (Wire(SEWER_EXIT), Wire(SEWER_SUPPLIES)))
         self.assertEqual(game.gate_status(SEWER_EXIT[-1]), "open")
+
+    def test_sewer_chute_delivers_across_the_wall_and_supplies_require_the_lower_plate(self):
+        game = Game(self.levels[4])
+        inlet, outlet = next(iter(game.level.chutes.items()))
+        self.assertEqual((inlet, outlet), ((8, 4), (3, 6)))
+        self.assertNotIn(outlet, game.level.plates)
+        self.connect(game, SEWER_EXIT, SEWER_SUPPLIES)
+        for action in SEWER_ACTIONS[:17]:
+            self.assertTrue(game.act(action), game.message)
+        self.assertEqual(game.state.items[outlet], "bone")
+        self.assertFalse(game.plate_pressed(SEWER_SUPPLIES[0]))
+        self.assertEqual(game.gate_status(SEWER_SUPPLIES[-1]), "closed")
+        for action in SEWER_ACTIONS[17:31]:
+            self.assertTrue(game.act(action), game.message)
+        self.assertEqual(game.state.bench_bones[(2, 6)], 1)
+        self.assertIn(SEWER_SUPPLIES[0], game.state.rubble)
+        self.assertEqual(game.gate_status(SEWER_SUPPLIES[-1]), "open")
+        self.assertTrue(game.apply_wiring((Wire(SEWER_EXIT),)))
+        self.assertEqual(game.gate_status(SEWER_SUPPLIES[-1]), "closed")
+        self.assertIsNone(find_path(game, (7, 6)))
 
     def test_combined_budget_rejects_an_extra_detour(self):
         game = Game(self.levels[4])
@@ -334,8 +357,7 @@ class BlueprintTests(unittest.TestCase):
                     # 재료실을 통과한 뒤 오른쪽에서 뼈를 꺼내 돌아온다.
                     actions[37:40] = ["right", "up", "interact", "down", "left"]
                 elif level.id == "stage_05":
-                    actions = [*SEWER_APPROACH, "left", "right", *actions[25:31],
-                               "right", "interact", "left", *actions[32:]]
+                    actions = SEWER_ACTIONS
                 elif level.id == "stage_06":
                     actions = actions[:-2] + ["right", "down", "down", "left"]
                 elif level.id == "stage_07":

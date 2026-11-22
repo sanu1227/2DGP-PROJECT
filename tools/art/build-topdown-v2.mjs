@@ -211,5 +211,12 @@ async function packSheet(name, names, manifest) {
 await mkdir(path.join(root, 'atlases'), { recursive: true });
 const manifest = { atlases: {}, sprites: {} };
 for (const [name, sprites] of Object.entries(sheets)) await packSheet(name, sprites, manifest);
+const finishedSprites = { depth_chute_outlet: 'standalone_chute' };
+for (const [name, atlas] of Object.entries(finishedSprites)) {
+  const relative = `atlases/${atlas}.png`;
+  const { width, height } = await sharp(path.join(root, relative)).metadata();
+  manifest.atlases[atlas] = relative;
+  manifest.sprites[name] = [atlas, 0, 0, width, height];
+}
 await writeFile(path.join(root, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log(`${Object.keys(manifest.sprites).length} sprites packed into ${Object.keys(sheets).length} atlases.`);

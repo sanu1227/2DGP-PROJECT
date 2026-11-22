@@ -19,14 +19,12 @@ class LateRoomTests(unittest.TestCase):
         for action in directions:
             self.assertTrue(game.act(action), game.message)
 
-    def test_link_marks_distinguish_a_shared_outlet_and_follow_worker_connections(self):
+    def test_link_marks_display_the_chute_pair_and_follow_worker_connections(self):
         levels = load_levels()
         sewer = levels[4]
         inlet, outlet = next(iter(sewer.chutes.items()))
-        gate = next(gate for gate, control in sewer.gates.items() if control == outlet)
         shared = [link for link in device_links(sewer) if outlet in link.cells]
-        self.assertCountEqual([link.cells for link in shared], [(inlet, outlet), (outlet, gate)])
-        self.assertEqual(len({(link.color, link.shape) for link in shared}), 2)
+        self.assertEqual([link.cells for link in shared], [(inlet, outlet)])
 
         throne_room = levels[7]
         routes = {link.cells for link in device_links(throne_room)}

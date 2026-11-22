@@ -141,7 +141,7 @@ class TopDownArt:
 
 
 def device_entries(game, gate_statuses, powered, exit_ready):
-    """장치별 그림과 상태 이름을 계산한다. 발판은 같은 칸의 배출구 위에 표시한다."""
+    """장치별 그림과 상태 이름을 계산한다."""
     level, state = game.level, game.state
     entries = {}
     for pos in level.traps:
@@ -163,8 +163,7 @@ def device_entries(game, gate_statuses, powered, exit_ready):
         entries[pos] = "chute_inlet", "뼈 투입구", GOLD
     for pos in level.plates:
         pressed = game.plate_pressed(pos)
-        name = "배출구 겸 발판" if pos in level.chutes.values() else "발판"
-        entries[pos] = ("plate_down", f"{name} · 눌림", TEAL) if pressed else ("plate_up", name, GOLD)
+        entries[pos] = ("plate_down", "발판 · 눌림", TEAL) if pressed else ("plate_up", "발판", GOLD)
     for pos, status in gate_statuses.items():
         label, color = {"open": ("열림", TEAL), "held": ("대기", GOLD), "closed": ("닫힘", RED)}[status]
         if status == "open" and level.gates[pos] in level.timed_echoes:
@@ -357,7 +356,10 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             lever = asset if view.work_feedback.contacted(pos, "lever", now) else sprites["lever_off"]
             art.draw(lever, sx, sy, size * .82, outline=True, height_scale=1 - .11 * sin(pi * progress),
                      lighting=light)
-        elif pos not in outlets:
+        elif pos in outlets:
+            art.draw("depth_chute_outlet", sx + size * .09, sy, size * .70,
+                     angle=-pi / 2, outline=True, lighting=light)
+        else:
             if pos in level.benches:
                 asset = sprites["bench_bone" if view.bench_shows_bones(game, pos, now) else "bench_empty"]
             elif sprite in ("trap_installed", "trap_active") and not view.work_feedback.contacted(pos, "install", now):
@@ -369,9 +371,6 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             trap_motion(sx, sy + size * .35, half, now)
         if sprite == "replay_seal" and color == TEAL:
             p.draw_circle(sx, sy, round(size * .42), *TEAL, filled=False)
-
-    for pos in outlets:
-        view.draw_chute_outlet(board, pos, lighting=lighting.get(pos))
 
     for origin, pos in state.replay_workers.items():
         if state.echo is None or state.echo.origin != origin:
@@ -396,7 +395,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         sprite = ITEMS[kind]
         lift = view.chute_feedback.item_lift(pos, now)
         bounce = view.work_feedback.drop_lift(pos, now)
-        lateral = size * .22 if pos in entries else 0
+        lateral = size * (-.22 if pos in outlets else .22) if pos in entries else 0
         art.draw(sprites.get(sprite, sprite), sx + lateral * (1 - lift), sy + size * (.04 + .28 * lift + .24 * bounce),
                  size * .54, outline=True)
     for pos, (position, height) in rubble.items():
@@ -429,7 +428,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         target = view.worker_item_target(game, now)
         x, y = board.screen(target)
         if view.work_feedback.progress(target, "pickup", now) < 1 and target in entries:
-            x += .22 * size
+            x += size * (-.22 if target in outlets else .22)
         if action and action.kind in ("deliver", "assemble"):
             y += .10 * size
         x, y = pose.item_position(feet, (x, y + .04 * size))
