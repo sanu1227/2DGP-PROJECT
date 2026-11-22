@@ -32,7 +32,7 @@ from game.receiver_feedback import ReceiverFeedback
 from game.room_debris import RoomDebris
 from game.room_atmosphere import RoomAtmosphere, prop_kind
 from game.play_effects import ChuteFeedback, WorkFeedback, WORK_SECONDS, beam_contacts, dust, ring, rubble_scrape, trap_motion
-from game.topdown import ITEMS as TOPDOWN_ITEMS, TopDownArt, draw_board as draw_topdown_board
+from game.topdown import ITEMS as TOPDOWN_ITEMS, STAGE_THEMES, TopDownArt, draw_board as draw_topdown_board
 from game.worker_view import (
     EchoMotion, draw_direction_arrow, draw_echo_marks, draw_echo_turn, draw_recording_progress, draw_skeleton_worker,
     draw_worker_status, recording_label,
@@ -1651,6 +1651,17 @@ class View:
         if game.failed:
             self.navigation.cancel()
         box(0, 0, WIDTH, HEIGHT, room_background(scene_for(game.level)))
+        stage = STAGE_THEMES.get(game.level.id)
+        if stage:
+            projection = self.projection(game.level)
+            left, right = WIDTH * .23, WIDTH * .77
+            if isinstance(projection, TopDownBoard):
+                level = game.level
+                columns = [projection.screen((x, y))[0]
+                           for y in range(level.height) for x in range(level.width) if (x, y) not in level.walls]
+                margin = projection.cell_size * 3
+                left, right = min(columns) - margin, max(columns) + margin
+            self.field_art.room_reliefs(stage, ((0, left), (right, WIDTH)), HEIGHT)
         self.board(game)
         if game.state.recording and game.state.replay_workers:
             draw_recording_progress(game, self.projection(game.level), self.echo_motion, self.now())

@@ -62,6 +62,8 @@ RAISED_DEVICES = frozenset({
     "lever_off", "lever_on", "bench_empty", "bench_bone", "soldier_deployed",
     "chute_inlet", "source", "mirror_base", "receiver", "receiver_powered", "winch", "helper",
 })
+MOUNTED_DEVICES = RAISED_DEVICES | {"plate_up", "plate_down", "trap_broken", "trap_installed", "trap_active",
+                                  "recording_plate", "recording_plate_active", "post_empty"}
 
 
 class TopDownArt:
@@ -287,6 +289,17 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     draw_terrain(art, board, level, materials_for(stage), lights, background, now, recesses)
     draw_rubble_track(board, level.rubble_track)
     draw_echo_trail(game, board)
+    gate_angles = {}
+    for pos, (sprite, _, _) in entries.items():
+        if pos in level.gates:
+            x, y = pos
+            across_x = sum(cell in level.walls for cell in ((x - 1, y), (x + 1, y)))
+            across_y = sum(cell in level.walls for cell in ((x, y - 1), (x, y + 1)))
+            gate_angles[pos] = 0 if across_x > across_y else pi / 2
+        elif sprite not in MOUNTED_DEVICES or pos in outlets:
+            continue
+        sx, sy = board.screen(mirror_positions.get(pos, pos))
+        view.field_art.room_bracket(stage, sx, sy, size * .98, gate_angles.get(pos, 0))
     raised = [mirror_positions.get(pos, pos) for pos, (sprite, _, _) in entries.items() if sprite in RAISED_DEVICES]
     draw_shadows(board, player, [*raised, *state.items, *(pos for pos, _ in rubble.values())])
 
@@ -309,11 +322,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         asset = sprites.get(sprite, sprite)
         light = lighting.get(pos)
         if pos in level.gates:
-            x, y = pos
-            across_x = sum(cell in level.walls for cell in ((x - 1, y), (x + 1, y)))
-            across_y = sum(cell in level.walls for cell in ((x, y - 1), (x, y + 1)))
-            angle = 0 if across_x > across_y else pi / 2
-            art.draw_gate(sx, sy, size * .96, gate_openings[pos], angle, lighting=light)
+            art.draw_gate(sx, sy, size * .96, gate_openings[pos], gate_angles[pos], lighting=light)
             view.draw_gate_dust(board, pos, now)
             if gate_statuses[pos] == "held":
                 p.draw_circle(sx, sy, max(2, round(size * .044)), *GOLD, filled=True)

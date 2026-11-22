@@ -28,6 +28,20 @@ class FieldArt:
         self.image("fieldwork_v1/paper.png").draw((left + right) / 2, (bottom + top) / 2,
                                                   right - left, top - bottom)
 
+    def room_bracket(self, stage, x, y, size, angle=0):
+        atlas = self.image("fieldwork_v1/room_dressing.png")
+        atlas.clip_composite_draw((stage - 1) * 128, 128, 128, 128,
+                                  angle, "", x, y, size, size)
+
+    def room_reliefs(self, stage, gaps, height):
+        atlas = self.image("fieldwork_v1/room_dressing.png")
+        for left, right in gaps:
+            width = min(300, right - left - 40)
+            if width < 80:
+                continue
+            atlas.clip_draw((stage - 1) * 128, 0, 128, 128,
+                            (left + right) / 2, height * .51, width, width * 1.38)
+
     def flame(self, frame, x, y, width, height):
         self.image(f"title_motion_v1/sprites/flame_{frame}.png").draw(x, y, width, height)
 
