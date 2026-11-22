@@ -229,12 +229,16 @@ class BlueprintTests(unittest.TestCase):
         for level in self.levels:
             with self.subTest(room=level.id):
                 game = Game(level)
+                self.assertIsNone(level.action_limit)
                 self.assertTrue(level.paint_plates and level.paint_gates)
                 self.assertTrue(any(lesson.kind == "routed_wiring" for lesson in briefings[level.id]))
                 actions = SOLUTIONS[level.id]
                 if level.id == "stage_01":
                     actions = [*PUSH_TO_PLATE[level.id], "up", *actions[1:]]
                 elif level.id == "stage_02":
+                    # 이전 한도(43회)를 넘겨도 배선을 그리고 클리어할 수 있다.
+                    for action in ("down", "up") * 22:
+                        self.assertTrue(game.act(action), game.message)
                     actions = [*PUSH_TO_PLATE[level.id], "left", "down", *actions[3:]]
                 elif level.id == "stage_03":
                     actions = [*PUSH_TO_PLATE[level.id], *actions[5:20], "left", "up", *actions[22:]]
@@ -244,6 +248,7 @@ class BlueprintTests(unittest.TestCase):
                     actions = actions[:-2] + ["right", "down", "down", "left"]
                 elif level.id == "stage_08":
                     actions = ["down", "up", *actions]
+                initial_moves = game.state.moves
                 for turn, action in enumerate(actions, 1):
                     if routes := WIRING_TURNS[level.id].get(turn):
                         self.assertFalse(game.act(action))
@@ -251,7 +256,8 @@ class BlueprintTests(unittest.TestCase):
                         workers, echo = game.state.replay_workers.copy(), game.state.echo
                         self.connect(game, *routes)
                         self.assertEqual(game.state.wires, tuple(Wire(path) for path in routes))
-                        self.assertEqual(game.state.moves, turn - 1)
+                        self.assertEqual(game.state.moves, initial_moves + turn - 1)
                         self.assertEqual((game.state.replay_workers, game.state.echo), (workers, echo))
                     self.assertTrue(game.act(action), (turn, game.state.player, game.message))
                 self.assertTrue(game.state.cleared)
+                self.assertEqual(game.state.moves, initial_moves + len(actions))

@@ -18,7 +18,7 @@ def fit_blueprint(level, plates, doors, budget, *, rubble=(), walls=(), slots=1,
                    gates=level.gates | dict.fromkeys(doors), device_labels=labels,
                    walls=level.walls | set(walls), rubble=level.rubble | set(rubble),
                    wire_limit=budget, wire_slots=slots, wire_blocks=frozenset(blocks),
-                   minimum_actions=None, hint=hint)
+                   action_limit=None, minimum_actions=None, hint=hint)
 
 
 def blueprint_rooms(levels: list[Level]) -> list[Level]:

@@ -291,14 +291,19 @@ class View:
         return int(remaining <= max(5, game.level.action_limit // 5))
 
     def place_action_badge(self, game, x, head_top, now):
-        value = "무제한" if game.remaining_actions is None else str(game.remaining_actions)
-        width = max(88, len(value) * 22 + 24)
+        remaining = game.remaining_actions
+        if remaining is None:
+            self.action_badge_bounds = None
+            return
+        width = max(88, len(str(remaining)) * 22 + 24)
         x = min(WIDTH - 40 - width / 2, max(40 + width / 2, x))
         bottom = min(ACTION_BADGE_BOTTOM_MAX, head_top + 16 + sin(now * 2.5) * 2)
         self.action_badge_bounds = (x - width / 2, bottom, x + width / 2, bottom + 64)
 
     def action_badge(self, game):
         """벽·장치보다 나중에 그려 남은 행동을 항상 머리 위에서 읽게 한다."""
+        if self.action_badge_bounds is None:
+            return
         left, bottom, right, top = self.action_badge_bounds
         x = (left + right) / 2
         tired = self.fatigue(game)
@@ -310,9 +315,7 @@ class View:
         rounded_box(left, bottom, right, top, 18, accent)
         rounded_box(left + 3, bottom + 3, right - 3, top - 3, 15, fill)
         self.centered(x, top - 15, "남은 행동", 13, accent)
-        value = "무제한" if game.remaining_actions is None else str(game.remaining_actions)
-        size = 22 if game.remaining_actions is None else 32
-        self.centered(x, bottom + 23, value, size, accent)
+        self.centered(x, bottom + 23, str(game.remaining_actions), 32, accent)
 
     @staticmethod
     def worker_height(tired, now):
@@ -812,16 +815,17 @@ class View:
 
     def movement_cost_hint(self, game, path, color, detail=None, *, avoid=()):
         """마우스를 올린 경로의 예상 행동 비용을 클릭 전에 보여준다."""
+        remaining = game.remaining_actions
         if path is None:
             labels = [("이동 불가", 18, color)]
+        elif remaining is None:
+            labels = []
         elif not path:
             labels = [("현재 칸 · 차감 0회", 18, color)]
         else:
-            cost, remaining = len(path), game.remaining_actions
+            cost = len(path)
             labels = [(f"예상 차감 -{cost}회", 18, color)]
-            if remaining is None:
-                summary = "현재 경로 기준 · 행동 제한 없음"
-            elif cost > remaining:
+            if cost > remaining:
                 summary = f"남은 행동 {remaining}회 · {cost - remaining}회 부족"
             else:
                 summary = f"남은 행동 {remaining}회 · 이동 후 {remaining - cost}회 예상"
@@ -829,6 +833,8 @@ class View:
         if detail:
             title, accent = detail
             labels.insert(0, (title, 18, accent))
+        if not labels:
+            return
         width = max(self.text_width(label, size) for label, size, _ in labels) + 24
         height = 34 + 22 * (len(labels) - 1)
         x, y = self.mouse_position
@@ -875,6 +881,7 @@ class View:
         if not state.active:
             targets.update({pos: "레버 가동" for pos in level.levers})
         targets.update({pos: ITEM_NAMES[kind] for pos, kind in state.items.items()})
+        badge = (self.action_badge_bounds,) if self.action_badge_bounds is not None else ()
         for pos in sorted(targets, key=lambda cell: (sum(cell), cell)):
             # 탑다운 기록 발판의 표시등을 금색 표식으로 가리지 않는다.
             if self.top_down and pos in level.echo_links:
@@ -897,7 +904,7 @@ class View:
                 if all(sx + 12 <= left or sx - 12 >= right
                        or candidate + 12 <= bottom or candidate - 12 >= upper
                        for left, bottom, right, upper in (
-                           *self.interaction_regions.values(), self.action_badge_bounds)):
+                           *self.interaction_regions.values(), *badge)):
                     y = candidate
                     break
             if y != original_y:

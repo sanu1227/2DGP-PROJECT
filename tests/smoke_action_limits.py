@@ -1,4 +1,4 @@
-"""Native SDL failure/recovery checks using the shipped room budget."""
+"""이전 제한형 방 데이터로 SDL 소진·복구 동작을 검사한다."""
 
 from collections import deque
 from copy import deepcopy
@@ -50,11 +50,14 @@ def check_feedback(levels, capture):
                            for x in range(int(left) + 2, int(right), 4)
                            for y in range(int(bottom) + 2, int(top), 4))
                 badge = display.action_badge_bounds
-                assert badge[1] > top
-                assert display.pick_cell(game, (badge[0] + badge[2]) / 2,
-                                         (badge[1] + badge[3]) / 2) is None
-                assert all(badge[2] <= x1 or badge[0] >= x2 or badge[3] <= y1 or badge[1] >= y2
-                           for x1, y1, x2, y2 in display.interaction_regions.values())
+                if limit is None:
+                    assert badge is None
+                else:
+                    assert badge[1] > top
+                    assert display.pick_cell(game, (badge[0] + badge[2]) / 2,
+                                             (badge[1] + badge[3]) / 2) is None
+                    assert all(badge[2] <= x1 or badge[0] >= x2 or badge[3] <= y1 or badge[1] >= y2
+                               for x1, y1, x2, y2 in display.interaction_regions.values())
                 with patch("game.view.perf_counter", return_value=10.2):
                     display.draw(game, index, len(levels))
                 second = next(m for m in display.hit_masks.values() if m[0].startswith("worker_"))
@@ -99,8 +102,12 @@ def main():
         with patch.object(display, "text", wraps=display.text) as text:
             original_draw(display, game, index, total)
         labels = [call.args[2] for call in text.call_args_list]
+        if game.remaining_actions is None:
+            assert "남은 행동" not in labels and "무제한" not in labels
+            assert display.action_badge_bounds is None and display.fatigue(game) == 0
+            return
         assert "남은 행동" in labels
-        assert ("무제한" if game.remaining_actions is None else str(game.remaining_actions)) in labels
+        assert str(game.remaining_actions) in labels
         left, bottom, right, top = display.action_badge_bounds
         assert view.BOARD_BOTTOM < bottom < top < view.BOARD_TOP
         assert all(right <= x1 or left >= x2 or top <= y1 or bottom >= y2
@@ -114,8 +121,6 @@ def main():
             if args.capture and "failed" not in snapshots:
                 save_frame(args.capture / "failed.png")
             snapshots.setdefault("failed", deepcopy(game.state))
-        elif index == 0:
-            assert "무제한" in labels and display.fatigue(game) == 0
         elif game.state.moves == budget - 1:
             assert display.fatigue(game) == 2
 

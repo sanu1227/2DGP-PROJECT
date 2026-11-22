@@ -91,12 +91,13 @@ class StageFeedback:
                 x2, y2 = 800 + cos(angle) * (radius + 14), 659 + sin(angle) * (radius + 14) * .25
                 p.draw_line(x1, y1, x2, y2, *GOLD)
         view.centered(800, 564, game.level.title, 26, INK)
-        for center, label, value in (
-                (620, "사용 행동", f"{game.state.moves}회"),
-                (980, "남은 행동", "무제한" if game.remaining_actions is None else f"{game.remaining_actions}회")):
+        remaining = game.remaining_actions
+        metrics = ((800, "사용 행동", game.state.moves),) if remaining is None else (
+            (620, "사용 행동", game.state.moves), (980, "남은 행동", remaining))
+        for center, label, value in metrics:
             bevel((center - 150, 414, center + 150, 520), (31, 49, 52), (72, 104, 98))
             view.centered(center, 493, label, 18, MUTED)
-            view.centered(center, 450, value, 32, TEAL)
+            view.centered(center, 450, f"{value}회", 32, TEAL)
         tasks = []
         if game.level.traps:
             tasks.append(f"함정 {len(game.state.installed)} / {len(game.level.traps)} 가동")

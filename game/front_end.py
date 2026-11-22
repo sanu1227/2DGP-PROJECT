@@ -331,8 +331,11 @@ class FrontEnd:
         elif self.screen == "rooms":
             panel((0, 0, WIDTH - 1, HEIGHT - 1), (14, 24, 26))
             view.centered(800, 895, "복구한 방", 48, GOLD)
-            view.centered(920, 841, "내 최고 기록", 16, MUTED)
-            view.centered(1090, 841, "최단 횟수", 16, MUTED)
+            show_minimum = any(level.minimum_actions is not None for _, level in self.cleared_rooms)
+            best_x = 920 if show_minimum else 1090
+            view.centered(best_x, 841, "내 최고 기록", 16, MUTED)
+            if show_minimum:
+                view.centered(1090, 841, "최단 횟수", 16, MUTED)
         elif self.screen == "blueprint_guide":
             draw_blueprint_guide(view)
         else:
@@ -352,9 +355,10 @@ class FrontEnd:
                 best = self.progress.records[level.id]
                 minimum = level.minimum_actions
                 view.text(left + 30, y, button.label, 22, INK)
-                view.centered(920, y, f"{best}회" if best is not None else "기록 없음", 18,
+                view.centered(best_x, y, f"{best}회" if best is not None else "기록 없음", 18,
                               TEAL if best is not None else MUTED)
-                view.centered(1090, y, f"{minimum}회" if minimum is not None else "—", 18, GOLD)
+                if show_minimum:
+                    view.centered(1090, y, f"{minimum}회" if minimum is not None else "—", 18, GOLD)
                 continue
             view.centered(x + 1, y - 2, button.label, size, (10, 21, 22))
             view.centered(x, y, button.label, size, INK if focused else MUTED)
@@ -426,7 +430,7 @@ class FrontEnd:
         else:
             self.caption(view, "돌아올 길까지가 복구입니다",
                          "가동한 함정과 배치한 병사는 길을 막습니다. 빈손으로 출구에 돌아오세요.",
-                         "1번 방은 행동 무제한. 2번 방부터 제한이 있어도 Z로 되돌릴 수 있습니다.")
+                         "직전 행동은 Z로 되돌릴 수 있습니다.")
             view.centered(160, 837, "이동과 작업", 32, GOLD)
             self.key_hint(view, 160, 745, "좌클릭", "목표 칸까지 이동")
             self.key_hint(view, 160, 636, "WASD / 방향키", "한 칸 이동")
