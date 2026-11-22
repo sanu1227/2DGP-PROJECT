@@ -6,7 +6,7 @@ from dataclasses import replace
 from unittest.mock import Mock, patch
 
 import pico2d.pico2d as p
-from game.blueprint_editor import BlueprintEditor
+from game.blueprint_editor import BlueprintEditor, PAPER_BOUNDS, TAKE_OUT_SECONDS
 from game.blueprint_rooms import blueprint_rooms
 from game.front_end import FrontEnd
 from game.layout import HEIGHT
@@ -125,6 +125,34 @@ class BlueprintTests(unittest.TestCase):
         for route in routes:
             self.draw(editor, game, route)
         self.apply(editor, game)
+
+    def test_close_mid_opening_reverses_the_visible_pose(self):
+        game = Game(self.levels[0])
+        editor = BlueprintEditor(game)
+        opened = TAKE_OUT_SECONDS / 2
+        display = Mock()
+        with patch("game.blueprint_editor.perf_counter", return_value=editor.opened_at + opened):
+            editor.begin_close("cancel")
+            with patch.object(editor, "draw_opening") as draw:
+                editor.draw(display, game)
+            self.assertIsNone(editor.closing_result())
+        self.assertIsNone(editor.closing.sheet)
+        self.assertAlmostEqual(draw.call_args.args[2], opened)
+        self.assertLess(editor.closing.duration, opened)
+
+    def test_close_after_first_stroke_starts_from_split_and_locks_input(self):
+        game = Game(self.levels[0])
+        editor = BlueprintEditor(game)
+        self.draw(editor, game, WORKSHOP_EXIT)
+        editor.begin_close("apply")
+        closing = editor.closing
+        self.assertEqual(closing.sheet, PAPER_BOUNDS)
+        self.mouse(editor, game, WORKSHOP_EXIT[0], p.SDL_MOUSEBUTTONDOWN, p.SDL_BUTTON_RIGHT)
+        self.assertEqual(editor.wires, (Wire(WORKSHOP_EXIT),))
+        with patch("game.blueprint_editor.perf_counter", return_value=closing.began + closing.duration / 2):
+            self.assertIsNone(editor.closing_result())
+        with patch("game.blueprint_editor.perf_counter", return_value=closing.began + closing.duration):
+            self.assertEqual(editor.closing_result(), "apply")
 
     def test_the_same_pressure_plate_can_switch_doors(self):
         game = Game(self.levels[1])

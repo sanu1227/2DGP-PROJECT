@@ -1827,6 +1827,13 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         }
         running, frames = True, 0
         while running:
+            if blueprint_editor is not None and (result := blueprint_editor.closing_result()) is not None:
+                previous = game.state
+                view.resume()
+                if result == "apply" and game.apply_wiring(blueprint_editor.wires):
+                    view.animate_devices(game, previous)
+                blueprint_editor.release()
+                blueprint_editor = None
             if front_end.screen == "playing":
                 play_menu.offer(game, view, intro_pages=introductions[game.level.id])
             screen_changed = False
@@ -1882,11 +1889,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 elif blueprint_editor is not None:
                     result = blueprint_editor.handle(game, event)
                     if result is not None:
-                        previous = game.state
-                        view.resume()
-                        if result == "apply" and game.apply_wiring(blueprint_editor.wires):
-                            view.animate_devices(game, previous)
-                        blueprint_editor = None
+                        blueprint_editor.begin_close(result)
                         screen_changed = True
                 elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_ESCAPE:
                     play_menu.open(view)
@@ -1992,6 +1995,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             if smoke_frames is not None and frames >= smoke_frames:
                 running = False
     finally:
+        if blueprint_editor:
+            blueprint_editor.release()
         if music:
             music.close()
         if front_end:

@@ -1,6 +1,7 @@
 """게임 안에서 격자에 배선을 그리고 기존 구간을 바꾼다."""
 
 from ctypes import byref
+from dataclasses import dataclass
 from time import perf_counter
 
 import pico2d.pico2d as p
@@ -27,6 +28,9 @@ TAKE_OUT_SECONDS = .37
 ZOOM_SECONDS = .33
 SPLIT_SECONDS = .30
 OPENING_SECONDS = TAKE_OUT_SECONDS + ZOOM_SECONDS + SPLIT_SECONDS
+RETURN_SECONDS = .39
+STOW_SECONDS = .29
+REVERSE_SPEED = 1.35
 
 BUTTONS = (Button("undo", "Z  되돌리기", (833, 37, 1020, 99)),
            Button("cancel", "Esc  닫기", (1041, 37, 1228, 99)),
@@ -39,6 +43,18 @@ def box(bounds, color, filled=True):
 
 def move_bounds(start, end, progress):
     return tuple(a + (b - a) * progress for a, b in zip(start, end))
+
+
+@dataclass(frozen=True)
+class Closing:
+    action: str
+    began: float
+    opened_seconds: float
+    sheet: tuple[float, float, float, float] | None
+
+    @property
+    def duration(self):
+        return RETURN_SECONDS + STOW_SECONDS if self.sheet else self.opened_seconds / REVERSE_SPEED
 
 
 class BlueprintEditor:
@@ -56,6 +72,27 @@ class BlueprintEditor:
         self.notice = ""
         self.opened_at = perf_counter()
         self.opening_skipped = False
+        self.closing = None
+        self.split_backdrop = None
+
+    def begin_close(self, action):
+        now = perf_counter()
+        opened = OPENING_SECONDS if self.opening_skipped else max(0, min(OPENING_SECONDS, now - self.opened_at))
+        sheet = None
+        if opened >= TAKE_OUT_SECONDS + ZOOM_SECONDS:
+            sheet = self.docked_sheet(opened)
+        self.closing = Closing(action, now, opened, sheet)
+
+    def closing_result(self):
+        closing = self.closing
+        if closing and perf_counter() >= closing.began + closing.duration:
+            return closing.action
+        return None
+
+    def release(self):
+        if self.split_backdrop:
+            p.SDL_DestroyTexture(self.split_backdrop)
+        self.split_backdrop = None
 
     def wire_at(self, cell):
         return next((wire for wire in self.wires if cell in wire.path), None)
@@ -169,6 +206,8 @@ class BlueprintEditor:
         return None
 
     def handle(self, game, event):
+        if self.closing is not None:
+            return None
         if event.type == p.SDL_KEYDOWN:
             action = {p.SDLK_ESCAPE: "cancel", p.SDLK_b: "cancel", p.SDLK_z: "undo",
                       p.SDLK_RETURN: "apply", p.SDLK_KP_ENTER: "apply"}.get(event.key)
@@ -260,19 +299,36 @@ class BlueprintEditor:
             box((min(x, nx) - edge, min(y, ny) - edge, max(x, nx) + edge, max(y, ny) + edge), color)
 
     def draw(self, view, game):
-        elapsed = max(0, perf_counter() - self.opened_at)
+        now = perf_counter()
+        if self.closing:
+            self.draw_closing(view, game, max(0, now - self.closing.began))
+            return
+        elapsed = max(0, now - self.opened_at)
         if self.opening_skipped or elapsed >= OPENING_SECONDS:
             self.draw_split(view, game, PAPER_BOUNDS)
         elif elapsed < TAKE_OUT_SECONDS + ZOOM_SECONDS:
             self.draw_opening(view, game, elapsed)
         else:
-            dock = smooth((elapsed - TAKE_OUT_SECONDS - ZOOM_SECONDS) / SPLIT_SECONDS)
-            self.draw_split(view, game, move_bounds(CANVAS_PAPER, PAPER_BOUNDS, dock))
+            self.draw_split(view, game, self.docked_sheet(elapsed))
+
+    @staticmethod
+    def docked_sheet(elapsed):
+        dock = smooth((elapsed - TAKE_OUT_SECONDS - ZOOM_SECONDS) / SPLIT_SECONDS)
+        return move_bounds(CANVAS_PAPER, PAPER_BOUNDS, dock)
 
     def draw_opening(self, view, game, elapsed):
         gesture = min(1, elapsed / TAKE_OUT_SECONDS)
-        held, opacity = view.draw_blueprint_opening(game, gesture)
         zoom = smooth((elapsed - TAKE_OUT_SECONDS) / ZOOM_SECONDS)
+        held, opacity = self.draw_worker_scene(view, game, gesture, zoom)
+        if zoom:
+            bounds = move_bounds(held, CANVAS_PAPER, zoom ** 1.30)
+            self.draw_paper(view, game.level, bounds, ink=smooth((zoom - .12) / .60))
+        elif opacity:
+            view.field_art.paper(*held, opacity=opacity)
+
+    @staticmethod
+    def draw_worker_scene(view, game, gesture, zoom=0):
+        held, opacity = view.draw_blueprint_opening(game, gesture)
         focus = smooth(gesture)
         with alpha_blend():
             box((0, 0, WIDTH - 1, HEIGHT - 1), (12, 19, 23, round(68 * focus + 132 * zoom)))
@@ -280,11 +336,49 @@ class BlueprintEditor:
                 left, bottom, right, top = held
                 radial_layer((left + right) / 2, (bottom + top) / 2,
                              126, 102, (231, 178, 105), round(65 * opacity * (1 - zoom)))
-        if zoom:
-            bounds = move_bounds(held, CANVAS_PAPER, zoom ** 1.30)
-            self.draw_paper(view, game.level, bounds, ink=smooth((zoom - .12) / .60))
-        elif opacity:
-            view.field_art.paper(*held, opacity=opacity)
+        return held, opacity
+
+    def draw_closing(self, view, game, elapsed):
+        closing = self.closing
+        if closing.sheet is None:
+            # 분할 전에는 보고 있던 프레임에서 도면을 접는 방향으로 되돌아간다.
+            self.draw_opening(view, game, max(0, closing.opened_seconds - elapsed * REVERSE_SPEED))
+        elif elapsed < RETURN_SECONDS:
+            travel = smooth(elapsed / RETURN_SECONDS)
+            if self.split_backdrop is None:
+                self.capture_split_backdrop(view, game)
+            held, _ = self.draw_worker_scene(view, game, 1)
+            if self.split_backdrop:
+                # 종이는 밝게 두고 편집 화면과 실제 방 배경을 차례로 전환한다.
+                room_reveal = smooth((travel - .32) / .36)
+                with alpha_blend():
+                    box((0, 0, WIDTH - 1, HEIGHT - 1), (13, 22, 25, round(255 * (1 - room_reveal))))
+                alpha = round(255 * (1 - smooth(travel / .48)))
+                p.SDL_SetTextureAlphaMod(self.split_backdrop, alpha)
+                p.SDL_RenderCopy(p.renderer, self.split_backdrop, None, None)
+            self.draw_paper(view, game.level, move_bounds(closing.sheet, held, travel),
+                            ink=1 - smooth((travel - .48) / .42))
+        else:
+            gesture = 1 - min(1, (elapsed - RETURN_SECONDS) / STOW_SECONDS)
+            self.draw_opening(view, game, gesture * TAKE_OUT_SECONDS)
+
+    def capture_split_backdrop(self, view, game):
+        """종이는 따로 움직이고, 왼쪽 방과 편집 UI는 한 번 그려 서서히 지운다."""
+        self.split_backdrop = False
+        texture = p.SDL_CreateTexture(p.renderer, p.SDL_PIXELFORMAT_RGBA8888,
+                                      p.SDL_TEXTUREACCESS_TARGET, WIDTH, HEIGHT)
+        if not texture:
+            return
+        previous = p.SDL_GetRenderTarget(p.renderer)
+        if p.SDL_SetRenderTarget(p.renderer, texture) != 0:
+            p.SDL_DestroyTexture(texture)
+            return
+        self.split_backdrop = texture
+        try:
+            p.SDL_SetTextureBlendMode(texture, p.SDL_BLENDMODE_BLEND)
+            self.draw_split(view, game, None)
+        finally:
+            p.SDL_SetRenderTarget(p.renderer, previous)
 
     def draw_split(self, view, game, paper_bounds):
         box((0, 0, WIDTH - 1, HEIGHT - 1), (13, 22, 25))
@@ -319,4 +413,5 @@ class BlueprintEditor:
             bevel(button.bounds, (49, 91, 82) if primary else (30, 46, 48), TEAL if primary else (84, 111, 105))
             left, bottom, right, top = button.bounds
             view.centered((left + right) / 2, (bottom + top) / 2, button.label, 22, INK)
-        self.draw_paper(view, game.level, paper_bounds)
+        if paper_bounds is not None:
+            self.draw_paper(view, game.level, paper_bounds)
