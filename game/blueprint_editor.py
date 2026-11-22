@@ -1,6 +1,7 @@
 """게임 안에서 격자에 배선을 그리고 기존 구간을 바꾼다."""
 
 from ctypes import byref
+from time import perf_counter
 
 import pico2d.pico2d as p
 
@@ -10,7 +11,8 @@ from game.front_end import Button, bevel
 from game.layout import WIDTH, HEIGHT
 from game.levels import Wire
 from game.navigation import TopDownBoard
-from game.play_effects import alpha_blend
+from game.play_effects import alpha_blend, ring
+from game.worker_animation import smooth
 
 
 INK = (244, 235, 211)
@@ -18,6 +20,8 @@ MUTED = (175, 196, 188)
 TEAL = (126, 224, 201)
 GOLD = (239, 193, 103)
 PEN = ((15, 85, 77), (133, 81, 23))
+PAPER_BOUNDS = (828, 159, 1553, 803)
+UNFOLD_SECONDS = .34
 
 BUTTONS = (Button("undo", "Z  되돌리기", (833, 37, 1020, 99)),
            Button("cancel", "Esc  닫기", (1041, 37, 1228, 99)),
@@ -41,6 +45,7 @@ class BlueprintEditor:
         self.owner = None
         self.dragging = False
         self.notice = ""
+        self.opened_at = perf_counter()
 
     def wire_at(self, cell):
         return next((wire for wire in self.wires if cell in wire.path), None)
@@ -165,6 +170,8 @@ class BlueprintEditor:
             if event.type == p.SDL_MOUSEMOTION:
                 self.extend(cell)
             elif event.type == p.SDL_MOUSEBUTTONDOWN:
+                if cell is not None:
+                    self.opened_at = None
                 if event.button == p.SDL_BUTTON_LEFT:
                     for button in BUTTONS:
                         if button.contains(point):
@@ -222,7 +229,35 @@ class BlueprintEditor:
             nx, ny = self.paper.screen(end)
             box((min(x, nx) - 2, min(y, ny) - 2, max(x, nx) + 2, max(y, ny) + 2), color)
 
+    def draw_unfolding_paper(self, view, level, progress):
+        left, bottom, right, top = PAPER_BOUNDS
+        if progress >= 1:
+            view.field_art.paper(*PAPER_BOUNDS)
+            self.draw_paper(view, level)
+            return
+        # 좌표와 배선은 제자리에 두고 종이의 펼쳐진 부분만 보여준다.
+        box(PAPER_BOUNDS, (39, 39, 35))
+        width = round(24 + (right - left - 24) * (1 - (1 - progress) ** 2))
+        clip = p.to_sdl_rect(left, bottom, width, top - bottom)
+        p.SDL_RenderSetClipRect(p.renderer, byref(clip))
+        try:
+            view.field_art.paper(*PAPER_BOUNDS)
+            self.draw_paper(view, level)
+        finally:
+            p.SDL_RenderSetClipRect(p.renderer, None)
+        edge = left + width
+        fade = 1 - smooth((progress - .76) / .24)
+        with alpha_blend():
+            for start, end, alpha in ((-12, -6, 30), (-6, 0, 56), (0, 6, 110), (6, 11, 50)):
+                if edge + start < right:
+                    p.draw_rectangle(edge + start, bottom, min(right, edge + end), top,
+                                     61, 44, 30, round(alpha * fade), filled=True)
+            for offset in (-2, -1):
+                p.draw_line(edge + offset, bottom, edge + offset, top, 252, 219, 155, round(210 * fade))
+
     def draw(self, view, game):
+        elapsed = perf_counter() - self.opened_at if self.opened_at is not None else UNFOLD_SECONDS
+        progress = max(0, min(1, elapsed / UNFOLD_SECONDS))
         box((0, 0, WIDTH - 1, HEIGHT - 1), (13, 22, 25))
         view.text(42, 906, "마력 배선", 48, INK)
         view.text(320, 902, game.level.title, 22, MUTED)
@@ -236,15 +271,17 @@ class BlueprintEditor:
 
         rounded((42, 153, 779, 809), 12, (24, 36, 39))
         rounded((822, 153, 1559, 809), 12, PAPER_EDGE)
-        view.field_art.paper(828, 159, 1553, 803)
         clip = p.to_sdl_rect(51, 162, 719, 637)
         p.SDL_RenderSetClipRect(p.renderer, byref(clip))
         try:
             view.draw_blueprint_room(game, self.room)
+            if progress < 1:
+                x, y = self.room.screen(view.player_position(game.state.player, view.now()))
+                ring(x, y, self.room.cell_size * (.36 + .60 * smooth(progress)), TEAL, 190 * (1 - progress))
         finally:
             p.SDL_RenderSetClipRect(p.renderer, None)
         self.draw_axes(view, self.room, MUTED)
-        self.draw_paper(view, game.level)
+        self.draw_unfolding_paper(view, game.level, progress)
 
         if self.notice:
             view.text(42, 119, self.notice, 22, GOLD)
