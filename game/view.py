@@ -30,6 +30,7 @@ from game.optics import TOPDOWN_SOURCE_REACH, trace_display_magic
 from game.play_menu import PlayClock, PlayMenu
 from game.stage_feedback import StageFeedback
 from game.receiver_feedback import ReceiverFeedback
+from game.play_audio import PlayAudio
 from game.room_debris import RoomDebris
 from game.room_atmosphere import RoomAtmosphere, prop_kind
 from game.play_effects import ChuteFeedback, WorkFeedback, WORK_SECONDS, beam_contacts, dust, ring, rubble_scrape, trap_motion
@@ -134,6 +135,7 @@ class View:
         self.gate_hit_masks = {}
         self.plate_hit_masks = {}
         self.receiver_feedback = ReceiverFeedback()
+        self.audio = PlayAudio()
         self.link_glow_game = None
         self.link_glow_motions = {}
         self.reset_gates()
@@ -164,11 +166,14 @@ class View:
 
     def pause(self):
         self.clock.pause(perf_counter())
+        self.audio.pause()
 
     def resume(self):
         self.clock.resume(perf_counter())
+        self.audio.resume()
 
     def close(self):
+        self.audio.close()
         self.field_art.close()
         if self.topdown_art:
             self.topdown_art.close()
@@ -218,6 +223,7 @@ class View:
         return self.device_progress(self.link_glow_motions, link, float(highlighted), now, LINK_GLOW_SECONDS)
 
     def reset_player(self):
+        self.audio.reset()
         self.receiver_feedback.reset()
         self.mirror_game = None
         self.mirror_motions = {}
@@ -255,6 +261,9 @@ class View:
         """성공한 행동 이벤트에만 연결한다. 연타는 현재 각도에서 이어지며 입력을 막지 않는다."""
         now = self.now()
         self.circuit_feedback.changed(game, previous, now)
+        optical_delay = PUSH_SECONDS * .78 if (
+            previous.rubble != game.state.rubble or previous.movable_mirrors != game.state.movable_mirrors
+        ) else 0.
         self.echo_motion.change(game, previous, now)
         self.animate_worker_reactions(game, previous, now)
         work = self.work_feedback.changed(game, previous, now)
@@ -262,6 +271,16 @@ class View:
             kind, target = work
             if kind in GESTURES:
                 self.start_worker_action(game, previous, kind, target, now)
+                contact = now + WORK_SECONDS[kind] * GESTURES[kind].contact
+                sound = kind
+                if kind in {"pickup", "drop"}:
+                    item = game.state.carrying if kind == "pickup" else previous.carrying
+                    sound = f"{item}_{'pick' if kind == 'pickup' else 'drop'}"
+                self.audio.cue(sound, contact, target, key="work", priority=2)
+                if kind == "lever":
+                    nearest = min(game.level.traps, key=lambda pos: hypot(
+                        pos[0] - previous.player[0], pos[1] - previous.player[1]))
+                    self.audio.cue("trap", contact + .16, nearest, priority=3)
             if kind in {"install", "lever", "deploy", "assemble", "deliver"}:
                 contact = now + WORK_SECONDS[kind] * GESTURES[kind].contact
                 self.device_reactions.start("work", target, contact)
@@ -274,8 +293,13 @@ class View:
             contact = now + WORK_SECONDS["send_bone"] * GESTURES["send_bone"].contact
             self.device_reactions.start("air", previous.player, contact)
             self.device_reactions.start("air", outlet, now + self.chute_feedback.arrival)
+            self.audio.cue("chute_in", contact, previous.player, priority=2)
+            self.audio.cue("chute_out", now + self.chute_feedback.arrival + .12, outlet, priority=2)
         for pos in game.state.workers - previous.workers:
             self.device_reactions.start("work", pos, now)
+            self.audio.cue("deploy", now, pos, priority=2)
+        for pos in previous.workers - game.state.workers:
+            self.audio.cue("soldier_pick", now, pos, priority=2)
         if self.mirror_game is not game:
             self.mirror_game, self.mirror_motions = game, {}
         for pos in mirror_cells(game.level, previous) & mirror_cells(game.level, game.state):
@@ -297,6 +321,23 @@ class View:
             nx, ny = mirror_axis(new)
             self.device_reactions.start("mirror", pos, now + duration * .86,
                                         directions=((nx, ny), (-nx, -ny)))
+            optical_delay = max(optical_delay, duration * .86)
+            self.audio.cue("mirror_turn", now + max(0, duration - .20), pos,
+                           key=("mirror", pos), priority=2)
+
+        def plate_contact(pos):
+            if delayed := self.plate_delays.get(pos):
+                return delayed[0]
+            echo = game.state.echo
+            if (echo and echo.position == pos and echo.origin in game.state.replay_workers
+                    and previous.replay_workers[echo.origin] != pos):
+                return now + STRIDE_SECONDS
+            if game.state.player == pos and previous.player != pos and self.foot_contact:
+                return self.foot_contact[2]
+            return now
+
+        self.audio.changed(game, previous, now, contact=plate_contact,
+                           optical_delay=optical_delay, stride=STRIDE_SECONDS)
 
     def animate_worker_reactions(self, game, previous, now):
         state = game.state
@@ -494,6 +535,12 @@ class View:
                                         directions=crosswise(*DIRECTIONS[action]))
         self.move_player(previous.player, game.state.player, action,
                          PUSH_SECONDS if self.push_target else .18)
+        if self.push_target is not None:
+            self.audio.cancel("foot", "carry")
+            self.audio.cue("mirror_push" if moved_mirrors else "rubble", now, self.push_target,
+                           key="push", priority=2)
+        elif self.foot_contact:
+            self.audio.play_step(self.foot_contact[2], game.state.carrying)
 
     def start_worker_action(self, game, previous, kind, target, now, *, seconds=None, grip_side=1):
         old = self.worker_action
@@ -1801,6 +1848,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             view.reset_player()
             view.reset_gates()
             view.reset_plates()
+            view.audio.play_ui("restart", cooldown=.30)
 
         actions = {
             p.SDLK_UP: "up", p.SDLK_w: "up", p.SDLK_DOWN: "down", p.SDLK_s: "down",
@@ -1817,7 +1865,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 previous = game.state
                 view.resume()
                 if result == "apply" and game.apply_wiring(blueprint_editor.wires):
+                    view.audio.play_ui("wire_commit")
                     view.animate_devices(game, previous)
+                else:
+                    view.audio.play_ui("paper_close")
                 blueprint_editor.release()
                 blueprint_editor = None
             if front_end.screen == "playing":
@@ -1837,7 +1888,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     front_end.screen = "playing"
                     screen_changed = True
                 elif front_end.screen != "playing":
+                    old_screen, selection = front_end.screen, front_end.selected
                     result = front_end.handle(event)
+                    if old_screen != "logo":
+                        view.audio.menu(result, selection, front_end.selected)
                     if result == "quit":
                         running = False
                     elif result == "start":
@@ -1859,7 +1913,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         # 전환 뒤 입력은 무시하되 같은 묶음의 창 닫기는 처리한다.
                         screen_changed = True
                 elif play_menu.active:
+                    selection = play_menu.selected
                     result = play_menu.handle(event)
+                    view.audio.menu(result, selection, play_menu.selected)
                     if result in ("resume", "restart", "title"):
                         play_menu.close(view)
                         if result == "restart":
@@ -1873,12 +1929,28 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     if result is not None:
                         screen_changed = True
                 elif blueprint_editor is not None:
+                    old_stroke = tuple(blueprint_editor.stroke)
+                    old_wires, old_notice = blueprint_editor.wires, blueprint_editor.notice
                     result = blueprint_editor.handle(game, event)
+                    new_stroke = tuple(blueprint_editor.stroke)
+                    if old_wires != blueprint_editor.wires:
+                        edited = event.type == p.SDL_MOUSEBUTTONUP
+                        view.audio.play_ui("ui_confirm" if edited else "paper_erase")
+                    elif blueprint_editor.notice and old_notice != blueprint_editor.notice:
+                        view.audio.play_ui("ui_error", cooldown=.25)
+                    elif old_stroke != new_stroke:
+                        if not old_stroke:
+                            view.audio.play_ui("ui_move")
+                        elif not new_stroke:
+                            view.audio.play_ui("paper_erase")
+                        else:
+                            view.audio.play_ui("paper_draw", cooldown=.11)
                     if result is not None:
                         blueprint_editor.begin_close(result)
                         screen_changed = True
                 elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_ESCAPE:
                     play_menu.open(view)
+                    view.audio.play_ui("ui_back")
                     screen_changed = True
                 elif event.type == p.SDL_MOUSEMOTION:
                     view.mouse_position = (event.x, HEIGHT - 1 - event.y)
@@ -1893,6 +1965,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     elif event.button == p.SDL_BUTTON_LEFT:
                         if game.state.cleared:
                             if feedback.next_button(index, len(levels), replay=feedback.replay).contains(view.mouse_position):
+                                view.audio.play_ui("ui_confirm")
+                                view.audio.reset()
                                 next_room()
                                 screen_changed = True
                         else:
@@ -1900,7 +1974,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             if target is not None:
                                 now = view.now()
                                 ready_at = view.motion[2] + view.move_seconds if view.motion else now
-                                view.navigation.start(game, target, now, ready_at=ready_at)
+                                if not view.navigation.start(game, target, now, ready_at=ready_at):
+                                    view.audio.play_ui("bump", cooldown=.24)
                 elif event.type == p.SDL_KEYDOWN:
                     if event.key == p.SDLK_q or (event.key == p.SDLK_b and not game.level.paint_plates):
                         continue
@@ -1911,6 +1986,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             game.message = blocker
                         else:
                             blueprint_editor = BlueprintEditor(game)
+                            view.audio.play_ui("paper_open")
                             view.mouse_position = None
                             view.pause()
                     elif event.key == p.SDLK_F2:
@@ -1925,9 +2001,12 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             view.reset_player()
                             view.gate_motions.clear()
                             view.reset_plates()
+                            view.audio.play_ui("undo", cooldown=.13)
                     elif event.key == p.SDLK_r:
                         restart_room()
                     elif event.key in (p.SDLK_e, p.SDLK_SPACE) and game.state.cleared:
+                        view.audio.play_ui("ui_confirm")
+                        view.audio.reset()
                         next_room()
                         screen_changed = True
                     elif event.key in actions:
@@ -1943,6 +2022,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                                 screen_changed = True
                         elif action == "interact":
                             view.chute_feedback.blocked(game, view.now())
+                            view.audio.play_ui("ui_error", cooldown=.25)
+                        elif not game.state.cleared and not game.failed:
+                            view.audio.play_ui("bump", cooldown=.24)
             # 이미 보간 중인 한 칸이 끝난 뒤에만 다음 자동 이동을 실행한다.
             if front_end.screen == "playing":
                 play_menu.offer(game, view, intro_pages=introductions[game.level.id])
@@ -1950,14 +2032,20 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             front_end.update(perf_counter())
             if running:
                 music.update(front_end.screen, quiet=play_menu.active or blueprint_editor is not None)
+                view.audio.enter(game.level.id if front_end.screen == "playing" else None)
             if (running and front_end.screen == "playing" and not play_menu.active
                     and blueprint_editor is None
                     and (view.motion is None or now >= view.motion[2] + view.move_seconds)):
                 previous = game.state
+                was_walking = view.navigation.active
                 action = view.navigation.tick(game, now)
                 if action is not None:
                     view.animate_move(game, previous, action)
                     view.animate_devices(game, previous)
+                elif was_walking and not view.navigation.active and not game.state.cleared and not game.failed:
+                    view.audio.play_ui("bump", cooldown=.24)
+            if running and front_end.screen == "playing" and view.audio.pending:
+                view.audio.tick(view.now(), game.state.player, view.projection(game.level).screen)
             if blueprint_editor is not None:
                 blueprint_editor.draw(view, game)
             elif front_end.screen == "playing":
