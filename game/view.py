@@ -1541,7 +1541,26 @@ class View:
             for offset in (-2, 2):
                 line(x + offset, y - 8, x + offset, y + 8, color)
 
+    def blueprint_conditions(self, game):
+        level, wires = game.level, game.state.wires
+        used = sum(wire.length for wire in wires)
+        length = f"도선 {used}/{level.wire_limit}칸" if level.wire_limit is not None else f"도선 {used}칸"
+        details = f"{length} · 배선 {len(wires)}/{level.wire_slots}개"
+        if level.wire_slots > 1:
+            details += " · 겹침 금지"
+        title = "배선 조건"
+        left, bottom, top = 32, BOARD_TOP + 8, BOARD_TOP + 42
+        text_x, y = left + 18, (bottom + top) // 2
+        divider = text_x + self.text_width(title, 18) + 10
+        details_x = divider + 11
+        right = details_x + self.text_width(details, 16) + 14
+        bevel((left, bottom, right, top), HUD_FILL, HUD_EDGE)
+        box(divider, bottom + 8, divider + 1, top - 8, HUD_EDGE)
+        self.text(text_x, y, title, 18, GOLD)
+        self.text(details_x, y, details, 16, INK)
+
     def blueprint_status(self, game):
+        self.blueprint_conditions(game)
         blocked = [(game.level.device_labels[wire.gate], stops[0]) for wire in game.state.wires
                    if (stops := wire_obstructions(game.level, game.state, wire))]
         if blocked:
@@ -1549,14 +1568,8 @@ class View:
             notice = f"{door} 차단 / {y + 1}행 {x + 1}열 {equipment}"
         elif game.state.wires:
             notice = "배선 연결됨"
-            if game.level.wire_limit is not None:
-                length = sum(wire.length for wire in game.state.wires)
-                notice += f" / 도선 {length}/{game.level.wire_limit}칸"
         else:
-            notice = f"발판과 문 연결 / 최대 {game.level.wire_limit}칸"
-        if game.level.wire_slots > 1:
-            connected = len(game.state.wires) - len(blocked)
-            notice = f"연결 {connected}/{game.level.wire_slots}  /  {notice}"
+            notice = "미연결"
         color = RED if blocked else TEAL if game.blueprint_complete(game.state) else GOLD
         label = f"B  마력 배선   |   {notice}"
         right = WIDTH - 32
