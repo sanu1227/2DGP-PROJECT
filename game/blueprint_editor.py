@@ -11,7 +11,8 @@ from game.front_end import Button, bevel
 from game.layout import WIDTH, HEIGHT
 from game.levels import Wire
 from game.navigation import TopDownBoard
-from game.play_effects import alpha_blend, ring
+from game.play_effects import alpha_blend
+from game.topdown_terrain import radial_layer
 from game.worker_animation import smooth
 
 
@@ -21,8 +22,11 @@ TEAL = (126, 224, 201)
 GOLD = (239, 193, 103)
 PEN = ((15, 85, 77), (133, 81, 23))
 PAPER_BOUNDS = (828, 159, 1553, 803)
-UNFOLD_SECONDS = .34
-DRAW_PLAN_SECONDS = .62
+CANVAS_PAPER = (-2, -2, WIDTH + 2, HEIGHT + 2)
+TAKE_OUT_SECONDS = .37
+ZOOM_SECONDS = .33
+SPLIT_SECONDS = .30
+OPENING_SECONDS = TAKE_OUT_SECONDS + ZOOM_SECONDS + SPLIT_SECONDS
 
 BUTTONS = (Button("undo", "Z  되돌리기", (833, 37, 1020, 99)),
            Button("cancel", "Esc  닫기", (1041, 37, 1228, 99)),
@@ -31,6 +35,10 @@ BUTTONS = (Button("undo", "Z  되돌리기", (833, 37, 1020, 99)),
 
 def box(bounds, color, filled=True):
     p.draw_rectangle(*bounds, *color, filled=filled)
+
+
+def move_bounds(start, end, progress):
+    return tuple(a + (b - a) * progress for a, b in zip(start, end))
 
 
 class BlueprintEditor:
@@ -47,7 +55,7 @@ class BlueprintEditor:
         self.dragging = False
         self.notice = ""
         self.opened_at = perf_counter()
-        self.paper_unfold_skipped = False
+        self.opening_skipped = False
 
     def wire_at(self, cell):
         return next((wire for wire in self.wires if cell in wire.path), None)
@@ -173,7 +181,7 @@ class BlueprintEditor:
                 self.extend(cell)
             elif event.type == p.SDL_MOUSEBUTTONDOWN:
                 if cell is not None:
-                    self.paper_unfold_skipped = True
+                    self.opening_skipped = True
                 if event.button == p.SDL_BUTTON_LEFT:
                     for button in BUTTONS:
                         if button.contains(point):
@@ -197,70 +205,88 @@ class BlueprintEditor:
         for row in range(grid.height):
             view.centered(ax - offset, grid.screen((0, row))[1], str(row + 1), 16, color)
 
-    def draw_paper(self, view, level):
-        grid = self.paper
-        half = grid.half_width
+    def draw_paper(self, view, level, bounds=PAPER_BOUNDS, *, ink=1):
+        view.field_art.paper(*bounds)
+        if ink <= 0:
+            return
+        left, bottom, right, top = bounds
+        base_left, base_bottom, base_right, base_top = PAPER_BOUNDS
+        sx = (right - left) / (base_right - base_left)
+        sy = (top - bottom) / (base_top - base_bottom)
+        half_x, half_y = self.paper.half_width * sx, self.paper.half_width * sy
+        scale = min(sx, sy)
+
+        def screen(cell):
+            x, y = self.paper.screen(cell)
+            return left + (x - base_left) * sx, bottom + (y - base_bottom) * sy
+
+        grid_color = (*PAPER_GRID, round(255 * ink))
+        ink_color = (*PAPER_INK, round(255 * ink))
+        wall_color = (*PAPER_WALL[:3], round(PAPER_WALL[3] * ink))
         with alpha_blend():
             for y in range(level.height):
                 for x in range(level.width):
                     cell = (x, y)
-                    sx, sy = grid.screen(cell)
-                    bounds = (sx - half, sy - half, sx + half, sy + half)
+                    px, py = screen(cell)
+                    tile = (px - half_x, py - half_y, px + half_x, py + half_y)
                     if cell in self.walls:
-                        box(bounds, PAPER_WALL)
+                        box(tile, wall_color)
                     else:
-                        p.draw_circle(sx, sy, 2, *PAPER_GRID, filled=True)
-                    box(bounds, PAPER_GRID, filled=False)
+                        p.draw_circle(px, py, max(1, round(2 * scale)), *grid_color, filled=True)
+                    box(tile, grid_color, filled=False)
                     if cell in level.paint_plates:
-                        box((sx - 13, sy - 5, sx + 13, sy + 5), PAPER_INK, filled=False)
-                        p.draw_line(sx - 15, sy - 9, sx + 15, sy - 9, *PAPER_INK)
+                        box((px - 13 * sx, py - 5 * sy, px + 13 * sx, py + 5 * sy), ink_color, filled=False)
+                        p.draw_line(px - 15 * sx, py - 9 * sy, px + 15 * sx, py - 9 * sy, *ink_color)
                     elif cell in level.paint_gates:
-                        box((sx - 9, sy - 12, sx + 9, sy + 12), PAPER_INK, filled=False)
+                        box((px - 9 * sx, py - 12 * sy, px + 9 * sx, py + 12 * sy), ink_color, filled=False)
                         for offset in (-3, 3):
-                            p.draw_line(sx + offset, sy - 12, sx + offset, sy + 12, *PAPER_INK)
-        for index, wire in enumerate(self.wires):
-            self.draw_line(wire.path, (152, 162, 151) if wire == self.owner else PEN[index % len(PEN)])
-        if self.stroke:
-            self.draw_line(self.stroke, (33, 138, 112))
-            p.draw_circle(*grid.screen(self.stroke[-1]), 7, 33, 138, 112)
-        self.draw_axes(view, grid, PAPER_INK)
+                            px_offset = px + offset * sx
+                            p.draw_line(px_offset, py - 12 * sy, px_offset, py + 12 * sy, *ink_color)
+            for index, wire in enumerate(self.wires):
+                color = (152, 162, 151) if wire == self.owner else PEN[index % len(PEN)]
+                self.draw_line(wire.path, (*color, round(255 * ink)), screen, scale)
+            if self.stroke:
+                self.draw_line(self.stroke, (33, 138, 112), screen, scale)
+                p.draw_circle(*screen(self.stroke[-1]), max(1, round(7 * scale)), 33, 138, 112)
+        if bounds == PAPER_BOUNDS:
+            self.draw_axes(view, self.paper, PAPER_INK)
 
-    def draw_line(self, path, color):
+    @staticmethod
+    def draw_line(path, color, screen, scale):
+        edge = 2 * scale
         for start, end in zip(path, path[1:]):
-            x, y = self.paper.screen(start)
-            nx, ny = self.paper.screen(end)
-            box((min(x, nx) - 2, min(y, ny) - 2, max(x, nx) + 2, max(y, ny) + 2), color)
-
-    def draw_unfolding_paper(self, view, level, progress):
-        left, bottom, right, top = PAPER_BOUNDS
-        if progress >= 1:
-            view.field_art.paper(*PAPER_BOUNDS)
-            self.draw_paper(view, level)
-            return
-        # 좌표와 배선은 제자리에 두고 종이의 펼쳐진 부분만 보여준다.
-        box(PAPER_BOUNDS, (39, 39, 35))
-        width = round(24 + (right - left - 24) * (1 - (1 - progress) ** 2))
-        clip = p.to_sdl_rect(left, bottom, width, top - bottom)
-        p.SDL_RenderSetClipRect(p.renderer, byref(clip))
-        try:
-            view.field_art.paper(*PAPER_BOUNDS)
-            self.draw_paper(view, level)
-        finally:
-            p.SDL_RenderSetClipRect(p.renderer, None)
-        edge = left + width
-        fade = 1 - smooth((progress - .76) / .24)
-        with alpha_blend():
-            for start, end, alpha in ((-12, -6, 30), (-6, 0, 56), (0, 6, 110), (6, 11, 50)):
-                if edge + start < right:
-                    p.draw_rectangle(edge + start, bottom, min(right, edge + end), top,
-                                     61, 44, 30, round(alpha * fade), filled=True)
-            for offset in (-2, -1):
-                p.draw_line(edge + offset, bottom, edge + offset, top, 252, 219, 155, round(210 * fade))
+            x, y = screen(start)
+            nx, ny = screen(end)
+            box((min(x, nx) - edge, min(y, ny) - edge, max(x, nx) + edge, max(y, ny) + edge), color)
 
     def draw(self, view, game):
         elapsed = max(0, perf_counter() - self.opened_at)
-        gesture = min(1, elapsed / DRAW_PLAN_SECONDS)
-        progress = 1 if self.paper_unfold_skipped else min(1, elapsed / UNFOLD_SECONDS)
+        if self.opening_skipped or elapsed >= OPENING_SECONDS:
+            self.draw_split(view, game, PAPER_BOUNDS)
+        elif elapsed < TAKE_OUT_SECONDS + ZOOM_SECONDS:
+            self.draw_opening(view, game, elapsed)
+        else:
+            dock = smooth((elapsed - TAKE_OUT_SECONDS - ZOOM_SECONDS) / SPLIT_SECONDS)
+            self.draw_split(view, game, move_bounds(CANVAS_PAPER, PAPER_BOUNDS, dock))
+
+    def draw_opening(self, view, game, elapsed):
+        gesture = min(1, elapsed / TAKE_OUT_SECONDS)
+        held, opacity = view.draw_blueprint_opening(game, gesture)
+        zoom = smooth((elapsed - TAKE_OUT_SECONDS) / ZOOM_SECONDS)
+        focus = smooth(gesture)
+        with alpha_blend():
+            box((0, 0, WIDTH - 1, HEIGHT - 1), (12, 19, 23, round(68 * focus + 132 * zoom)))
+            if opacity:
+                left, bottom, right, top = held
+                radial_layer((left + right) / 2, (bottom + top) / 2,
+                             126, 102, (231, 178, 105), round(65 * opacity * (1 - zoom)))
+        if zoom:
+            bounds = move_bounds(held, CANVAS_PAPER, zoom ** 1.30)
+            self.draw_paper(view, game.level, bounds, ink=smooth((zoom - .12) / .60))
+        elif opacity:
+            view.field_art.paper(*held, opacity=opacity)
+
+    def draw_split(self, view, game, paper_bounds):
         box((0, 0, WIDTH - 1, HEIGHT - 1), (13, 22, 25))
         view.text(42, 906, "마력 배선", 48, INK)
         view.text(320, 902, game.level.title, 22, MUTED)
@@ -277,15 +303,10 @@ class BlueprintEditor:
         clip = p.to_sdl_rect(51, 162, 719, 637)
         p.SDL_RenderSetClipRect(p.renderer, byref(clip))
         try:
-            view.draw_blueprint_room(game, self.room, gesture=gesture)
-            if gesture < .70:
-                x, y = self.room.screen(view.player_position(game.state.player, view.now()))
-                ring(x, y, self.room.cell_size * (.36 + .60 * smooth(gesture / .70)),
-                     TEAL, 116 * (1 - gesture / .70))
+            view.draw_blueprint_room(game, self.room)
         finally:
             p.SDL_RenderSetClipRect(p.renderer, None)
         self.draw_axes(view, self.room, MUTED)
-        self.draw_unfolding_paper(view, game.level, progress)
 
         if self.notice:
             view.text(42, 119, self.notice, 22, GOLD)
@@ -298,3 +319,4 @@ class BlueprintEditor:
             bevel(button.bounds, (49, 91, 82) if primary else (30, 46, 48), TEAL if primary else (84, 111, 105))
             left, bottom, right, top = button.bounds
             view.centered((left + right) / 2, (bottom + top) / 2, button.label, 22, INK)
+        self.draw_paper(view, game.level, paper_bounds)

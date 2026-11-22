@@ -39,7 +39,7 @@ from game.worker_view import (
     draw_recording_progress, draw_skeleton_worker,
     draw_worker_status, recording_label,
 )
-from game.worker_animation import CarryHandoff, GESTURES, WorkerAction, sample_pose, smooth
+from game.worker_animation import CarryHandoff, GESTURES, WorkerAction, blueprint_pose, sample_pose, smooth
 from game.music import BackgroundMusic
 
 INK = (226, 230, 219)
@@ -614,11 +614,18 @@ class View:
             return True
         return pos in game.state.bench_bones and self.work_feedback.contacted(pos, "deliver", now)
 
-    def draw_iso_worker(self, game, board, sx, sy, scale, now):
+    def draw_iso_worker(self, game, board, sx, sy, scale, now, *, blueprint_gesture=None):
         state = game.state
         dx, dy = self.worker_foot_offset(board, now)
         sx, sy = sx + dx, sy + dy
-        pose = self.character_pose(game, board, (sx, sy), now, 256 * scale)
+        paper = None
+        facing = self.facing
+        if blueprint_gesture is None:
+            pose = self.character_pose(game, board, (sx, sy), now, 256 * scale)
+        else:
+            facing = FACING["down"]
+            pose, bounds, opacity = blueprint_pose(blueprint_gesture, 256 * scale, (sx, sy), top_down=False)
+            paper = bounds, opacity
         action = self.current_worker_action(game, now)
 
         def draw_item():
@@ -641,15 +648,17 @@ class View:
             self.art.draw(sprite, x, y, scale * (.65 + .35 * pose.item_floor_scale), anchor=center,
                           rotation=swing if kind == "bone" else 0)
 
-        back = self.facing in ("ne", "nw")
+        back = facing in ("ne", "nw")
         if back:
             draw_item()
         for part, dx, dy, rows in pose.layers(False):
-            sprite = f"worker_{self.facing}_{part}"
+            sprite = f"worker_{facing}_{part}"
             self.art.draw(sprite, sx + dx, sy + dy, scale, height_scale=pose.height, rows=rows)
             self.sprite_hit_region(state.player, sprite, sx + dx, sy + dy, scale, height_scale=pose.height, rows=rows)
         if not back:
             draw_item()
+        if paper is not None:
+            return paper
         body_bounds = self.hit_regions[-1][1]
         self.place_action_badge(game, sx, body_bounds[3], now)
         self.worker_effort(body_bounds, self.fatigue(game), now)
@@ -1046,17 +1055,21 @@ class View:
     def board(self, game):
         self._draw_board(game, self.now())
 
-    def draw_blueprint_room(self, game, board, *, gesture=1):
+    def draw_blueprint_opening(self, game, gesture):
+        self.draw_room_backdrop(game)
+        return self._draw_board(game, self.now(), blueprint_gesture=gesture)
+
+    def draw_blueprint_room(self, game, board):
         """도면 옆에 방을 보여주되 적용된 배선과 차단 표시는 숨긴다."""
         box(0, 0, WIDTH, HEIGHT, room_background(scene_for(game.level)))
         top_down = self.top_down
         self.top_down = True
         try:
-            self._draw_board(game, self.now(), preview=board, blueprint_gesture=gesture)
+            self._draw_board(game, self.now(), preview=board)
         finally:
             self.top_down = top_down
 
-    def _draw_board(self, game, now, *, preview=None, blueprint_gesture=1):
+    def _draw_board(self, game, now, *, preview=None, blueprint_gesture=None):
         level, state = game.level, game.state
         if self.mirror_game is not game:
             self.mirror_game, self.mirror_motions = game, {}
@@ -1095,10 +1108,10 @@ class View:
             if self.topdown_art is None:
                 self.topdown_art = TopDownArt()
             board = preview if preview is not None else self.projection(level)
-            draw_topdown_board(self, game, board, now, beam_segments, powered_receivers,
-                               mirror_rotations, mirror_positions, gate_statuses, gate_openings, rubble_contacts,
-                               preview=preview is not None, blueprint_gesture=blueprint_gesture)
-            return
+            return draw_topdown_board(
+                self, game, board, now, beam_segments, powered_receivers,
+                mirror_rotations, mirror_positions, gate_statuses, gate_openings, rubble_contacts,
+                preview=preview is not None, blueprint_gesture=blueprint_gesture)
         rubble_draws = {}
         mirror_draws = {}
         if level.gates:
@@ -1292,6 +1305,7 @@ class View:
             px -= 9
             py -= 7
         objects.append((sum(player), 3, "player", px, py))
+        paper = None
         for _, _, sprite, sx, sy in sorted(objects, key=lambda obj: obj[:2]):
             pos = state.player if sprite == "player" else projection.pick(sx, sy)
             if sprite == "push_rubble":
@@ -1373,7 +1387,7 @@ class View:
                     self.receiver_feedback.draw(game, pos, sx, sy, scale, now)
                 self.sprite_hit_region(pos, sprite, sx, sy, scale, height_scale=height)
                 continue
-            self.draw_iso_worker(game, projection, sx, sy, scale, now)
+            paper = self.draw_iso_worker(game, projection, sx, sy, scale, now, blueprint_gesture=blueprint_gesture)
 
         self.room_debris.draw(projection, now)
         self.work_feedback.draw(projection, now)
@@ -1386,6 +1400,8 @@ class View:
             for offset,color in ((-1,edge),(0,core),(1,edge)):
                 line(x1,y1+MAGIC_BEAM_HEIGHT*scale+offset,x2,y2+MAGIC_BEAM_HEIGHT*scale+offset,color)
         beam_contacts(projection, rubble_contacts, now, height=MAGIC_BEAM_HEIGHT * scale)
+        if paper is not None:
+            return paper
         # 상태 문구를 바닥 아트와 함께 유지해 색이나 작은 그림에만 의존하지 않는다.
         for pos, label in labels:
             sx, sy = screen(pos)
@@ -1710,10 +1726,7 @@ class View:
         self.text(58, 742, detail, 18, INK)
         self.text(58, 708, "우클릭  고정 해제", 16, MUTED)
 
-    def draw(self, game, index, total):
-        self.update_tutorial(game)
-        if game.failed:
-            self.navigation.cancel()
+    def draw_room_backdrop(self, game):
         box(0, 0, WIDTH, HEIGHT, room_background(scene_for(game.level)))
         stage = STAGE_THEMES.get(game.level.id)
         if stage:
@@ -1726,6 +1739,12 @@ class View:
                 margin = projection.cell_size * 3
                 left, right = min(columns) - margin, max(columns) + margin
             self.field_art.room_reliefs(stage, ((0, left), (right, WIDTH)), HEIGHT)
+
+    def draw(self, game, index, total):
+        self.update_tutorial(game)
+        if game.failed:
+            self.navigation.cancel()
+        self.draw_room_backdrop(game)
         self.board(game)
         if game.state.recording and game.state.replay_workers:
             draw_recording_progress(game, self.projection(game.level), self.echo_motion, self.now())
@@ -1905,7 +1924,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             blueprint_editor = BlueprintEditor(game)
                             view.mouse_position = None
                             view.pause()
-                            screen_changed = True
                     elif event.key == p.SDLK_F2:
                         view.show_coordinates = not view.show_coordinates
                     elif event.key in stage_keys and stage_keys[event.key] < len(levels):

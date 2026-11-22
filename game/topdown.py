@@ -255,7 +255,7 @@ def room_lights(level, lights, powered, exit_ready):
 
 
 def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror_positions,
-               gate_statuses, gate_openings, rubble_contacts, *, preview=False, blueprint_gesture=1):
+               gate_statuses, gate_openings, rubble_contacts, *, preview=False, blueprint_gesture=None):
     level, state = game.level, game.state
     art = view.topdown_art
     size, half = board.cell_size, board.half_width
@@ -405,9 +405,11 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     body_size = size * .75
     tired = view.fatigue(game)
     feet = px, py - body_size / 2
-    if blueprint_gesture < 1:
+    paper = None
+    if blueprint_gesture is not None:
         facing = "down"
-        pose, spread, paper_alpha = blueprint_pose(blueprint_gesture, body_size)
+        pose, bounds, opacity = blueprint_pose(blueprint_gesture, body_size, feet, top_down=True)
+        paper = bounds, opacity
     else:
         pose = view.character_pose(game, board, feet, now, body_size)
     center_y = feet[1] + body_size / 2 * pose.height
@@ -432,9 +434,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         draw_item()
     for part, dx, dy, rows in pose.layers(True):
         art.draw(f"worker_{facing}_{part}", px + dx, center_y + dy, body_size, height_scale=pose.height, rows=rows)
-    if blueprint_gesture < 1:
-        view.field_art.held_paper(px + pose.grip[0], feet[1] + pose.grip[1], body_size, spread, paper_alpha)
-    elif facing != "up":
+    if facing != "up":
         draw_item()
     head = feet[1] + body_size * pose.height + pose.shift[1]
     badge_x = px
@@ -447,7 +447,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         badge_x += size * (-1 if (player_x + 1, player_y - 1) in badge_obstacles else 1)
     elif state.echo and state.echo.position == above:
         badge_x -= size * .85
-    if not preview:
+    if not preview and paper is None:
         view.place_action_badge(game, badge_x, head, now)
     view.worker_effort((px - size * .3, py - size * .27, px + size * .3, head), tired, now)
 
@@ -471,8 +471,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         if progress < 1:
             p.draw_circle(sx, sy, max(2, round(size * (.26 + progress * .16))), *VIOLET, filled=False)
 
-    if preview:
-        return
+    if preview or paper is not None:
+        return paper
     details = {pos: (label, color) for pos, (_, label, color) in entries.items()}
     if level.sources:
         details.update({pos: ("차광 블록", GOLD) for pos in rubble})
