@@ -22,6 +22,7 @@ GOLD = (239, 193, 103)
 PEN = ((15, 85, 77), (133, 81, 23))
 PAPER_BOUNDS = (828, 159, 1553, 803)
 UNFOLD_SECONDS = .34
+DRAW_PLAN_SECONDS = .62
 
 BUTTONS = (Button("undo", "Z  되돌리기", (833, 37, 1020, 99)),
            Button("cancel", "Esc  닫기", (1041, 37, 1228, 99)),
@@ -46,6 +47,7 @@ class BlueprintEditor:
         self.dragging = False
         self.notice = ""
         self.opened_at = perf_counter()
+        self.paper_unfold_skipped = False
 
     def wire_at(self, cell):
         return next((wire for wire in self.wires if cell in wire.path), None)
@@ -171,7 +173,7 @@ class BlueprintEditor:
                 self.extend(cell)
             elif event.type == p.SDL_MOUSEBUTTONDOWN:
                 if cell is not None:
-                    self.opened_at = None
+                    self.paper_unfold_skipped = True
                 if event.button == p.SDL_BUTTON_LEFT:
                     for button in BUTTONS:
                         if button.contains(point):
@@ -256,8 +258,9 @@ class BlueprintEditor:
                 p.draw_line(edge + offset, bottom, edge + offset, top, 252, 219, 155, round(210 * fade))
 
     def draw(self, view, game):
-        elapsed = perf_counter() - self.opened_at if self.opened_at is not None else UNFOLD_SECONDS
-        progress = max(0, min(1, elapsed / UNFOLD_SECONDS))
+        elapsed = max(0, perf_counter() - self.opened_at)
+        gesture = min(1, elapsed / DRAW_PLAN_SECONDS)
+        progress = 1 if self.paper_unfold_skipped else min(1, elapsed / UNFOLD_SECONDS)
         box((0, 0, WIDTH - 1, HEIGHT - 1), (13, 22, 25))
         view.text(42, 906, "마력 배선", 48, INK)
         view.text(320, 902, game.level.title, 22, MUTED)
@@ -274,10 +277,11 @@ class BlueprintEditor:
         clip = p.to_sdl_rect(51, 162, 719, 637)
         p.SDL_RenderSetClipRect(p.renderer, byref(clip))
         try:
-            view.draw_blueprint_room(game, self.room)
-            if progress < 1:
+            view.draw_blueprint_room(game, self.room, gesture=gesture)
+            if gesture < .70:
                 x, y = self.room.screen(view.player_position(game.state.player, view.now()))
-                ring(x, y, self.room.cell_size * (.36 + .60 * smooth(progress)), TEAL, 190 * (1 - progress))
+                ring(x, y, self.room.cell_size * (.36 + .60 * smooth(gesture / .70)),
+                     TEAL, 116 * (1 - gesture / .70))
         finally:
             p.SDL_RenderSetClipRect(p.renderer, None)
         self.draw_axes(view, self.room, MUTED)

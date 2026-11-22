@@ -994,17 +994,17 @@ class View:
     def board(self, game):
         self._draw_board(game, self.now())
 
-    def draw_blueprint_room(self, game, board):
+    def draw_blueprint_room(self, game, board, *, gesture=1):
         """도면 옆에 방을 보여주되 적용된 배선과 차단 표시는 숨긴다."""
         box(0, 0, WIDTH, HEIGHT, room_background(scene_for(game.level)))
         top_down = self.top_down
         self.top_down = True
         try:
-            self._draw_board(game, self.now(), preview=board)
+            self._draw_board(game, self.now(), preview=board, blueprint_gesture=gesture)
         finally:
             self.top_down = top_down
 
-    def _draw_board(self, game, now, *, preview=None):
+    def _draw_board(self, game, now, *, preview=None, blueprint_gesture=1):
         level, state = game.level, game.state
         if self.mirror_game is not game:
             self.mirror_game, self.mirror_motions = game, {}
@@ -1043,7 +1043,7 @@ class View:
             board = preview if preview is not None else self.projection(level)
             draw_topdown_board(self, game, board, now, beam_segments, powered_receivers,
                                mirror_rotations, mirror_positions, gate_statuses, gate_openings, rubble_contacts,
-                               preview=preview is not None)
+                               preview=preview is not None, blueprint_gesture=blueprint_gesture)
             return
         rubble_draws = {}
         mirror_draws = {}

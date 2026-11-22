@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pico2d.pico2d as p
 
+from game.play_effects import alpha_blend
 
 ROOT = Path(__file__).resolve().parents[1] / "assets"
 PAPER_EDGE = (128, 99, 61)
@@ -27,6 +28,23 @@ class FieldArt:
     def paper(self, left, bottom, right, top):
         self.image("fieldwork_v1/paper.png").draw((left + right) / 2, (bottom + top) / 2,
                                                   right - left, top - bottom)
+
+    def held_paper(self, x, y, size, spread, opacity):
+        width = size * (.10 + .53 * spread)
+        height = size * (.255 - .026 * spread)
+        left, right = x - width / 2, x + width / 2
+        bottom, top = y - height / 2, y + height / 2
+        alpha = round(255 * opacity)
+        with alpha_blend():
+            p.draw_rectangle(left - 1, bottom - 2, right + 1, top - 1, 45, 33, 22, alpha, filled=True)
+            p.draw_rectangle(left, bottom, right, top, 238, 211, 151, alpha, filled=True)
+            for edge in (left, right):
+                p.draw_line(edge, bottom - 1, edge, top + 1, 255, 236, 183, alpha)
+            if spread > .38:
+                p.draw_line(x - width * .32, y, x - width * .06, y, 91, 103, 76, alpha)
+                p.draw_line(x - width * .06, y, x - width * .06, y + height * .23, 91, 103, 76, alpha)
+                p.draw_line(x - width * .06, y + height * .23, x + width * .29,
+                            y + height * .23, 91, 103, 76, alpha)
 
     def room_bracket(self, stage, x, y, size, angle=0):
         atlas = self.image("fieldwork_v1/room_dressing.png")

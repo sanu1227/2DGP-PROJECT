@@ -16,6 +16,7 @@ from game.play_effects import beam_contacts, trap_motion
 from game.scenery import draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
 from game.topdown_terrain import Light, draw_shadows, draw_terrain, materials_for
+from game.worker_animation import blueprint_pose
 from game.worker_view import ECHO_COLOR, draw_echo_trail, draw_echo_turn, draw_skeleton_worker
 
 
@@ -254,7 +255,7 @@ def room_lights(level, lights, powered, exit_ready):
 
 
 def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror_positions,
-               gate_statuses, gate_openings, rubble_contacts, *, preview=False):
+               gate_statuses, gate_openings, rubble_contacts, *, preview=False, blueprint_gesture=1):
     level, state = game.level, game.state
     art = view.topdown_art
     size, half = board.cell_size, board.half_width
@@ -402,7 +403,11 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     body_size = size * .75
     tired = view.fatigue(game)
     feet = px, py - body_size / 2
-    pose = view.character_pose(game, board, feet, now, body_size)
+    if blueprint_gesture < 1:
+        facing = "down"
+        pose, spread, paper_alpha = blueprint_pose(blueprint_gesture, body_size)
+    else:
+        pose = view.character_pose(game, board, feet, now, body_size)
     center_y = feet[1] + body_size / 2 * pose.height
 
     def draw_item():
@@ -425,7 +430,9 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         draw_item()
     for part, dx, dy, rows in pose.layers(True):
         art.draw(f"worker_{facing}_{part}", px + dx, center_y + dy, body_size, height_scale=pose.height, rows=rows)
-    if facing != "up":
+    if blueprint_gesture < 1:
+        view.field_art.held_paper(px + pose.grip[0], feet[1] + pose.grip[1], body_size, spread, paper_alpha)
+    elif facing != "up":
         draw_item()
     head = feet[1] + body_size * pose.height + pose.shift[1]
     badge_x = px

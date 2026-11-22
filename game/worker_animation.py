@@ -165,3 +165,18 @@ def sample_pose(direction, body_size, rest_height, walk, carrying, action, now, 
     anchor = 1 if top_down else 220 / 256
     grip = (hand_x * body_size + shift[0], (anchor - hand_row) * body_size * height + shift[1])
     return WorkerPose(upper, boots, height, shift, grip, item, floor_scale)
+
+
+def blueprint_pose(progress, size):
+    """허리 주머니로 손을 내렸다가, 가슴 앞으로 도면을 들어 펼친다."""
+    lift = smooth((progress - .15) / .36)
+    spread = smooth((progress - .36) / .32)
+    reach = smooth(progress / .18) * (1 - lift)
+    settle = 1 - smooth((progress - .78) / .22)
+    bend = .11 * reach + .025 * settle * spread
+    shift = (size * .086 * reach, -size * (.085 * reach + .024 * spread * settle))
+    grip = (size * .30 * (1 - lift), size * (.155 + .142 * lift) * (1 - bend))
+    upper = "carry" if .10 < progress < .88 else "idle"
+    pose = WorkerPose(upper, "idle", 1 - bend, shift, grip, None, 0)
+    opacity = smooth((progress - .11) / .12) * settle
+    return pose, spread, opacity
