@@ -8,6 +8,7 @@ import pico2d.pico2d as p
 
 from game.device_links import device_links, device_lighting, draw_device_links
 from game.device_outline import DeviceOutlines, OUTLINE_COLOR
+from game.hinged_gate import draw_hinged_gate
 from game.layout import HEIGHT
 from game.levels import DIRECTIONS
 from game.magic import mirror_output
@@ -287,12 +288,15 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     view.action_badge_bounds = None
 
     background = room_background(scene)
-    draw_terrain(art, board, level, materials_for(stage), lights, background, now, recesses)
+    materials = materials_for(stage)
+    draw_terrain(art, board, level, materials, lights, background, now, recesses)
     view.device_reactions.draw(board, level, now)
     draw_rubble_track(board, level.rubble_track)
     draw_echo_trail(game, board)
     gate_angles = {}
     for pos, (sprite, _, _) in entries.items():
+        if pos in level.hinged_gates:
+            continue
         if pos in level.gates:
             x, y = pos
             across_x = sum(cell in level.walls for cell in ((x - 1, y), (x + 1, y)))
@@ -325,7 +329,11 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         asset = sprites.get(sprite, sprite)
         light = lighting.get(pos)
         if pos in level.gates:
-            art.draw_gate(sx, sy, size * .96, gate_openings[pos], gate_angles[pos], lighting=light)
+            if direction := level.hinged_gates.get(pos):
+                wood = view.field_art.image("fieldwork_v1/door_wood.png")
+                draw_hinged_gate(art, wood, sx, sy, size, gate_openings[pos], direction, materials)
+            else:
+                art.draw_gate(sx, sy, size * .96, gate_openings[pos], gate_angles[pos], lighting=light)
             view.draw_gate_dust(board, pos, now)
             if gate_statuses[pos] == "held":
                 p.draw_circle(sx, sy, max(2, round(size * .044)), *GOLD, filled=True)

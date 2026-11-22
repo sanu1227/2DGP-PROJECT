@@ -4,7 +4,9 @@ from math import cos, hypot, sin
 
 import pico2d.pico2d as p
 
+from game.levels import DIRECTIONS
 from game.mechanics import wire_obstructions
+from game.navigation import TopDownBoard
 from game.play_effects import alpha_blend
 
 
@@ -74,9 +76,15 @@ class CircuitFeedback:
 
     def draw(self, game, board, art, now):
         level, state = game.level, game.state
+        hinges = level.hinged_gates if isinstance(board, TopDownBoard) else {}
 
         def point(cell):
             x, y = board.screen(cell)
+            if direction := hinges.get(cell):
+                dx, dy = DIRECTIONS[direction]
+                # 문짝에서 벗어나도록 단자를 문틀 쪽으로 옮긴다.
+                x += board.half_width * (.44 * dx - .54 * dy)
+                y -= board.half_height * (.44 * dy + .54 * dx)
             return x, y - board.half_height * .48
 
         size = max(22, min(32, round(board.half_width * .66)))
