@@ -297,6 +297,9 @@ class View:
             relative = tuple(a - b for a, b in zip(previous.player, pos))
             side = 1 if sum(a * b for a, b in zip(axis, relative)) >= 0 else -1
             self.start_worker_action(game, previous, "rotate", pos, now, seconds=duration, grip_side=side)
+            nx, ny = mirror_axis(new)
+            self.device_reactions.start("mirror", pos, now + duration * .86,
+                                        directions=((nx, ny), (-nx, -ny)))
 
     def animate_worker_reactions(self, game, previous, now):
         state = game.state
@@ -486,7 +489,12 @@ class View:
             self.mirror_pushes[destination] = (position, now)
             if source in self.mirror_motions:
                 self.mirror_motions[destination] = self.mirror_motions.pop(source)
+            self.device_reactions.cancel_pending("mirror", source, now)
         self.push_target = destination if pushing or moved_mirrors else None
+        if self.push_target is not None:
+            self.device_reactions.cancel_pending("slide", source, now)
+            self.device_reactions.start("slide", destination, now + PUSH_SECONDS * .78,
+                                        directions=crosswise(*DIRECTIONS[action]))
         self.move_player(previous.player, game.state.player, action,
                          PUSH_SECONDS if self.push_target else .18)
 

@@ -13,7 +13,7 @@ from game.room_debris import draw_chip
 from game.worker_animation import smooth
 
 
-WAVES = {
+REACTIONS = {
     "plate": ((124, 228, 199), .40, 1),
     "gate": ((221, 186, 143), .58, 1),
     "work": ((255, 189, 106), .47, 1),
@@ -23,9 +23,11 @@ WAVES = {
     "recording": ((208, 163, 243), .48, 1),
     "seal": ((168, 206, 245), .52, 2),
     "worker_step": ((189, 169, 143), .28, 1),
+    "slide": ((213, 187, 151), .41, 1),
+    "mirror": ((236, 222, 186), .40, 1),
 }
-IMPACTS = {"gate", "trap", "air"}
-FLOOR_DUST = {"worker_step"}
+IMPACTS = {"gate", "trap", "air", "slide"}
+FLOOR_DUST = {"worker_step", "slide"}
 STEP_DELAY = .09
 FLOOR_FAN = (c_int * 12)(0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4)
 CARDINAL = tuple(DIRECTIONS.values())
@@ -71,12 +73,12 @@ class DeviceReactions:
 
     def draw(self, board, level, now):
         self.bursts = {(kind, pos): burst for (kind, pos), burst in self.bursts.items()
-                       if now - burst.began < WAVES[kind][1] + (WAVES[kind][2] - 1) * STEP_DELAY}
+                       if now - burst.began < REACTIONS[kind][1] + (REACTIONS[kind][2] - 1) * STEP_DELAY}
         if not self.bursts:
             return
         with alpha_blend():
             for (kind, (x, y)), burst in self.bursts.items():
-                color, duration, reach = WAVES[kind]
+                color, duration, reach = REACTIONS[kind]
                 for dx, dy in burst.directions:
                     if kind in FLOOR_DUST:
                         phase = (now - burst.began) / duration
@@ -84,7 +86,8 @@ class DeviceReactions:
                             nx, ny = x + dx, y + dy
                             open_floor = (0 <= nx < level.width and 0 <= ny < level.height
                                           and (nx, ny) not in level.walls)
-                            kicked_dust(board, (x, y), (dx, dy), color, phase, blocked=not open_floor)
+                            kicked_dust(board, (x, y), (dx, dy), color, phase,
+                                        blocked=not open_floor, chips=kind == "slide")
                         continue
                     for distance in range(1, reach + 1):
                         cell = (x + dx * distance, y + dy * distance)
@@ -93,15 +96,18 @@ class DeviceReactions:
                         age = now - burst.began - (distance - 1) * STEP_DELAY
                         phase = age / duration
                         if cell in level.walls:
-                            if kind in IMPACTS and 0 <= phase < 1:
-                                wall_dust(board, cell, (dx, dy), color, phase, steam=kind == "air")
+                            if 0 <= phase < 1:
+                                if kind in IMPACTS:
+                                    wall_dust(board, cell, (dx, dy), color, phase, steam=kind == "air")
+                                elif kind == "mirror":
+                                    wall_glint(board, cell, (dx, dy), color, phase)
                             break
                         if 0 <= phase < 1:
                             sweep_floor(board, cell, (dx, dy), color, phase, 1 / distance)
 
 
-def kicked_dust(board, cell, direction, color, phase, *, blocked):
-    """발이나 바퀴가 바닥을 눌렀을 때 양옆으로 밀리는 가루."""
+def kicked_dust(board, cell, direction, color, phase, *, blocked, chips):
+    """착지나 마찰로 들뜬 가루가 바닥을 타고 양옆으로 퍼진다."""
     x, y = cell
     dx, dy = direction
     size = board.half_width
@@ -111,9 +117,23 @@ def kicked_dust(board, cell, direction, color, phase, *, blocked):
             continue
         travel = .21 + (.22 if blocked else .55) * smooth(age)
         px, py = board.screen((x + dx * travel - dy * side, y + dy * travel + dx * side))
-        opacity = round(130 * sin(pi * age) * (1 - .1 * index))
+        opacity = round((184 if chips else 130) * sin(pi * age) * (1 - .1 * index))
         radius = max(2, round(size * (.031 + .081 * age)))
         p.draw_circle(px, py + size * .11 * sin(pi * age), radius, *color, opacity, filled=True)
+        if chips and index < 3:
+            draw_chip(px, py + size * .23 * sin(pi * age), max(1.5, size * .07),
+                      index + age * 4, opacity)
+
+
+def wall_glint(board, cell, direction, color, phase):
+    """거울판이 멈출 때 벽과 맞닿은 가장자리로 반사가 쓸고 간다."""
+    x, y = cell
+    dx, dy = direction
+    shift = -.31 + .62 * smooth(phase)
+    endpoints = [board.screen((x - dx * .56 - dy * (shift + side), y - dy * .56 + dx * (shift + side)))
+                 for side in (-.10, .10)]
+    opacity = round(165 * sin(pi * phase))
+    p.draw_line(*endpoints[0], *endpoints[1], *color, opacity)
 
 
 def sweep_floor(board, cell, direction, color, phase, strength):
