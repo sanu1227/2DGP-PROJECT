@@ -5,7 +5,7 @@ from dataclasses import replace
 from game.levels import Level
 
 
-def fit_blueprint(level, plates, doors, budget, *, rubble=(), walls=(), slots=1, blocks=(), hint):
+def fit_blueprint(level, plates, doors, budget, *, rubble=(), walls=(), slots=1, blocks=(), hinged=(), hint):
     rows = [list(row) for row in level.rows]
     for glyph, positions in (("#", walls), ("R", rubble), ("F", plates), ("G", doors)):
         for x, y in positions:
@@ -18,6 +18,7 @@ def fit_blueprint(level, plates, doors, budget, *, rubble=(), walls=(), slots=1,
                    gates=level.gates | dict.fromkeys(doors), device_labels=labels,
                    walls=level.walls | set(walls), rubble=level.rubble | set(rubble),
                    wire_limit=budget, wire_slots=slots, wire_blocks=frozenset(blocks),
+                   hinged_gates=dict(hinged),
                    action_limit=None, minimum_actions=None, hint=hint)
 
 
@@ -37,14 +38,17 @@ def open_workspaces(level, size, bays, moves):
                    walls=frozenset((x, y) for y, row in enumerate(rows) for x, tile in enumerate(row) if tile == "#"),
                    initial_items={moves.get(cell, cell): kind for cell, kind in level.initial_items.items()},
                    posts=frozenset(moves.get(cell, cell) for cell in level.posts),
-                   levers=frozenset(moves.get(cell, cell) for cell in level.levers))
+                   levers=frozenset(moves.get(cell, cell) for cell in level.levers),
+                   gates={moves.get(cell, cell): control for cell, control in level.gates.items()},
+                   device_labels={moves.get(cell, cell): label for cell, label in level.device_labels.items()})
 
 
 def blueprint_rooms(levels: list[Level]) -> list[Level]:
     workspaces = {
-        # 창고와 배출구 안쪽에 여유를 두고 기존 문이 지키는 입구를 유지한다.
+        "stage_03": ((8, 8), ((6, 3, 6, 3),), {(5, 1): (6, 1), (5, 3): (6, 3)}),
+        # 광원 연결문은 위아래 벽이 이어진 통로에 붙인다.
         "stage_05": ((12, 10), ((8, 1, 10, 1), (10, 2, 10, 4), (9, 3, 9, 4), (6, 3, 6, 3),
-                              (6, 6, 9, 8)), {(7, 2): (9, 3), (6, 6): (7, 6)}),
+                              (6, 6, 9, 8)), {(7, 2): (9, 3), (6, 6): (7, 6), (4, 4): (5, 4)}),
         # 병사 배치 공간과 마지막 함정·레버 공간 사이에는 문으로 출입한다.
         "stage_07": ((12, 11), ((1, 6, 1, 9), (2, 8, 2, 9), (3, 9, 3, 9), (5, 8, 6, 9),
                               (6, 6, 6, 7), (10, 6, 10, 8), (8, 8, 9, 8)),
@@ -61,12 +65,13 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
                          rubble=((2, 3),), walls=((1, 5),),
                          hint="같은 발판으로 창고를 열고, 복구를 마치면 출구 쪽 문으로 배선을 옮기세요."),
         "stage_03": dict(plates=((2, 4),), doors=((5, 2), (5, 5)), budget=7,
-                         rubble=((2, 5),), blocks=((2, 3),),
+                         rubble=((2, 5),), walls=((5, 1), (5, 3)), blocks=((2, 3),),
+                         hinged=(((5, 2), "right"),),
                          hint="위아래 재료실의 문을 번갈아 열고, 함정을 가동한 뒤 돌아갈 길을 남기세요."),
         "stage_04": dict(plates=((3, 5), (1, 6)), doors=((5, 5), (8, 5)), budget=8,
                          blocks=((4, 6),), hint="밟히거나 무게가 실린 발판을 지금 통과할 문에 연결하세요."),
         "stage_05": dict(plates=((5, 6), (1, 5)), doors=((5, 7), (3, 7)), budget=5,
-                         rubble=((2, 5),), slots=2,
+                         rubble=((2, 5),), slots=2, hinged=(((5, 4), "right"),),
                          hint="잔해와 벽 너머로 보낸 뼈로 두 발판을 눌러 재료실을 여세요."),
         "stage_06": dict(plates=((6, 3), (2, 2)), doors=((9, 2), (2, 8)), budget=12,
                          rubble=((2, 2),), walls=((1, 7),), blocks=((2, 4),),

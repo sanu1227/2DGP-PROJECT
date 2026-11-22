@@ -45,12 +45,12 @@
     "wall_mounts": [
       {"sprite": "archive_mount_sconce_nw", "cell": [0, 2], "facing": "right"},
       {"sprite": "archive_mount_banner_ne", "cell": [2, 0], "facing": "down"},
-      {"sprite": "archive_mount_sconce_ne", "cell": [5, 0], "facing": "down"},
+      {"sprite": "archive_mount_sconce_ne", "cell": [6, 0], "facing": "down"},
       {"sprite": "archive_mount_sconce_nw", "cell": [7, 6], "facing": "left"}
     ],
     "decorations": [
       {"sprite": "archive_book_pile", "cell": [3, 4], "facing": "left", "scale": 0.58},
-      {"sprite": "archive_book_pile", "cell": [6, 3], "facing": "up", "scale": 0.5}
+      {"sprite": "archive_book_pile", "cell": [4, 4], "facing": "down", "scale": 0.5}
     ]
   },
   "stage_04": {

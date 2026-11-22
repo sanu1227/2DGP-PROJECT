@@ -263,7 +263,7 @@ class BlueprintTests(unittest.TestCase):
         self.assertEqual(game.state.wires, ())
 
     def test_expanded_workspaces_keep_materials_and_exits_behind_their_doors(self):
-        checks = ((4, (4, 4), (9, 3)), (4, (5, 7), (7, 6)), (4, (3, 7), (1, 7)),
+        checks = ((2, (5, 2), (6, 2)), (4, (5, 4), (9, 3)), (4, (5, 7), (7, 6)), (4, (3, 7), (1, 7)),
                   (6, (4, 3), (2, 4)), (6, (3, 6), (3, 7)), (6, (9, 5), (8, 7)),
                   (7, (2, 4), (10, 1)), (7, (9, 1), (10, 1)), (7, (8, 6), (10, 7)))
         for index, gate, goal in checks:
@@ -331,6 +331,8 @@ class BlueprintTests(unittest.TestCase):
                     actions = [*PUSH_TO_PLATE[level.id], "left", "down", *actions[3:]]
                 elif level.id == "stage_03":
                     actions = [*PUSH_TO_PLATE[level.id], *actions[5:20], "left", "up", *actions[22:]]
+                    # 재료실을 통과한 뒤 오른쪽에서 뼈를 꺼내 돌아온다.
+                    actions[37:40] = ["right", "up", "interact", "down", "left"]
                 elif level.id == "stage_05":
                     actions = [*SEWER_APPROACH, "left", "right", *actions[25:31],
                                "right", "interact", "left", *actions[32:]]
