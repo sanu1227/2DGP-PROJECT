@@ -2,6 +2,7 @@
 
 import unittest
 from types import SimpleNamespace
+from dataclasses import replace
 from unittest.mock import Mock, patch
 
 import pico2d.pico2d as p
@@ -53,6 +54,12 @@ PUSH_TO_PLATE = {
     "stage_02": ("down", "down", "down", "right", "up"),
     "stage_03": ("down", "down", "down", "down", "down", "right", "up"),
 }
+
+
+def palace_actions():
+    route = ["down", "up", *SOLUTIONS["stage_08"]]
+    return [*route[:12], "down", "right", "interact", "left", "up", *route[13:72],
+            "right", "interact", *route[74:]]
 
 
 class BlueprintGuideTests(unittest.TestCase):
@@ -241,6 +248,43 @@ class BlueprintTests(unittest.TestCase):
                 with patch.object(game, "gate_status", side_effect=lambda pos, _: "closed" if pos == gate else "open"):
                     self.assertIsNone(find_path(game, goal))
 
+    def test_palace_recorded_doors_only_accept_the_linked_worker(self):
+        game = Game(self.levels[7])
+        for station, (seals, _) in game.level.echo_links.items():
+            for gate, seal in seals.items():
+                with self.subTest(gate=gate):
+                    other = next(origin for origin in game.level.replay_workers if origin != station)
+                    state = game.state
+                    for pressure in (
+                            replace(state, player=seal),
+                            replace(state, items=state.items | {seal: "part"}),
+                            replace(state, rubble=state.rubble | {seal}),
+                            replace(state, replay_workers=state.replay_workers | {other: seal})):
+                        self.assertTrue(game.plate_pressed(seal, pressure))
+                        self.assertEqual(game.gate_status(gate, pressure), "closed")
+                    linked = replace(state, replay_workers=state.replay_workers | {station: seal})
+                    self.assertEqual(game.gate_status(gate, linked), "open")
+
+    def test_palace_second_worker_needs_the_upper_wire_to_reach_its_seal(self):
+        game = Game(self.levels[7])
+        upper_turn = next(turn for turn, paths in WIRING_TURNS[game.level.id].items() if PALACE_STORAGE in paths)
+        for turn, action in enumerate(palace_actions()[:upper_turn - 1], 1):
+            if paths := WIRING_TURNS[game.level.id].get(turn):
+                self.connect(game, *paths)
+            self.assertTrue(game.act(action), game.message)
+
+        station = game.state.recording.origin
+        self.assertEqual(game.state.player, station)
+        for action in ("up", "right", "down"):
+            self.assertFalse(game.act(action), action)
+        self.assertTrue(game.act("left"))
+        self.assertEqual(game.state.recording.inputs, ("left",))
+        x, y = game.state.replay_workers[station]
+        self.assertFalse(game.walkable((x - 1, y)))
+        seals, steps = game.level.echo_links[station]
+        sx, sy = next(iter(seals.values()))
+        self.assertGreater(abs(sx - x) + abs(sy - y), steps - 1)
+
     def test_each_room_requires_a_painted_door_and_can_be_completed(self):
         briefings = device_introductions(self.levels)
         for level in self.levels:
@@ -268,9 +312,7 @@ class BlueprintTests(unittest.TestCase):
                     actions = [*actions[:39], "right", "down", "interact", "up", "left", *actions[42:51],
                                "right", "down", "interact", "left", "left", "up"]
                 elif level.id == "stage_08":
-                    route = ["down", "up", *actions]
-                    actions = [*route[:12], "down", "right", "interact", "left", "up", *route[13:72],
-                               "right", "interact", *route[74:]]
+                    actions = palace_actions()
                 initial_moves = game.state.moves
                 for turn, action in enumerate(actions, 1):
                     if routes := WIRING_TURNS[level.id].get(turn):

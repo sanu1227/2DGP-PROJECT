@@ -228,6 +228,8 @@ class Game:
         if origin in self.level.plates:
             return self.plate_pressed(origin, state)
         seals, _ = self.level.echo_links[origin]
+        if origin in self.level.replay_workers and origin not in self.level.timed_echoes:
+            return state.replay_workers.get(origin) == seals[gate]
         if echo is None or echo.origin != origin or echo.position != seals[gate]:
             return False
         return origin not in self.level.timed_echoes or (echo.just_stepped and bool(echo.remaining))
@@ -292,6 +294,10 @@ class Game:
         if pos in self.level.plates:
             if pos in self.level.paint_plates:
                 return None, "B로 이 발판을 문에 연결하거나, 물건을 올려 눌러 두세요.", pos
+            if any(seal == pos and self.level.gates[gate] == station
+                   for station, (seals, _) in self.level.echo_links.items() if station in self.level.replay_workers
+                   for gate, seal in seals.items()):
+                return None, "지정된 해골 인부가 이 발판에 도착해야 문이 열립니다.", pos
             return None, "발판에 물건을 놓으면 연결문을 열어 둘 수 있습니다.", pos
         if pos in self.level.gates:
             return None, "문이 닫혀도 현재 칸에서 나갈 수 있습니다.", pos
@@ -420,6 +426,8 @@ class Game:
                 if control in self.level.timed_echoes:
                     actor = "해골 인부" if control in state.replay_workers else "분신"
                     return False, f"{actor}가 문양을 밟은 직후 한 턴에만 들어갈 수 있습니다."
+                if control in self.level.replay_workers:
+                    return False, "지정된 해골 인부가 발판에 도착해야 문이 열립니다."
                 return False, "닫힌 문입니다. 연결 장치의 상태를 확인하세요."
             if destination in self.level.solid_devices:
                 return False, "장치가 길을 막고 있습니다. 옆 칸에서 E로 조작하세요."

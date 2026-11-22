@@ -76,7 +76,7 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
                          hint="물건과 인부가 누른 발판을 각각 필요한 문으로 이으세요."),
         "stage_08": dict(plates=((3, 7), (3, 1)), doors=((8, 6), (8, 2)), budget=14,
                          rubble=((3, 6),), slots=2,
-                         hint="잔해로 아래 발판을 누르고, 상층과 출구 두 배선을 한도 안에 맞추세요."),
+                         hint="첫 인부로 길을 열고, 상층 배선문을 지나 두 번째 인부를 보내세요."),
     }
     campaign = []
     for level in levels:
@@ -84,5 +84,10 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
             level = open_workspaces(level, *layout)
         if wiring := rooms.get(level.id):
             level = fit_blueprint(level, **wiring)
+        if level.id == "stage_08":
+            # 왕좌실의 기록문은 무게 발판 대신 그 기록석의 인부 위치로 작동한다.
+            recorded_doors = {gate: station for station, (seals, _) in level.echo_links.items()
+                              for gate in seals if station in level.replay_workers}
+            level = replace(level, gates=level.gates | recorded_doors)
         campaign.append(level)
     return campaign
