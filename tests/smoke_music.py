@@ -53,7 +53,7 @@ def decoder_checks():
             assert 0 <= position < 2, (name, duration, position)
             print(f"{name}: {duration:.2f}s, decoded audio and end-to-start repeat OK")
 
-        sounds.play("dungeon_collapse")
+        sounds.play("comic_debris")
         channels = sounds.active_channels()
         assert channels
         music.update("story")

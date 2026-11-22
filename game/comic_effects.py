@@ -22,7 +22,6 @@ class PanelBeat:
     time: float
     focus: tuple[float, float]
     effect: str
-    sound: str
     color: tuple[int, int, int]
     shake: float = 0
     before: str | None = None
@@ -30,20 +29,20 @@ class PanelBeat:
 
 
 PANEL_BEATS = {
-    "midpoint_gate": PanelBeat(.74, (.68, .24), "impact", "impactTin_medium_000", (255, 216, 145),
+    "midpoint_gate": PanelBeat(.74, (.68, .24), "impact", (255, 216, 145),
                                5, before="midpoint_gate_closed"),
-    "midpoint_checklist": PanelBeat(.94, (.52, .64), "swoosh", "cloth1", (255, 242, 199),
+    "midpoint_checklist": PanelBeat(.94, (.52, .64), "swoosh", (255, 242, 199),
                                     2, before="midpoint_checklist_front"),
-    "midpoint_light": PanelBeat(1.0, (.9, .57), "fizzle", "metalPot1", (216, 153, 251),
+    "midpoint_light": PanelBeat(1.0, (.9, .57), "fizzle", (216, 153, 251),
                                 after="midpoint_light_off"),
-    "midpoint_toolbox": PanelBeat(1.48, (.48, .18), "dust", "worker_sigh", (220, 179, 129),
+    "midpoint_toolbox": PanelBeat(1.48, (.48, .18), "dust", (220, 179, 129),
                                   before="midpoint_toolbox_down"),
-    "ending_repair": PanelBeat(.68, (.47, .39), "sparkle", "impactTin_medium_000", (255, 220, 112), 2),
-    "ending_hero": PanelBeat(1.66, (.87, .64), "swoosh", "cloth2", (255, 227, 140),
+    "ending_repair": PanelBeat(.68, (.47, .39), "sparkle", (255, 220, 112), 2),
+    "ending_hero": PanelBeat(1.66, (.87, .64), "swoosh", (255, 227, 140),
                              before="ending_hero_glove_down"),
-    "ending_report": PanelBeat(1.66, (.55, .31), "stamp", "impactWood_heavy_000", (255, 185, 112),
+    "ending_report": PanelBeat(1.66, (.55, .31), "stamp", (255, 185, 112),
                                7, before="ending_report_raised"),
-    "ending_dawn": PanelBeat(1.36, (.62, .53), "sparkle", "cloth2", (255, 224, 161),
+    "ending_dawn": PanelBeat(1.36, (.62, .53), "sparkle", (255, 224, 161),
                              before="ending_dawn_wave_down"),
 }
 

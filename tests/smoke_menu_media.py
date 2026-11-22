@@ -19,7 +19,8 @@ import pico2d.pico2d as p
 
 from game.front_end import FrontEnd
 from game.layout import WIDTH, HEIGHT
-from game.story_audio import AUDIO_ROOT, CUES, SDLStorySounds
+from game.sound_bank import AUDIO_ROOT
+from game.story_audio import COMIC_CUES, CUES, SDLStorySounds
 from game.title_motion import sample_title
 from game.view import View
 from tests.smoke_comic import interior, pixels
@@ -31,9 +32,9 @@ def main():
     parser.add_argument("--capture-dir", type=Path)
     parser.add_argument("--animation-dir", type=Path)
     args = parser.parse_args()
-    for name in {name for cues in CUES for _, name in cues}:
+    for name in {name for scene in COMIC_CUES.values() for cues in scene for _, name in cues}:
         with wave.open(str(AUDIO_ROOT / f"{name}.wav")) as sound:
-            assert (sound.getnchannels(), sound.getsampwidth(), sound.getframerate()) == (2, 2, 44100)
+            assert (sound.getnchannels(), sound.getsampwidth(), sound.getframerate()) == (1, 2, 44100)
             samples = array('h', sound.readframes(sound.getnframes()))
             assert 1000 < max(map(abs, samples)) < 22000
             assert max(map(abs, samples[:2] + samples[-2:])) < 40
@@ -48,7 +49,7 @@ def main():
             with patch("game.front_end.perf_counter", return_value=0):
                 menu.activate("story")
             menu.update(.43)
-            assert [call.args[0] for call in played.call_args_list] == ["hero_arrival"]
+            assert [call.args[0] for call in played.call_args_list] == ["comic_hero"]
             channels = backend.active_channels()
             assert channels and all(p.Mix_Playing(channel) for channel in channels)
             with patch("game.front_end.perf_counter", return_value=.43):
@@ -65,7 +66,7 @@ def main():
                 menu.activate("story_next")
                 assert not backend.active_channels()
             menu.update(20.29)
-            assert [call.args[0] for call in played.call_args_list] == ["hero_arrival", "dungeon_collapse"]
+            assert [call.args[0] for call in played.call_args_list] == ["comic_hero", "comic_debris"]
             channels = backend.active_channels()
             assert channels and all(p.Mix_Playing(channel) for channel in channels)
             with patch("game.front_end.perf_counter", return_value=20.29):
@@ -80,7 +81,7 @@ def main():
             assert played.call_count == 2
             with patch("game.front_end.perf_counter", return_value=22):
                 menu.activate("story_next")
-            assert not backend.active_channels(), "Collapse must stop when leaving panel two"
+            assert not backend.active_channels(), "Panel two audio must stop on skip"
             for time, _ in CUES[2]:
                 menu.update(22 + time + .01)
             assert [call.args[0] for call in played.call_args_list][2:] == [name for _, name in CUES[2]]
@@ -88,7 +89,8 @@ def main():
                 menu.activate("story_next")
             for time, _ in CUES[3]:
                 menu.update(30 + time + .01)
-            assert len(backend.sounds) == 6 and not backend.disabled
+            assert set(backend.sounds) == {name for cut in CUES[2:] for _, name in cut} | {"comic_hero", "comic_debris"}
+            assert not backend.disabled and not backend.unavailable
             with patch("game.front_end.perf_counter", return_value=40):
                 menu.activate("controls")
             assert not backend.active_channels()
@@ -97,8 +99,8 @@ def main():
         unavailable = SDLStorySounds()
         with patch.object(p, "Mix_QuerySpec", return_value=0), warnings.catch_warnings(record=True) as reported:
             warnings.simplefilter("always")
-            unavailable.play("hero_arrival")
-            unavailable.play("hero_arrival")
+            unavailable.play("comic_hero")
+            unavailable.play("comic_hero")
             assert unavailable.disabled and len(reported) == 1
         unavailable.close()
 
@@ -154,7 +156,7 @@ def main():
                 duration = round((step + 1) * 1000 / 24) - round(step * 1000 / 24)
                 frames.append({"file": filename, "duration_ms": duration})
             (args.animation_dir / "frames.json").write_text(json.dumps(frames), encoding="utf-8")
-        print("Menu media smoke OK: dummy video/audio, six PCM files, panel-two collapse pause/resume/skip, real mixer playback/pause/resume/stop, "
+        print("Menu media smoke OK: dummy video/audio, all comic PCM files, timed debris pause/resume/skip, real mixer playback/pause/resume/stop, "
               "single timed cues, skip cleanup, silent device fallback, animated title layers, visible hand/eye poses, "
               "fixed buttons, replay reset.")
     finally:
