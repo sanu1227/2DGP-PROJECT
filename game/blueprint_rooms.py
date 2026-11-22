@@ -34,29 +34,40 @@ def open_workspaces(level, size, bays, moves):
                     rows[y][x] = "."
     for (x, y), (nx, ny) in moves.items():
         rows[ny][nx], rows[y][x] = rows[y][x], "."
+
+    def moved(cell):
+        return moves.get(cell, cell)
+
     return replace(level, width=width, height=height, rows=tuple("".join(row) for row in rows),
                    walls=frozenset((x, y) for y, row in enumerate(rows) for x, tile in enumerate(row) if tile == "#"),
-                   initial_items={moves.get(cell, cell): kind for cell, kind in level.initial_items.items()},
-                   posts=frozenset(moves.get(cell, cell) for cell in level.posts),
-                   levers=frozenset(moves.get(cell, cell) for cell in level.levers),
-                   gates={moves.get(cell, cell): control for cell, control in level.gates.items()},
-                   device_labels={moves.get(cell, cell): label for cell, label in level.device_labels.items()})
+                   initial_items={moved(cell): kind for cell, kind in level.initial_items.items()},
+                   posts=frozenset(map(moved, level.posts)), levers=frozenset(map(moved, level.levers)),
+                   traps=frozenset(map(moved, level.traps)), receivers=frozenset(map(moved, level.receivers)),
+                   jobs=frozenset(map(moved, level.jobs)), timed_echoes=frozenset(map(moved, level.timed_echoes)),
+                   gates={moved(cell): moved(control) for cell, control in level.gates.items()},
+                   chutes={moved(inlet): moved(outlet) for inlet, outlet in level.chutes.items()},
+                   echo_links={moved(station): ({moved(gate): moved(seal) for gate, seal in seals.items()}, steps)
+                               for station, (seals, steps) in level.echo_links.items()},
+                   replay_workers={moved(station): moved(worker) for station, worker in level.replay_workers.items()},
+                   device_labels={moved(cell): label for cell, label in level.device_labels.items()})
 
 
 def blueprint_rooms(levels: list[Level]) -> list[Level]:
     workspaces = {
         "stage_03": ((8, 8), ((6, 3, 6, 3),), {(5, 1): (6, 1), (5, 3): (6, 3)}),
-        # 상단의 두 광원 연결문과 가운데 조작 칸 사이의 배치를 유지한다.
+        # 광원실 주변 수신기와 뼈 투입구를 바깥으로 빼서 통로를 비운다.
         "stage_05": ((12, 10), ((8, 1, 10, 1), (10, 2, 10, 4), (9, 3, 9, 4),
-                              (6, 6, 9, 8)), {(7, 2): (9, 3), (6, 6): (7, 6)}),
+                              (6, 6, 9, 8)),
+                     {(5, 3): (4, 3), (7, 3): (9, 3), (8, 4): (10, 4), (7, 2): (8, 2), (6, 6): (8, 7)}),
         # 병사 배치 공간과 마지막 함정·레버 공간 사이에는 문으로 출입한다.
         "stage_07": ((12, 11), ((1, 6, 1, 9), (2, 8, 2, 9), (3, 9, 3, 9), (5, 8, 6, 9),
                               (6, 6, 6, 7), (10, 6, 10, 8), (8, 8, 9, 8)),
                      {(5, 7): (6, 7), (9, 7): (10, 8)}),
-        # 상층 준비실과 왕좌 앞 통로에 빈 바닥을 남긴다.
+        # 상층 기록실·부품 보관실, 하층 레버 작업실을 나눈다.
         "stage_08": ((12, 11), ((3, 2, 5, 2), (3, 3, 3, 3), (1, 8, 3, 9),
-                              (8, 8, 10, 9), (10, 7, 10, 7)),
-                     {(9, 6): (10, 7), (6, 5): (7, 5)}),
+                              (5, 7, 6, 8), (8, 8, 10, 9), (10, 2, 10, 2), (10, 4, 10, 5)),
+                     {(9, 6): (10, 8), (6, 5): (6, 7), (6, 1): (5, 1),
+                      (8, 1): (8, 3), (9, 1): (10, 3), (10, 1): (10, 2)}),
     }
     rooms = {
         "stage_01": dict(plates=((3, 2),), doors=((2, 4),), budget=3, rubble=((2, 2),),
@@ -81,7 +92,7 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
                          blocks=((3, 5),), slots=2,
                          hint="물건과 인부가 누른 발판을 각각 필요한 문으로 이으세요."),
         "stage_08": dict(plates=((3, 7), (3, 1)), doors=((8, 6), (8, 2)), budget=14,
-                         rubble=((3, 6),), slots=2,
+                         rubble=((3, 6),), walls=((9, 1), (9, 2), (7, 3)), slots=2,
                          hint="첫 인부로 길을 열고, 상층 배선문을 지나 두 번째 인부를 보내세요."),
     }
     campaign = []
