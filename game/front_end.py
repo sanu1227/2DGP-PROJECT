@@ -280,7 +280,8 @@ class FrontEnd:
             if event.type == p.SDL_KEYDOWN:
                 if event.key in (p.SDLK_RETURN, p.SDLK_SPACE):
                     return self.activate("logo_next")
-                if event.key == p.SDLK_ESCAPE:
+                # F10은 화면에 표시하지 않는 테스트용 타이틀 직행 키다.
+                if event.key in (p.SDLK_ESCAPE, p.SDLK_F10):
                     return self.activate("title")
             elif event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT:
                 return self.activate("logo_next")
