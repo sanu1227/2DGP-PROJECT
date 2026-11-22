@@ -38,9 +38,10 @@ def open_workspaces(level, size, bays, moves):
     def moved(cell):
         return moves.get(cell, cell)
 
-    return replace(level, width=width, height=height, rows=tuple("".join(row) for row in rows),
+    return replace(level, width=width, height=height, rows=tuple("".join(row) for row in rows), exit=moved(level.exit),
                    walls=frozenset((x, y) for y, row in enumerate(rows) for x, tile in enumerate(row) if tile == "#"),
                    initial_items={moved(cell): kind for cell, kind in level.initial_items.items()},
+                   benches=frozenset(map(moved, level.benches)),
                    posts=frozenset(map(moved, level.posts)), levers=frozenset(map(moved, level.levers)),
                    traps=frozenset(map(moved, level.traps)), receivers=frozenset(map(moved, level.receivers)),
                    jobs=frozenset(map(moved, level.jobs)), timed_echoes=frozenset(map(moved, level.timed_echoes)),
@@ -55,18 +56,20 @@ def open_workspaces(level, size, bays, moves):
 def blueprint_rooms(levels: list[Level]) -> list[Level]:
     workspaces = {
         "stage_03": ((8, 8), ((6, 3, 6, 3),), {(5, 1): (6, 1), (5, 3): (6, 3)}),
-        # 광원실 주변 수신기와 뼈 투입구를 바깥으로 빼서 통로를 비운다.
-        "stage_05": ((12, 10), ((8, 1, 10, 1), (10, 2, 10, 4), (9, 3, 9, 4),
-                              (6, 6, 9, 8)),
-                     {(5, 3): (4, 3), (7, 3): (9, 3), (8, 4): (10, 4), (7, 2): (8, 2), (6, 6): (8, 7)}),
+        # 배출구와 조립대를 동쪽 작업실로 보내고 서쪽 출구 통로를 분리한다.
+        "stage_05": ((12, 10), ((10, 3, 10, 4), (9, 3, 9, 4), (6, 6, 9, 8)),
+                     {(6, 6): (9, 8), (5, 3): (4, 3), (7, 3): (9, 3), (8, 4): (10, 4),
+                      (7, 2): (8, 2), (3, 6): (6, 6), (2, 6): (8, 6),
+                      (3, 5): (3, 4), (1, 7): (1, 8), (2, 7): (2, 8)}),
         # 병사 배치 공간과 마지막 함정·레버 공간 사이에는 문으로 출입한다.
         "stage_07": ((12, 11), ((1, 6, 1, 9), (2, 8, 2, 9), (3, 9, 3, 9), (5, 8, 6, 9),
                               (6, 6, 6, 7), (10, 6, 10, 8), (8, 8, 9, 8)),
                      {(5, 7): (6, 7), (9, 7): (10, 8)}),
-        # 상층 기록실·부품 보관실, 하층 레버 작업실을 나눈다.
-        "stage_08": ((12, 11), ((3, 2, 5, 2), (3, 3, 3, 3), (1, 8, 3, 9),
-                              (5, 7, 6, 8), (8, 8, 10, 9), (10, 2, 10, 2), (10, 4, 10, 5)),
-                     {(9, 6): (10, 8), (6, 5): (6, 7), (6, 1): (5, 1),
+        # 거울 앞을 비워 두고 서남쪽 바닥에 함정과 발판 작업을 배치한다.
+        "stage_08": ((12, 11), ((3, 2, 5, 2), (3, 3, 3, 3), (1, 8, 4, 9),
+                              (5, 7, 6, 8), (8, 8, 10, 8), (10, 2, 10, 2), (10, 4, 10, 5)),
+                     {(9, 6): (10, 8), (6, 5): (6, 8), (6, 1): (5, 1), (2, 5): (1, 9),
+                      (4, 4): (4, 3), (4, 7): (4, 9),
                       (8, 1): (8, 3), (9, 1): (10, 3), (10, 1): (10, 2)}),
     }
     rooms = {
@@ -81,8 +84,8 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
                          hint="위아래 재료실의 문을 번갈아 열고, 함정을 가동한 뒤 돌아갈 길을 남기세요."),
         "stage_04": dict(plates=((3, 5), (1, 6)), doors=((5, 5), (8, 5)), budget=8,
                          blocks=((4, 6),), hint="밟히거나 무게가 실린 발판을 지금 통과할 문에 연결하세요."),
-        "stage_05": dict(plates=((5, 8), (1, 5)), doors=((5, 7), (3, 7)), budget=5,
-                         rubble=((2, 5),), walls=((6, 8),), slots=2,
+        "stage_05": dict(plates=((5, 8), (1, 5)), doors=((5, 7), (3, 6)), budget=5,
+                         rubble=((2, 5),), walls=((2, 6), (1, 7), (2, 7), (6, 8)), slots=2,
                          hinged=(((5, 4), "right"), ((7, 4), "right")),
                          hint="두 문 사이 거울을 돌려 통로를 바꾸세요. 뼈는 투입구로 보내고, 아래 발판은 배선하세요."),
         "stage_06": dict(plates=((6, 3), (2, 2)), doors=((9, 2), (2, 8)), budget=12,
@@ -91,8 +94,8 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
         "stage_07": dict(plates=((2, 5), (7, 2)), doors=((3, 6), (9, 5)), budget=11,
                          blocks=((3, 5),), slots=2,
                          hint="물건과 인부가 누른 발판을 각각 필요한 문으로 이으세요."),
-        "stage_08": dict(plates=((3, 7), (3, 1)), doors=((8, 6), (8, 2)), budget=14,
-                         rubble=((3, 6),), walls=((9, 1), (9, 2), (7, 3)), slots=2,
+        "stage_08": dict(plates=((2, 8), (3, 1)), doors=((8, 6), (8, 2)), budget=14,
+                         rubble=((2, 7),), walls=((9, 1), (10, 1), (9, 2), (7, 3)), slots=2,
                          hint="첫 인부로 길을 열고, 상층 배선문을 지나 두 번째 인부를 보내세요."),
     }
     campaign = []

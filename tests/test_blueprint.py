@@ -28,21 +28,25 @@ OSSUARY_EXIT = ((2, 2), (2, 3), (2, 4), (2, 5), (2, 6))
 LOWER_SUPPLIES = ((2, 4), (2, 5), (3, 5), (4, 5), (5, 5))
 UPPER_SUPPLIES = ((2, 4), (1, 4), (1, 3), (1, 2), (2, 2), (3, 2), (4, 2), (5, 2))
 POWER_EXIT = ((2, 2), (2, 3), (3, 3), (3, 4), (3, 5), (2, 5), (2, 6), (2, 7), (2, 8))
-SEWER_EXIT = ((1, 5), (2, 5), (2, 6), (2, 7), (3, 7))
+SEWER_ENTRY = ((1, 5), (2, 5), (3, 5), (3, 6))
 SEWER_SUPPLIES = ((5, 8), (5, 7))
 SEWER_SEND = ("down right down down right right right right interact interact right up up right interact "
               "down right down right interact").split()
 SEWER_RETURN = "left left left left interact interact left left up left interact down down".split()
-SEWER_DELIVER = "left right down interact interact".split()
-SEWER_WEIGHT = "down down right".split()
-SEWER_ACTIONS = [*SEWER_SEND, *SEWER_RETURN, *SEWER_DELIVER, *SEWER_WEIGHT,
-                 *("up right right right right interact left left left left left up interact up up left left interact "
-                   "right right down down down left left").split()]
-PALACE_EXIT = ((3, 7), (3, 6), (4, 6), (5, 6), (5, 5), (6, 5), (7, 5), (7, 6), (8, 6))
+SEWER_PRESS_ENTRY = ["left", "right"]
+SEWER_WEIGHT = "down down down right".split()
+SEWER_ASSEMBLY = ("up right right up interact right interact down right right down interact "
+                  "up left interact").split()
+SEWER_ACTIONS = [*SEWER_SEND, *SEWER_RETURN, *SEWER_PRESS_ENTRY, *SEWER_WEIGHT, *SEWER_ASSEMBLY,
+                 *("left left left left left up up up left left interact right right down down down down "
+                   "left left").split()]
+PALACE_EXIT = ((2, 8), (2, 7), (3, 7), (4, 7), (5, 7), (6, 7), (6, 6), (7, 6), (8, 6))
 PALACE_STORAGE = ((3, 1), (4, 1), (5, 1), (6, 1), (7, 1), (7, 2), (8, 2))
-PALACE_APPROACH = ("down up interact down right right up right right down right right down down right interact "
-                   "left up up left left up left left down left left up left interact right interact interact "
-                   "left up up up up right right right right left right right right").split()
+PALACE_PREPARE_EXIT = "interact down left down right up right down right right up right".split()
+PALACE_APPROACH = [*PALACE_PREPARE_EXIT,
+                   *("right right down down right interact left up up left left left down left left down down "
+                     "left left left interact right right up up up right interact interact left up left up up "
+                     "up up right right right right left right right right").split()]
 VAULT_LOCKER = ((2, 5), (2, 4), (3, 4), (4, 4), (4, 5), (4, 6), (3, 6))
 VAULT_EXIT = ((7, 2), (7, 3), (7, 4), (7, 5), (8, 5), (9, 5))
 
@@ -55,10 +59,11 @@ WIRING_TURNS = {
         35: (((1, 6), (2, 6), (3, 6), (3, 5), (4, 5), (5, 5), (6, 5), (7, 5), (8, 5)),),
         43: (((1, 6), (2, 6), (3, 6), (3, 5), (4, 5), (5, 5)),),
     },
-    "stage_05": {len(SEWER_SEND) + len(SEWER_RETURN) + len(SEWER_DELIVER) + 1: (SEWER_EXIT, SEWER_SUPPLIES)},
+    "stage_05": {len(SEWER_SEND) + len(SEWER_RETURN) + len(SEWER_PRESS_ENTRY) + 1: (SEWER_ENTRY, SEWER_SUPPLIES)},
     "stage_06": {33: (((6, 3), (7, 3), (7, 2), (8, 2), (9, 2)),), 100: (POWER_EXIT,)},
     "stage_07": {16: (VAULT_LOCKER,), 50: (VAULT_LOCKER, VAULT_EXIT)},
-    "stage_08": {11: (PALACE_EXIT,), len(PALACE_APPROACH) + 1: (PALACE_EXIT, PALACE_STORAGE)},
+    "stage_08": {len(PALACE_PREPARE_EXIT) + 1: (PALACE_EXIT,),
+                 len(PALACE_APPROACH) + 1: (PALACE_EXIT, PALACE_STORAGE)},
 }
 
 PUSH_TO_PLATE = {
@@ -73,8 +78,8 @@ def palace_actions():
     storage = ("down down right down right down up left up left right right up interact "
                "down left left up up left left left interact").split()
     # 함정을 복구한 뒤 하층 작업실 레버를 당기고 출구로 돌아간다.
-    finish = ("left left left down down down down down right right interact interact right down right interact "
-              "left up up right right down right down right").split()
+    finish = ("left left left down down down down down right right interact interact down right right down "
+              "interact up up right right down right").split()
     return [*PALACE_APPROACH, *storage, *finish]
 
 
@@ -259,34 +264,33 @@ class BlueprintTests(unittest.TestCase):
 
     def test_sewer_rubble_moves_off_wire_and_onto_the_plate(self):
         game = Game(self.levels[4])
-        self.connect(game, SEWER_EXIT, SEWER_SUPPLIES)
-        self.assertEqual(wire_obstructions(game.level, game.state, game.state.wires[0]), ((SEWER_EXIT[1], "잔해"),))
-        self.assertEqual(game.gate_status(SEWER_EXIT[-1]), "closed")
+        self.connect(game, SEWER_ENTRY, SEWER_SUPPLIES)
+        self.assertEqual(wire_obstructions(game.level, game.state, game.state.wires[0]), ((SEWER_ENTRY[1], "잔해"),))
+        self.assertEqual(game.gate_status(SEWER_ENTRY[-1]), "closed")
         for action in [*SEWER_SEND, *SEWER_RETURN, "left"]:
             self.assertTrue(game.act(action), game.message)
-        self.assertIn(SEWER_EXIT[0], game.state.rubble)
-        self.assertEqual(game.state.wires, (Wire(SEWER_EXIT), Wire(SEWER_SUPPLIES)))
-        self.assertEqual(game.gate_status(SEWER_EXIT[-1]), "open")
+        self.assertIn(SEWER_ENTRY[0], game.state.rubble)
+        self.assertEqual(game.state.wires, (Wire(SEWER_ENTRY), Wire(SEWER_SUPPLIES)))
+        self.assertEqual(game.gate_status(SEWER_ENTRY[-1]), "open")
 
     def test_sewer_chute_delivers_across_the_wall_and_supplies_require_the_lower_plate(self):
         game = Game(self.levels[4])
         inlet, outlet = next(iter(game.level.chutes.items()))
-        self.assertEqual((inlet, outlet), ((10, 4), (3, 6)))
+        self.assertEqual((inlet, outlet), ((10, 4), (6, 6)))
         self.assertNotIn(outlet, game.level.plates)
-        self.connect(game, SEWER_EXIT, SEWER_SUPPLIES)
+        self.connect(game, SEWER_ENTRY, SEWER_SUPPLIES)
         for action in SEWER_SEND:
             self.assertTrue(game.act(action), game.message)
         self.assertEqual(game.state.items[outlet], "bone")
         self.assertFalse(game.plate_pressed(SEWER_SUPPLIES[0]))
         self.assertEqual(game.gate_status(SEWER_SUPPLIES[-1]), "closed")
-        for action in [*SEWER_RETURN, *SEWER_DELIVER, *SEWER_WEIGHT]:
+        for action in [*SEWER_RETURN, *SEWER_PRESS_ENTRY, *SEWER_WEIGHT]:
             self.assertTrue(game.act(action), game.message)
-        self.assertEqual(game.state.bench_bones[(2, 6)], 1)
         self.assertIn(SEWER_SUPPLIES[0], game.state.rubble)
         self.assertEqual(game.gate_status(SEWER_SUPPLIES[-1]), "open")
-        self.assertTrue(game.apply_wiring((Wire(SEWER_EXIT),)))
+        self.assertTrue(game.apply_wiring((Wire(SEWER_ENTRY),)))
         self.assertEqual(game.gate_status(SEWER_SUPPLIES[-1]), "closed")
-        self.assertIsNone(find_path(game, (8, 7)))
+        self.assertIsNone(find_path(game, outlet))
 
     def test_sewer_paired_doors_trap_a_bone_left_on_the_doorway(self):
         game = Game(self.levels[4])
@@ -344,17 +348,17 @@ class BlueprintTests(unittest.TestCase):
 
     def test_combined_budget_rejects_an_extra_detour(self):
         game = Game(self.levels[4])
-        long_exit = ((1, 5), (1, 4), (2, 4), (2, 5), *SEWER_EXIT[2:])
+        long_exit = ((1, 5), (1, 4), (2, 4), (2, 5), *SEWER_ENTRY[2:])
         editor = BlueprintEditor(game)
         self.draw(editor, game, SEWER_SUPPLIES)
         self.draw(editor, game, long_exit)
-        self.assertIn("도선 7/5칸", editor.notice)
+        self.assertIn("도선 6/5칸", editor.notice)
         self.assertEqual(editor.wires, (Wire(SEWER_SUPPLIES),))
         self.assertEqual(game.state.wires, ())
 
     def test_expanded_workspaces_keep_materials_and_exits_behind_their_doors(self):
         checks = ((2, (5, 2), (6, 2)), (4, (5, 4), (8, 2)), (4, (7, 4), (8, 2)),
-                  (4, (5, 7), (8, 7)), (4, (3, 7), (1, 7)),
+                  (4, (5, 7), (6, 6)), (4, (3, 6), (1, 8)), (4, (2, 8), (1, 8)),
                   (6, (4, 3), (2, 4)), (6, (3, 6), (3, 7)), (6, (9, 5), (8, 7)),
                   (7, (2, 4), (10, 2)), (7, (7, 1), (8, 3)), (7, (8, 2), (8, 3)),
                   (7, (10, 3), (10, 2)), (7, (8, 6), (10, 8)))
