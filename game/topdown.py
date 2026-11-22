@@ -288,6 +288,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
 
     background = room_background(scene)
     draw_terrain(art, board, level, materials_for(stage), lights, background, now, recesses)
+    view.device_reactions.draw(board, level, now)
     draw_rubble_track(board, level.rubble_track)
     draw_echo_trail(game, board)
     gate_angles = {}
@@ -313,9 +314,10 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         if plinth:
             art.draw(plinth, x, y, size * (.83 if workshop else .85))
             y += size * .06
-        sway = view.room_atmosphere.banner(now) if sprite == "treasure_banner" else 0
+        gust = view.device_reactions.gust(pos, now)
+        sway = view.room_atmosphere.banner(now, gust) if sprite == "treasure_banner" else 0
         art.draw(sprites.get(sprite, sprite), x + prop_size * .45 * sin(sway), y, prop_size, angle=sway)
-        view.room_atmosphere.draw(sprite, x, y, prop_size, now, top_down=True)
+        view.room_atmosphere.draw(sprite, x, y, prop_size, now, top_down=True, gust=gust)
 
     view.room_debris.draw(board, now)
     for pos, (sprite, _, color) in entries.items():

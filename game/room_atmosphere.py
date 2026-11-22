@@ -32,10 +32,10 @@ class RoomAtmosphere:
         self.began = now
         self.art = art
 
-    def banner(self, now):
-        return .056 * sin((now - self.began) * 1.9)
+    def banner(self, now, gust=0):
+        return .056 * sin((now - self.began) * 1.9) + .23 * gust
 
-    def draw(self, kind, x, y, size, now, *, top_down):
+    def draw(self, kind, x, y, size, now, *, top_down, gust=0):
         if kind not in SCENERY_PROPS:
             return
         age = max(0, now - self.began)
@@ -46,7 +46,7 @@ class RoomAtmosphere:
         center_y = y if top_down else y + size * .32
         with alpha_blend():
             if kind in LIGHT_PROPS:
-                self.light(kind, x, center_y, size, age, phase, rare)
+                self.light(kind, x, center_y, size, age, phase, rare, gust)
             elif kind == "sarcophagus" and self.stage == "stage_02":
                 for i in range(3):
                     dx = (sin(age * .64 + i) * .26 + i * .13) * size
@@ -92,7 +92,7 @@ class RoomAtmosphere:
                 p.draw_circle(x + size * (.09 * drift + .083 * (i - 1)), y + size * .22,
                               max(3, round(size * (.17 + .05 * i))), 24, 13, 18, 27, filled=True)
 
-    def light(self, kind, x, y, size, age, phase, rare):
+    def light(self, kind, x, y, size, age, phase, rare, gust):
         flicker = .72 + .18 * sin(age * 7 + phase) + .1 * sin(age * 11 + phase * 2)
         if kind == "crystal_sconce":
             p.draw_circle(x, y, max(2, round(size * .095)), 139, 198, 236,
@@ -102,11 +102,12 @@ class RoomAtmosphere:
             flicker *= .55 + .45 * cos(pi * rare / .65) ** 2
         length = max(5, round(size * .20))
         lean = sin(age * 6 + phase) * length * .46
-        p.draw_circle(x + lean * .5, y + length * .35, max(2, round(length * .5)),
+        p.draw_circle(x + lean * .5 + length * .42 * gust, y + length * .35, max(2, round(length * .5)),
                       237, 115, 55, round(82 * flicker), filled=True)
         frame = int(age * 9 + phase * 1.4) % 8
         flame_size = size * (.58 if kind == "brazier" else .44)
-        self.art.flame(frame, x + lean * .12, y + flame_size * .28, flame_size, flame_size * (.91 + .13 * flicker))
+        self.art.flame(frame, x + lean * .12 + length * .43 * gust, y + flame_size * .28, flame_size,
+                       flame_size * (.91 + .13 * flicker - .24 * abs(gust)))
         if self.stage == "stage_01":
             for i in range(4):
                 t = (age * .31 + phase + i * .31) % 1

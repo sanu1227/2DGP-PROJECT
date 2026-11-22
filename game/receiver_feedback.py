@@ -26,11 +26,14 @@ class ReceiverFeedback:
         if self.game is not game:
             self.reset()
             self.game = game
+        arrivals = set()
         if self.powered is not None:
             self.bursts = {pos: began for pos, began in self.bursts.items()
                            if pos in powered and now - began < RECEIVE_SECONDS}
-            self.bursts.update((pos, now) for pos in powered - self.powered)
+            arrivals = powered - self.powered
+            self.bursts.update((pos, now) for pos in arrivals)
         self.powered = set(powered)
+        return arrivals
 
     def changed(self, game, previous, now):
         """성공한 행동에서 새 연결만 한 번 재생한다. 유지 중인 연결은 재생하지 않는다."""

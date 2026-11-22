@@ -23,6 +23,7 @@ from game.blueprint_editor import BlueprintEditor
 from game.circuit_art import CircuitFeedback
 from game.field_art import FieldArt
 from game.device_links import device_links, draw_link_line
+from game.device_reactions import DeviceReactions
 from game.tutorial import device_introductions, first_room_hint
 from game.mechanics import fixed_devices, mirror_axis, mirror_cells, trace_magic, wire_obstructions
 from game.optics import TOPDOWN_SOURCE_REACH, trace_display_magic
@@ -200,8 +201,13 @@ class View:
             motions[pos] = (value, target, now, seconds * abs(target - value))
         return value
 
-    def gate_opening(self, pos, target, now):
-        return self.device_progress(self.gate_motions, pos, target, now, GATE_SECONDS)
+    def gate_opening(self, pos, target, now, *, instant=False):
+        motion = self.gate_motions.get(pos)
+        amount = self.device_progress(self.gate_motions, pos, target, now, 0 if instant else GATE_SECONDS)
+        if motion and motion[1] != target:
+            duration = self.gate_motions[pos][3]
+            self.device_reactions.start("gate", pos, now + duration * (.24 if target else .79))
+        return target if instant else amount
 
     def link_glow(self, game, link, highlighted, now):
         if self.link_glow_game is not game:
@@ -226,6 +232,7 @@ class View:
         self.chute_feedback = ChuteFeedback()
         self.work_feedback = WorkFeedback()
         self.circuit_feedback = CircuitFeedback()
+        self.device_reactions = DeviceReactions()
         self.foot_contact = None
         self.worker_action = None
         self.carry_handoff = None
@@ -253,9 +260,20 @@ class View:
             kind, target = work
             if kind in GESTURES:
                 self.start_worker_action(game, previous, kind, target, now)
+            if kind in {"install", "lever", "deploy", "assemble", "deliver"}:
+                contact = now + WORK_SECONDS[kind] * GESTURES[kind].contact
+                self.device_reactions.start("work", target, contact)
+                if kind == "lever":
+                    for trap in game.level.traps:
+                        self.device_reactions.start("trap", trap, contact)
         outlet = self.chute_feedback.transferred(game, previous, now)
         if outlet is not None:
             self.start_worker_action(game, previous, "send_bone", previous.player, now)
+            contact = now + WORK_SECONDS["send_bone"] * GESTURES["send_bone"].contact
+            self.device_reactions.start("air", previous.player, contact)
+            self.device_reactions.start("air", outlet, now + self.chute_feedback.arrival)
+        for pos in game.state.workers - previous.workers:
+            self.device_reactions.start("work", pos, now)
         if outlet in game.level.plates and not game.plate_pressed(outlet, previous):
             self.plate_motions.setdefault(outlet, (0, 0, now, 0))
             self.plate_delays[outlet] = (now + self.chute_feedback.arrival, 0)
@@ -646,6 +664,7 @@ class View:
 
     def plate_pressure(self, game, pos, now):
         target = float(game.plate_pressed(pos))
+        motion = self.plate_motions.get(pos)
         delayed = self.plate_delays.get(pos)
         if delayed:
             until, previous = delayed
@@ -654,7 +673,11 @@ class View:
             else:
                 self.plate_delays.pop(pos)
                 self.device_progress(self.plate_motions, pos, target, until, PLATE_SECONDS)
-        return self.device_progress(self.plate_motions, pos, target, now, PLATE_SECONDS)
+        amount = self.device_progress(self.plate_motions, pos, target, now, PLATE_SECONDS)
+        if motion and motion[1] < target:
+            _, _, began, duration = self.plate_motions[pos]
+            self.device_reactions.start("plate", pos, began + duration * .75)
+        return amount
 
     def text(self, x, y, value, size=18, color=INK):
         font = self.fonts[size]
@@ -1016,16 +1039,19 @@ class View:
         beam_segments, powered_receivers = trace_display_magic(
             level, state, mirror_rotations, mirrors=mirror_positions, rubble=rubble_positions,
             source_reach=TOPDOWN_SOURCE_REACH if self.top_down else None, rubble_contacts=rubble_contacts)
-        self.receiver_feedback.observe(game, powered_receivers, now)
         logical_power = trace_magic(level, state)[1]
         gate_statuses = {pos: game.gate_status(pos, state, powered_receivers=logical_power)
                          for pos in level.gates}
         if self.gate_game is not game:
+            if self.gate_game is not None:
+                self.device_reactions = DeviceReactions()
             self.reset_gates()
             self.reset_plates()
             self.gate_game = game
             self.room_debris = RoomDebris(game, now)
             self.room_atmosphere = RoomAtmosphere(level, now, self.field_art)
+        for receiver in self.receiver_feedback.observe(game, powered_receivers, now):
+            self.device_reactions.start("mana", receiver, now)
         gate_openings = {}
         self.plate_depths = {pos: self.plate_pressure(game, pos, now) for pos in level.plates}
         for pos, control in level.gates.items():
@@ -1035,8 +1061,7 @@ class View:
             if gate_statuses[pos] == "open" and control in self.plate_delays:
                 # 블록이 발판에 닿기 전까지 격자의 표시 위치를 유지한다.
                 opening = self.plate_delays[control][1]
-            gate_openings[pos] = (opening if control in level.timed_echoes
-                                  else self.gate_opening(pos, opening, now))
+            gate_openings[pos] = self.gate_opening(pos, opening, now, instant=control in level.timed_echoes)
         if self.top_down:
             if self.topdown_art is None:
                 self.topdown_art = TopDownArt()
@@ -1188,6 +1213,7 @@ class View:
                 if pos in state.soldiers and self.work_feedback.contacted(pos, "deploy", now):
                     objects.append((depth, 2, "soldier_deployed", sx, sy))
 
+        self.device_reactions.draw(projection, level, now)
         draw_rubble_track(projection, level.rubble_track)
         draw_echo_marks(game, projection)
         for station, (seals, _) in level.echo_links.items():
@@ -1245,11 +1271,12 @@ class View:
             if decor_scale is not None:
                 kind = prop_kind(sprite)
                 size = min(projection.half_width, self.art.manifest["sprites"][sprite]["height"] * decor_scale)
-                height = 1 + self.room_atmosphere.banner(now) if kind == "treasure_banner" else 1
+                gust = self.device_reactions.gust(pos, now)
+                height = 1 + self.room_atmosphere.banner(now, gust) if kind == "treasure_banner" else 1
                 if kind == "boss_throne":
                     self.room_atmosphere.throne_shadow(sx, sy, size, now)
                 self.art.draw(sprite, sx, sy, decor_scale, height_scale=height)
-                self.room_atmosphere.draw(kind, sx, sy, size, now, top_down=False)
+                self.room_atmosphere.draw(kind, sx, sy, size, now, top_down=False, gust=gust)
                 # 장식의 위쪽 그림이 뒤의 이동 칸/장치 클릭을 가로채지 않는다.
                 continue
             # 논리 칸은 높이를 더하기 전에 결정해야 클릭 대상이 옆 칸으로 밀리지 않는다.
