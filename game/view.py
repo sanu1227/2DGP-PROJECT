@@ -37,7 +37,7 @@ from game.topdown import ITEMS as TOPDOWN_ITEMS, STAGE_THEMES, TopDownArt, draw_
 from game.worker_view import (
     BRACE_SECONDS, STRIDE_SECONDS, EchoMotion, draw_direction_arrow, draw_echo_marks, draw_echo_turn,
     draw_recording_progress, draw_skeleton_worker,
-    draw_worker_status, recording_label,
+    draw_worker_status, pressed_worker_seals, recording_label,
 )
 from game.worker_animation import CarryHandoff, GESTURES, WorkerAction, blueprint_pose, sample_pose, smooth
 from game.music import BackgroundMusic
@@ -1122,9 +1122,10 @@ class View:
         objects, labels, wall_tints = [], [], {}
         decor_draws = {}
         decoration_cells = {tuple(entry["cell"]) for entry in scene["decorations"]} if scene else set()
+        worker_seals = pressed_worker_seals(game)
         device_floor = (level.traps | level.posts | level.plates | level.gates.keys()
                         | fixed_devices(level, state) | set(level.chutes.values())
-                        | level.benches | level.levers | {level.exit})
+                        | level.benches | level.levers | worker_seals | {level.exit})
         for depth in range(level.width + level.height - 1):
             for y in range(level.height):
                 x = depth - y
@@ -1212,7 +1213,10 @@ class View:
                 elif pos in outlet_labels:
                     objects.append((depth, 1.25, "chute_dispenser", sx, sy))
                     labels.append((pos, outlet_labels[pos]))
-                if pos in level.plates:
+                if pos in worker_seals:
+                    objects.append((depth, 1, "worker_plate_down", sx, sy))
+                    labels.append((pos, "인부 발판 · 눌림"))
+                elif pos in level.plates:
                     pressed = game.plate_pressed(pos, state)
                     objects.append((depth, 1, "plate_down" if pressed else "plate_up", sx, sy))
                     plate_label = "잔해 적재" if pos in state.rubble else "눌림" if pressed else "발판"

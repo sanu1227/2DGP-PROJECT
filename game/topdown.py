@@ -18,7 +18,7 @@ from game.scenery import draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
 from game.topdown_terrain import Light, draw_shadows, draw_terrain, materials_for
 from game.worker_animation import blueprint_pose
-from game.worker_view import ECHO_COLOR, draw_echo_trail, draw_echo_turn, draw_skeleton_worker
+from game.worker_view import ECHO_COLOR, draw_echo_trail, draw_echo_turn, draw_skeleton_worker, pressed_worker_seals
 
 
 ASSET_ROOT = Path(__file__).resolve().parents[1] / "assets" / "topdown_v2"
@@ -65,7 +65,7 @@ RAISED_DEVICES = frozenset({
     "chute_inlet", "source", "mirror_base", "receiver", "receiver_powered", "winch", "helper",
 })
 MOUNTED_DEVICES = RAISED_DEVICES | {"plate_up", "plate_down", "trap_broken", "trap_installed", "trap_active",
-                                  "recording_plate", "recording_plate_active", "post_empty"}
+                                  "recording_plate", "recording_plate_active", "worker_plate_down", "post_empty"}
 
 
 class TopDownArt:
@@ -188,9 +188,12 @@ def device_entries(game, gate_statuses, powered, exit_ready):
                             ("recording_plate", label, ECHO_COLOR))
         else:
             entries[pos] = ("helper", "윈치 · 작동 중", TEAL) if working else ("winch", "윈치", GOLD)
+    worker_seals = pressed_worker_seals(game)
     for seals, _ in level.echo_links.values():
         for gate, seal in seals.items():
-            if seal not in level.plates:
+            if seal in worker_seals:
+                entries[seal] = "worker_plate_down", "인부 발판 · 눌림", TEAL
+            elif seal not in level.plates:
                 entries[seal] = ("replay_seal", "인부 문양",
                                  TEAL if game.echo_pressed(gate) else ECHO_COLOR)
     return entries
@@ -336,6 +339,10 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             view.draw_gate_dust(board, pos, now)
             if gate_statuses[pos] == "held":
                 p.draw_circle(sx, sy, max(2, round(size * .044)), *GOLD, filled=True)
+        elif sprite == "worker_plate_down":
+            art.draw(asset, sx, sy, size * .82, outline=True, lighting=light)
+            if pos in level.plates:
+                view.draw_plate_contact(board, pos, now)
         elif pos in level.plates:
             pressure = view.plate_depths[pos]
             sprite = "plate_up" if pressure == 0 else "plate_down"

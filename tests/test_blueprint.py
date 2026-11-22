@@ -15,6 +15,7 @@ from game.mechanics import wire_obstructions
 from game.model import Game
 from game.navigation import find_path
 from game.play_menu import PlayMenu
+from game.topdown import device_entries
 from game.tutorial import device_introductions, first_room_hint
 from tests.solutions import SOLUTIONS
 
@@ -313,8 +314,13 @@ class BlueprintTests(unittest.TestCase):
                             replace(state, replay_workers=state.replay_workers | {other: seal})):
                         self.assertTrue(game.plate_pressed(seal, pressure))
                         self.assertEqual(game.gate_status(gate, pressure), "closed")
+                        game.state = pressure
+                        self.assertEqual(device_entries(game, {}, set(), False)[seal][0], "plate_down")
                     linked = replace(state, replay_workers=state.replay_workers | {station: seal})
                     self.assertEqual(game.gate_status(gate, linked), "open")
+                    game.state = linked
+                    self.assertEqual(device_entries(game, {}, set(), False)[seal][0], "worker_plate_down")
+                    game.state = state
 
     def test_palace_second_worker_needs_the_upper_wire_to_reach_its_seal(self):
         game = Game(self.levels[7])

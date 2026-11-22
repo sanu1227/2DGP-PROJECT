@@ -36,6 +36,13 @@ def recording_label(level, station):
     return f"{level.device_labels[station]} {steps}걸음"
 
 
+def pressed_worker_seals(game):
+    """연결된 해골 인부가 밟고 있는 문양만 고른다."""
+    return {seal for station, (seals, _) in game.level.echo_links.items()
+            if station in game.level.replay_workers
+            for seal in seals.values() if game.state.replay_workers.get(station) == seal}
+
+
 def draw_direction_arrow(x, y, action, color):
     dx, map_dy = DIRECTIONS[action]
     dy = -map_dy
