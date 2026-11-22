@@ -63,7 +63,7 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
         ))
     rubble = level.rubble if state is None else state.rubble
     if rubble:
-        if len(level.sources) > 1 and len(level.receivers) > 1:
+        if level.rubble_track:
             lessons.append(DeviceLesson("beam_switch", "차광 블록", "블록을 밀어 광선을 가려요.\n"
                                         "빛이 닿는 수신기에 따라 열리는 문이 달라져요.", min(rubble)))
         else:

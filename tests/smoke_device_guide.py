@@ -156,7 +156,7 @@ def input_checks(levels):
             if mode == "device" and menu.return_mode == "playing":
                 titles = {"stage_02": ["뼈 묶음", "작업대", "초소"],
                           "stage_04": ["발판", "연결문", "잔해"],
-                          "stage_05": ["뼈 투입구", "배출구", "이동 거울", "빛 수신기"]}[stage]
+                          "stage_05": ["뼈 투입구", "배출구", "이동 거울", "고정 거울", "빛 수신기"]}[stage]
                 assert [page.title for page in menu.pages] == titles
                 page = frame - stage_two_entry if stage == "stage_02" else {2: 1, 3: 2}.get(frame, 0)
                 assert menu.page_index == page

@@ -84,13 +84,13 @@
     "floors": ["sewer_floor_plain", "sewer_floor_moss", "sewer_floor_puddle", "sewer_floor_grate"],
     "wall_mounts": [
       {"sprite": "sewer_mount_lamp_nw", "cell": [0, 3], "facing": "right"},
-      {"sprite": "sewer_mount_pipes_ne", "cell": [6, 0], "facing": "down"},
+      {"sprite": "sewer_mount_pipes_ne", "cell": [7, 0], "facing": "down"},
       {"sprite": "sewer_mount_lamp_nw", "cell": [9, 2], "facing": "left"},
       {"sprite": "sewer_mount_lamp_ne", "cell": [6, 5], "facing": "down"}
     ],
     "decorations": [
-      {"sprite": "sewer_hand_pump", "cell": [4, 2], "facing": "right", "scale": 0.66},
-      {"sprite": "sewer_pipe_elbow", "cell": [7, 3], "facing": "right", "scale": 0.53}
+      {"sprite": "sewer_hand_pump", "cell": [4, 1], "facing": "left", "scale": 0.66},
+      {"sprite": "sewer_pipe_elbow", "cell": [8, 5], "facing": "up", "scale": 0.53}
     ]
   },
   "stage_06": {

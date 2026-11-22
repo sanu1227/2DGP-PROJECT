@@ -14,7 +14,7 @@ from game.levels import DIRECTIONS
 from game.magic import mirror_output
 from game.mechanics import mirror_cells
 from game.play_effects import beam_contacts, trap_motion
-from game.scenery import draw_narrow_passages, draw_rubble_track, texture_tint
+from game.scenery import draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
 from game.topdown_terrain import Light, draw_shadows, draw_terrain, materials_for
 from game.worker_animation import blueprint_pose
@@ -294,7 +294,6 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     draw_terrain(art, board, level, materials, lights, background, now, recesses)
     view.device_reactions.draw(board, level, now)
     draw_rubble_track(board, level.rubble_track)
-    draw_narrow_passages(board, level)
     draw_echo_trail(game, board)
     gate_angles = {}
     for pos, (sprite, _, _) in entries.items():

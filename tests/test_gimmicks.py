@@ -49,8 +49,7 @@ class GimmickTests(unittest.TestCase):
         game = Game(self.levels[4])
         for action in ("down", "right"):
             self.assertTrue(game.act(action), game.message)
-        gate = next(gate for gate in game.level.gates if game.level.device_labels[gate] == "M1")
-        exit_gate = next(gate for gate in game.level.gates if game.level.device_labels[gate] == "M2")
+        gate = next(gate for gate in game.level.gates if game.level.device_labels[gate] == "M3")
         self.assertTrue(game.act('interact'))
         self.assertEqual(game.gate_status(gate), 'closed')
         self.assertTrue(game.act('down'))  # Along the beam; the receiver stays blocked.
@@ -58,8 +57,7 @@ class GimmickTests(unittest.TestCase):
         before=deepcopy(game.state)
         self.assertTrue(game.act('right'))  # Park the rubble in the side recess.
         self.assertEqual(game.gate_status(gate), 'open')
-        self.assertEqual(trace_magic(game.level, game.state)[1], {game.level.gates[gate]})
-        self.assertEqual(game.gate_status(exit_gate), 'closed')
+        self.assertIn(game.level.gates[gate], trace_magic(game.level, game.state)[1])
         self.assertNotEqual(key(before), key(game.state))
         game.undo(); self.assertEqual(game.state,before)
         game.state.player=(3,2)
@@ -82,8 +80,8 @@ class GimmickTests(unittest.TestCase):
 
     def test_four_rotations_wrap_and_each_undo_restores_orientation(self):
         game = Game(self.levels[4])
-        mirror = next(iter(game.level.mirrors))
-        game.state.player = mirror
+        mirror, = game.level.movable_mirrors
+        game.state.player = (mirror[0] - 1, mirror[1])
         original = key(game.state)
         states = []
         for expected in (1, 2, 3, 0):
@@ -96,17 +94,17 @@ class GimmickTests(unittest.TestCase):
             self.assertTrue(game.undo())
             self.assertEqual(game.state, before)
         game.restart()
-        self.assertEqual(game.state.mirror_rotations, {})
+        self.assertEqual(game.state.mirror_rotations, Game(game.level).state.mirror_rotations)
 
     def test_beam_blockers_and_closed_gate_do_not_create_feedback(self):
-        game=Game(self.levels[4]); game.state.mirror_rotations={(3,2): 1}
+        game=Game(self.levels[4]); game.state.mirror_rotations[(3,2)] = 1
         game.state.movable_mirrors = {(3, 2)}
         for field in ('rubble','soldiers'):
             getattr(game.state,field).add((3,3))
-            self.assertFalse(trace_magic(game.level,game.state)[1])
+            self.assertNotIn((3, 5), trace_magic(game.level,game.state)[1])
             getattr(game.state,field).clear()
         game.state.player=(3,3);game.state.items[(3,3)]='bone'
-        self.assertEqual(trace_magic(game.level, game.state)[1], {(3, 5)})
+        self.assertIn((3, 5), trace_magic(game.level, game.state)[1])
 
     def test_closed_mirror_loop_terminates(self):
         level=replace(self.levels[4],walls=frozenset(),receivers=frozenset(),rubble=frozenset(),
@@ -117,13 +115,14 @@ class GimmickTests(unittest.TestCase):
         self.assertFalse(powered)
 
     def test_later_rooms_require_every_reflection_and_undo_each_rotation(self):
-        for index, expected in ((4, (1,)), (7, (1,))):
+        for index, gate_id, expected in ((4, "M3", (1,)), (7, "M1", (1,))):
             count = len(expected)
             level = replace(self.levels[index], rubble=frozenset())
             if level.movable_mirrors:
-                level = replace(level, mirrors=frozenset({(3, 2)}), movable_mirrors=frozenset())
+                level = replace(level, mirrors=frozenset({(3, 2)}), movable_mirrors=frozenset(),
+                                sources={(1, 2): level.sources[(1, 2)]}, mirror_directions={})
             receiver = next(control for gate, control in level.gates.items()
-                            if level.device_labels[gate] == 'M1')
+                            if level.device_labels[gate] == gate_id)
             mirrors = sorted(level.mirrors)
             self.assertEqual(len(mirrors), count)
             winning = []

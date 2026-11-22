@@ -284,13 +284,13 @@ def solve(level, max_states=500_000, upper_bound=None, forbidden=None):
 
 def mechanic_required_by_layout(level, mechanic):
     """나머지 문과 장애물을 무시해도 필수 칸에 갈 수 없는 경우를 증명한다."""
-    if mechanic == "mirror_push" or (mechanic == "mirror" and level.movable_mirrors):
-        return False  # 이동 거울이 있는 경우 실제 행동을 금지한 탐색으로 검사한다.
+    if mechanic in ("mirror_push", "chute") or (mechanic == "mirror" and level.movable_mirrors):
+        return False  # 거울과 투입구 생략은 실제 행동을 금지한 탐색으로 검사한다.
     floor = ({(x, y) for y in range(level.height) for x in range(level.width)}
              - level.walls - level.solid_devices)
 
-    def reachable(blocked, starts):
-        seen = set(starts) & (floor - blocked)
+    def reachable(blocked):
+        seen = {level.start}
         queue = deque(seen)
         while queue:
             x, y = queue.popleft()
@@ -302,11 +302,6 @@ def mechanic_required_by_layout(level, mechanic):
         return seen
 
     controls = {"plate": level.plates, "helper": level.jobs}
-    if mechanic == "chute":
-        # 뼈는 조립대 옆에서 납품하므로, 모든 문을 열어도 운반할 수 없는 필수 뼈를 찾는다.
-        assembly_access = {(x + dx, y + dy) for x, y in level.benches for dx, dy in DIRECTIONS.values()}
-        carryable = reachable(level.narrow_passages, assembly_access)
-        return any(kind == "bone" and pos not in carryable for pos, kind in level.initial_items.items())
     if mechanic == "rubble":
         blocked = level.rubble
     elif mechanic == "mirror":
@@ -317,7 +312,7 @@ def mechanic_required_by_layout(level, mechanic):
     else:
         blocked = {gate for gate, control in level.gates.items() if control in controls[mechanic]}
     required_cells = level.initial_items.keys() | level.traps | level.posts | {level.exit}
-    return not required_cells <= reachable(blocked, (level.start,))
+    return not required_cells <= reachable(blocked)
 
 
 def main():
