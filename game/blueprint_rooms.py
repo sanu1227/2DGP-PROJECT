@@ -21,7 +21,39 @@ def fit_blueprint(level, plates, doors, budget, *, rubble=(), walls=(), slots=1,
                    action_limit=None, minimum_actions=None, hint=hint)
 
 
+def open_workspaces(level, size, bays, moves):
+    """본편의 작업 구역을 넓히고 재료와 작업 지점을 분산한다."""
+    width, height = size
+    rows = [list(row.ljust(width, "#")) for row in level.rows]
+    rows.extend(["#"] * width for _ in range(height - level.height))
+    for left, top, right, bottom in bays:
+        for y in range(top, bottom + 1):
+            for x in range(left, right + 1):
+                if rows[y][x] == "#":
+                    rows[y][x] = "."
+    for (x, y), (nx, ny) in moves.items():
+        rows[ny][nx], rows[y][x] = rows[y][x], "."
+    return replace(level, width=width, height=height, rows=tuple("".join(row) for row in rows),
+                   walls=frozenset((x, y) for y, row in enumerate(rows) for x, tile in enumerate(row) if tile == "#"),
+                   initial_items={moves.get(cell, cell): kind for cell, kind in level.initial_items.items()},
+                   posts=frozenset(moves.get(cell, cell) for cell in level.posts),
+                   levers=frozenset(moves.get(cell, cell) for cell in level.levers))
+
+
 def blueprint_rooms(levels: list[Level]) -> list[Level]:
+    workspaces = {
+        # 창고와 배출구 안쪽에 여유를 두고 기존 문이 지키는 입구를 유지한다.
+        "stage_05": ((12, 10), ((8, 1, 10, 1), (10, 2, 10, 4), (9, 3, 9, 4), (6, 3, 6, 3),
+                              (6, 6, 9, 8)), {(7, 2): (9, 3), (6, 6): (7, 6)}),
+        # 병사 배치 공간과 마지막 함정·레버 공간 사이에는 문으로 출입한다.
+        "stage_07": ((12, 11), ((1, 6, 1, 9), (2, 8, 2, 9), (3, 9, 3, 9), (5, 8, 6, 9),
+                              (6, 6, 6, 7), (10, 6, 10, 8), (8, 8, 9, 8)),
+                     {(5, 7): (6, 7), (9, 7): (10, 8)}),
+        # 상층 준비실과 왕좌 앞 통로에 빈 바닥을 남긴다.
+        "stage_08": ((12, 11), ((3, 2, 5, 2), (3, 3, 3, 3), (1, 8, 3, 9),
+                              (8, 8, 10, 9), (10, 7, 10, 7)),
+                     {(9, 6): (10, 7), (6, 5): (7, 5)}),
+    }
     rooms = {
         "stage_01": dict(plates=((3, 2),), doors=((2, 4),), budget=3, rubble=((2, 2),),
                          hint="잔해를 발판 위로 밀고 도면에서 문에 연결하세요."),
@@ -46,4 +78,11 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
                          rubble=((3, 6),), slots=2,
                          hint="잔해로 아래 발판을 누르고, 상층과 출구 두 배선을 한도 안에 맞추세요."),
     }
-    return [fit_blueprint(level, **rooms[level.id]) if level.id in rooms else level for level in levels]
+    campaign = []
+    for level in levels:
+        if layout := workspaces.get(level.id):
+            level = open_workspaces(level, *layout)
+        if wiring := rooms.get(level.id):
+            level = fit_blueprint(level, **wiring)
+        campaign.append(level)
+    return campaign

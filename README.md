@@ -72,6 +72,8 @@
 
 정비실은 도선 3칸으로 시작합니다. 배수로는 두 선이 도선 5칸을 나눠 쓰므로 잔해가 놓인 위치도 살펴야 합니다. 왕좌실은 도선 14칸 안에 상층 보관 구역과 출구 통로를 함께 연결할 수 있습니다.
 
+배수로는 투입구 옆 창고와 배출구 쪽 재료실을 각각 넓혔습니다. 보물창고는 기록 발판 주변에 여유를 두고 초소와 레버를 다른 공간으로 나눴습니다. 왕좌실은 상층 준비실과 남쪽 바닥을 넓히고, 아래쪽 부품을 출구 옆 작업 공간으로 옮겼습니다.
+
 **기본 플레이 화면은 위에서 내려다보는 정사각 격자입니다.** 여덟 방의 지형과 수리공, 장치를 [새 탑다운 에셋](assets/topdown_v2/README.md)으로 표시합니다. `python main.py --stage 1`은 첫 방부터, `python main.py --isometric`은 기존 사선 화면으로 시작합니다. [탑다운 1번 방](docs/screenshots/topdown-v2/stage-01.png) · [8번 방](docs/screenshots/topdown-v2/stage-08.png) · [8번 방 광선 연결](docs/screenshots/topdown-v2/stage-08-powered.png).
 
 모든 방에서 통로를 따라 벽의 윗돌과 앞면을 나눠 그립니다. 등불·수정·화로의 빛은 같은 박자로 서서히 넓어졌다 좁아지고, 벽 바깥의 암석과 배경으로 번집니다. 통로에서 멀어진 암석은 어둠 속으로 서서히 사라집니다. 켜진 마력 수신기에는 보랏빛, 열린 출구에는 청록빛이 번집니다. [조명 참고 화면 · Dungeon and Puzzles](https://nekolyst.com/games/dungeon-and-puzzles/)

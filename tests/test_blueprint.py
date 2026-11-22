@@ -2,7 +2,7 @@
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pico2d.pico2d as p
 from game.blueprint_editor import BlueprintEditor
@@ -12,6 +12,7 @@ from game.layout import HEIGHT
 from game.levels import Wire, load_levels
 from game.mechanics import wire_obstructions
 from game.model import Game
+from game.navigation import find_path
 from game.play_menu import PlayMenu
 from game.tutorial import device_introductions, first_room_hint
 from tests.solutions import SOLUTIONS
@@ -25,6 +26,8 @@ UPPER_SUPPLIES = ((2, 4), (1, 4), (1, 3), (1, 2), (2, 2), (3, 2), (4, 2), (5, 2)
 POWER_EXIT = ((2, 2), (2, 3), (3, 3), (3, 4), (3, 5), (2, 5), (2, 6), (2, 7), (2, 8))
 SEWER_EXIT = ((1, 5), (2, 5), (2, 6), (2, 7), (3, 7))
 SEWER_SUPPLIES = ((5, 6), (5, 7))
+SEWER_APPROACH = [*SOLUTIONS["stage_05"][:11], "up", "right", "interact", "left", "down", "interact",
+                  *SOLUTIONS["stage_05"][19:25]]
 PALACE_EXIT = ((3, 7), (3, 6), (4, 6), (5, 6), (5, 5), (6, 5), (7, 5), (7, 6), (8, 6))
 PALACE_STORAGE = ((3, 1), (4, 1), (5, 1), (6, 1), (7, 1), (7, 2), (8, 2))
 VAULT_LOCKER = ((2, 5), (2, 4), (3, 4), (4, 4), (4, 5), (4, 6), (3, 6))
@@ -39,10 +42,10 @@ WIRING_TURNS = {
         35: (((1, 6), (2, 6), (3, 6), (3, 5), (4, 5), (5, 5), (6, 5), (7, 5), (8, 5)),),
         43: (((1, 6), (2, 6), (3, 6), (3, 5), (4, 5), (5, 5)),),
     },
-    "stage_05": {29: (SEWER_EXIT, SEWER_SUPPLIES)},
+    "stage_05": {27: (SEWER_EXIT, SEWER_SUPPLIES)},
     "stage_06": {33: (((6, 3), (7, 3), (7, 2), (8, 2), (9, 2)),), 100: (POWER_EXIT,)},
-    "stage_07": {16: (VAULT_LOCKER,), 48: (VAULT_LOCKER, VAULT_EXIT)},
-    "stage_08": {11: (PALACE_EXIT,), 41: (PALACE_EXIT, PALACE_STORAGE)},
+    "stage_07": {16: (VAULT_LOCKER,), 50: (VAULT_LOCKER, VAULT_EXIT)},
+    "stage_08": {11: (PALACE_EXIT,), 45: (PALACE_EXIT, PALACE_STORAGE)},
 }
 
 PUSH_TO_PLATE = {
@@ -208,7 +211,7 @@ class BlueprintTests(unittest.TestCase):
         self.connect(game, SEWER_EXIT, SEWER_SUPPLIES)
         self.assertEqual(wire_obstructions(game.level, game.state, game.state.wires[0]), ((SEWER_EXIT[1], "잔해"),))
         self.assertEqual(game.gate_status(SEWER_EXIT[-1]), "closed")
-        for action in [*SOLUTIONS[game.level.id][:25], "left"]:
+        for action in [*SEWER_APPROACH, "left"]:
             self.assertTrue(game.act(action), game.message)
         self.assertIn(SEWER_EXIT[0], game.state.rubble)
         self.assertEqual(game.state.wires, (Wire(SEWER_EXIT), Wire(SEWER_SUPPLIES)))
@@ -223,6 +226,20 @@ class BlueprintTests(unittest.TestCase):
         self.assertIn("도선 7/5칸", editor.notice)
         self.assertEqual(editor.wires, (Wire(SEWER_SUPPLIES),))
         self.assertEqual(game.state.wires, ())
+
+    def test_expanded_workspaces_keep_materials_and_exits_behind_their_doors(self):
+        checks = ((4, (4, 4), (9, 3)), (4, (5, 7), (7, 6)), (4, (3, 7), (1, 7)),
+                  (6, (4, 3), (2, 4)), (6, (3, 6), (3, 7)), (6, (9, 5), (8, 7)),
+                  (7, (2, 4), (10, 1)), (7, (9, 1), (10, 1)), (7, (8, 6), (10, 7)))
+        for index, gate, goal in checks:
+            with self.subTest(room=index + 1, gate=gate, goal=goal):
+                game = Game(self.levels[index])
+                game.state.rubble.clear()
+                game.state.movable_mirrors.clear()
+                with patch.object(game, "gate_status", return_value="open"):
+                    self.assertIsNotNone(find_path(game, goal))
+                with patch.object(game, "gate_status", side_effect=lambda pos, _: "closed" if pos == gate else "open"):
+                    self.assertIsNone(find_path(game, goal))
 
     def test_each_room_requires_a_painted_door_and_can_be_completed(self):
         briefings = device_introductions(self.levels)
@@ -243,11 +260,17 @@ class BlueprintTests(unittest.TestCase):
                 elif level.id == "stage_03":
                     actions = [*PUSH_TO_PLATE[level.id], *actions[5:20], "left", "up", *actions[22:]]
                 elif level.id == "stage_05":
-                    actions = [*actions[:25], "left", "right", *actions[25:]]
+                    actions = [*SEWER_APPROACH, "left", "right", *actions[25:31],
+                               "right", "interact", "left", *actions[32:]]
                 elif level.id == "stage_06":
                     actions = actions[:-2] + ["right", "down", "down", "left"]
+                elif level.id == "stage_07":
+                    actions = [*actions[:39], "right", "down", "interact", "up", "left", *actions[42:51],
+                               "right", "down", "interact", "left", "left", "up"]
                 elif level.id == "stage_08":
-                    actions = ["down", "up", *actions]
+                    route = ["down", "up", *actions]
+                    actions = [*route[:12], "down", "right", "interact", "left", "up", *route[13:72],
+                               "right", "interact", *route[74:]]
                 initial_moves = game.state.moves
                 for turn, action in enumerate(actions, 1):
                     if routes := WIRING_TURNS[level.id].get(turn):

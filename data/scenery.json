@@ -132,7 +132,7 @@
     "decorations": [
       {"sprite": "treasury_locked_coffer", "cell": [6, 1], "facing": "left", "scale": 0.67},
       {"sprite": "treasury_locked_coffer", "cell": [9, 4], "facing": "down", "scale": 0.63},
-      {"sprite": "treasury_treasure_banner", "cell": [1, 6], "facing": "up", "scale": 0.68}
+      {"sprite": "treasury_treasure_banner", "cell": [1, 3], "facing": "down", "scale": 0.68}
     ]
   },
   "stage_08": {
