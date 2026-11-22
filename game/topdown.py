@@ -324,6 +324,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             if 0 < pressure < 1:
                 art.draw(sprites.get("plate_up", "plate_up"), sx, sy - size * .054 * pressure,
                          size * .82, opacity=1 - pressure, inset=(.17, .17), lighting=light)
+            view.draw_plate_contact(board, pos, now)
         elif pos in level.sources:
             art.draw(asset, sx, sy, size * .82, angle=SOURCE_ANGLES[level.sources[pos]], outline=True, lighting=light)
         elif pos in state.soldiers:
@@ -385,6 +386,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
 
     px, py = board.screen(player)
     p.draw_circle(px, py, round(size * .38), *TEAL)
+    view.draw_foot_contact(board, now)
     dx, dy = view.worker_foot_offset(board, now)
     px, py = px + dx, py + dy
     facing = FACINGS[view.facing]

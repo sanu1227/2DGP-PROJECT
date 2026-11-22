@@ -20,6 +20,8 @@ from game.layout import (
 )
 from game.front_end import FrontEnd, bevel
 from game.blueprint_editor import BlueprintEditor
+from game.circuit_art import CircuitFeedback
+from game.field_art import FieldArt
 from game.device_links import device_links, draw_link_line
 from game.tutorial import device_introductions, first_room_hint
 from game.mechanics import fixed_devices, mirror_axis, mirror_cells, trace_magic, wire_obstructions
@@ -111,6 +113,7 @@ class View:
         self.clock = PlayClock()
         self.fonts = {}
         self.art = None
+        self.field_art = FieldArt()
         self.topdown_art = None
         self.top_down = False
         self.navigation = ClickNavigator()
@@ -164,6 +167,7 @@ class View:
         self.clock.resume(perf_counter())
 
     def close(self):
+        self.field_art.close()
         if self.topdown_art:
             self.topdown_art.close()
             self.topdown_art = None
@@ -220,6 +224,8 @@ class View:
         self.echo_motion = EchoMotion()
         self.chute_feedback = ChuteFeedback()
         self.work_feedback = WorkFeedback()
+        self.circuit_feedback = CircuitFeedback()
+        self.foot_contact = None
         self.worker_action = None
         self.carry_handoff = None
         self.action_badge_bounds = None
@@ -239,6 +245,7 @@ class View:
     def animate_devices(self, game, previous):
         """성공한 행동 이벤트에만 연결한다. 연타는 현재 각도에서 이어지며 입력을 막지 않는다."""
         now = self.now()
+        self.circuit_feedback.changed(game, previous, now)
         self.echo_motion.change(game, previous, now)
         work = self.work_feedback.changed(game, previous, now)
         if work:
@@ -373,6 +380,7 @@ class View:
         self.worker_action = None
         self.move_seconds = seconds
         self.motion = (start, destination, now)
+        self.foot_contact = (previous, destination, now + seconds * .83) if seconds != PUSH_SECONDS else None
 
     def rubble_pose(self, game, destination, now):
         """논리 칸과 별개인 잔해의 위치·밑면 높이. 발판 턱을 타고 올라간다."""
@@ -603,9 +611,30 @@ class View:
             return
         start, end, began, duration = motion
         age = now - (began + duration * .85)
-        if duration and end > start and 0 <= age < .26:
+        if duration and 0 <= age < .26:
             x, y = board.screen(pos)
-            dust(x, y + board.half_height * .25, age / .26, size=.85)
+            dust(x, y - board.half_height * .14, age / .26, size=.84 if end < start else .63)
+
+    def draw_plate_contact(self, board, pos, now):
+        start, end, began, duration = self.plate_motions[pos]
+        age = now - (began + duration * .75)
+        if duration and end > start and 0 <= age < .24:
+            x, y = board.screen(pos)
+            radius = min(24, board.half_width * .42) + age * 32
+            ring(x, y - board.half_height * .22, radius, TEAL, 94 * (1 - age / .24))
+
+    def draw_foot_contact(self, board, now):
+        if self.foot_contact is None:
+            return
+        start, end, began = self.foot_contact
+        age = now - began
+        if 0 <= age < .22:
+            x, y = board.screen(end)
+            sx, sy = board.screen(start)
+            length = max(1, hypot(x - sx, y - sy))
+            dx, dy = (x - sx) / length, (y - sy) / length
+            dust(x - dx * 7, y - dy * 5 - board.half_height * .15, age / .22,
+                 direction=(-dx, -dy), size=.40)
 
     def plate_pressure(self, game, pos, now):
         target = float(game.plate_pressed(pos))
@@ -988,7 +1017,7 @@ class View:
             self.reset_plates()
             self.gate_game = game
             self.room_debris = RoomDebris(game, now)
-            self.room_atmosphere = RoomAtmosphere(level, now)
+            self.room_atmosphere = RoomAtmosphere(level, now, self.field_art)
         gate_openings = {}
         self.plate_depths = {pos: self.plate_pressure(game, pos, now) for pos in level.plates}
         for pos, control in level.gates.items():
@@ -1192,6 +1221,7 @@ class View:
         # 바닥 전체를 먼저 그려 앞 칸의 바닥이 캐릭터 다리를 덮지 않게 한다.
         target_x, target_y = screen(state.player)
         diamond(target_x, target_y, half_width - 3, int(half_height) - 2, None, TEAL)
+        self.draw_foot_contact(projection, now)
         player = self.player_position(state.player, now)
         px, py = screen(player)
         # 같은 칸의 작업대나 배치한 병사와 구별되도록 약간 앞쪽에 선다.
@@ -1227,6 +1257,7 @@ class View:
             if sprite in ("plate_up", "plate_down"):
                 pressed = self.plate_depths[pos]
                 self.art.draw_plate(sx, sy, scale, pressed)
+                self.draw_plate_contact(projection, pos, now)
                 self.sprite_hit_region(pos, "plate_up", sx, sy, scale)
                 self.plate_hit_masks[self.hit_regions[-1]] = (sx, sy, scale, pressed)
                 continue
@@ -1504,49 +1535,7 @@ class View:
             self.text(32, 27, f"F2 좌표 · {axes}", 16, MUTED)
 
     def draw_circuits(self, game, board):
-        state = game.state
-
-        def point(pos):
-            x, y = board.screen(pos)
-            return x, y - board.half_height * .48
-
-        for index, wire in enumerate(state.wires):
-            obstructions = dict(wire_obstructions(game.level, state, wire))
-            live = game.gate_status(wire.gate, state) == "open"
-            color = (175, 131, 108) if obstructions else (GOLD, TEAL)[index % 2]
-            for start, end in zip(wire.path, wire.path[1:]):
-                x, y = point(start)
-                end_x, end_y = point(end)
-                dx, dy = end_x - x, end_y - y
-                if start in obstructions:
-                    x, y = x + .24 * dx, y + .24 * dy
-                if end in obstructions:
-                    end_x, end_y = end_x - .24 * dx, end_y - .24 * dy
-                for offset in (-1, 0, 1):
-                    line(x + offset, y, end_x + offset, end_y, color)
-                    line(x, y + offset, end_x, end_y + offset, color)
-                if live:
-                    line(x, y, end_x, end_y, INK)
-            for pos in obstructions:
-                x, y = point(pos)
-                p.draw_circle(x, y, 13, *HUD_FILL, filled=True)
-                p.draw_circle(x, y, 13, *RED)
-                for offset in (-1, 0, 1):
-                    line(x - 5, y - 5 + offset, x + 5, y + 5 + offset, RED)
-                    line(x - 5, y + 5 + offset, x + 5, y - 5 + offset, RED)
-        for pos in game.level.paint_plates:
-            x, y = point(pos)
-            color = TEAL if game.plate_pressed(pos) else GOLD
-            box(x - 11, y - 9, x + 11, y + 8, HUD_FILL)
-            box(x - 8, y - 2, x + 8, y + 5, color, filled=False)
-            line(x - 9, y - 6, x + 9, y - 6, color)
-        for pos in game.level.paint_gates:
-            x, y = point(pos)
-            color = TEAL if game.gate_status(pos) == "open" else GOLD
-            box(x - 9, y - 11, x + 9, y + 11, HUD_FILL)
-            box(x - 6, y - 8, x + 6, y + 8, color, filled=False)
-            for offset in (-2, 2):
-                line(x + offset, y - 8, x + offset, y + 8, color)
+        self.circuit_feedback.draw(game, board, self.field_art, self.now())
 
     def blueprint_conditions(self, game):
         level, wires = game.level, game.state.wires

@@ -3,7 +3,9 @@
 import pico2d.pico2d as p
 
 from game.comic import rounded
+from game.field_art import PAPER_EDGE, PAPER_GRID, PAPER_INK, PAPER_WALL
 from game.layout import WIDTH, HEIGHT
+from game.play_effects import alpha_blend
 from game.topdown import TopDownArt
 
 
@@ -24,31 +26,32 @@ def keycap(view, key, x, width):
 
 
 def draw_paper(view):
-    grid, blocked, marker = (201, 205, 207), (224, 226, 227), (98, 104, 108)
-    paper = (255, 255, 255)
-    rounded((168, 344, 688, 632), 9, paper)
-    for row in range(3):
-        y = 560 - row * 76
-        view.centered(184, y, str(row + 1), 16, marker)
-        for col in range(6):
-            x = 238 + col * 76
-            bounds = (x - 38, y - 38, x + 38, y + 38)
-            if row == 1 and col in (2, 3):
-                box(bounds, blocked)
-            else:
-                p.draw_circle(x, y, 4, *grid, filled=True)
-            box(bounds, grid, filled=False)
+    paper = (246, 231, 194)
+    rounded((168, 344, 688, 632), 9, PAPER_EDGE)
+    view.field_art.paper(172, 348, 684, 628)
+    with alpha_blend():
+        for row in range(3):
+            y = 560 - row * 76
+            view.centered(184, y, str(row + 1), 16, PAPER_INK)
+            for col in range(6):
+                x = 238 + col * 76
+                bounds = (x - 38, y - 38, x + 38, y + 38)
+                if row == 1 and col in (2, 3):
+                    box(bounds, PAPER_WALL)
+                else:
+                    p.draw_circle(x, y, 4, *PAPER_GRID, filled=True)
+                box(bounds, PAPER_GRID, filled=False)
     for col in range(6):
-        view.centered(238 + col * 76, 614, str(col + 1), 16, marker)
+        view.centered(238 + col * 76, 614, str(col + 1), 16, PAPER_INK)
 
     # 도면의 발판과 문 기호 가운데에 선을 맞춘다.
     box((218, 476, 258, 492), paper)
-    box((218, 476, 258, 492), marker, filled=False)
-    p.draw_line(215, 470, 261, 470, *marker)
+    box((218, 476, 258, 492), PAPER_INK, filled=False)
+    p.draw_line(215, 470, 261, 470, *PAPER_INK)
     box((604, 465, 632, 503), paper)
-    box((604, 465, 632, 503), marker, filled=False)
+    box((604, 465, 632, 503), PAPER_INK, filled=False)
     for x in (612, 624):
-        p.draw_line(x, 465, x, 503, *marker)
+        p.draw_line(x, 465, x, 503, *PAPER_INK)
     pen = (15, 85, 77)
     for bounds in ((235, 484, 241, 560), (238, 557, 618, 563), (615, 484, 621, 560)):
         box(bounds, pen)

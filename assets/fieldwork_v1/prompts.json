@@ -1,0 +1,11 @@
+{
+  "terminal": {
+    "file": "terminal.png",
+    "prompt": "Create one isolated transparent 2D game sprite for a top-down hand-painted stone dungeon puzzle. A square-silhouette circular brass electrical cable socket with a dark graphite central socket face, four small brass rivets at the cardinal points, clean strong silhouette, restrained warm patina, and a single thin dark inner rim. True overhead orthographic view. The dark central face is completely blank, designed for the game to draw a small pale icon in it. Antique practical maintenance hardware rather than jewelry. Hand-painted texture like a richly detailed dungeon game prop, clear at 28 pixels. Sprite centered and occupies most of a square frame, perfectly upright. Genuine transparent background beyond the small metal frame. No backing floor, no drop shadow outside, no wires, no text, no glyphs, no bright glow, no additional object."
+  },
+  "paper": {
+    "file": "paper.png",
+    "prompt": "Create one flat rectangular surface texture for a repair blueprint workspace in a hand-painted stone dungeon puzzle game. Top-down plate, warm light ivory matte rag paper, very subtle fine paper fibres and age spotting, understated slightly worn charcoal-brass corner holders only in the four outer corners. Color stays light and extremely uniform across the entire central 93 percent because a dark game grid and readable points will be drawn over it. Fill the square canvas with the pale sheet surface edge to edge. Finished light ivory, no ink, no drawing or grid, no text or writing, no holes, no torn edges or large stains, no objects in the middle, no perspective, no lighting gradient."
+  },
+  "method": "Built-in ImageGen"
+}

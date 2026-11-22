@@ -5,19 +5,18 @@ from ctypes import byref
 import pico2d.pico2d as p
 
 from game.comic import rounded
+from game.field_art import PAPER_EDGE, PAPER_GRID, PAPER_INK, PAPER_WALL
 from game.front_end import Button, bevel
 from game.layout import WIDTH, HEIGHT
 from game.levels import Wire
 from game.navigation import TopDownBoard
+from game.play_effects import alpha_blend
 
 
 INK = (244, 235, 211)
 MUTED = (175, 196, 188)
 TEAL = (126, 224, 201)
 GOLD = (239, 193, 103)
-PAPER = (249, 247, 235)
-GRID = (200, 203, 193)
-MARKER = (84, 96, 93)
 PEN = ((15, 85, 77), (133, 81, 23))
 
 BUTTONS = (Button("undo", "Z  되돌리기", (833, 37, 1020, 99)),
@@ -192,29 +191,30 @@ class BlueprintEditor:
     def draw_paper(self, view, level):
         grid = self.paper
         half = grid.half_width
-        for y in range(level.height):
-            for x in range(level.width):
-                cell = (x, y)
-                sx, sy = grid.screen(cell)
-                bounds = (sx - half, sy - half, sx + half, sy + half)
-                blocked = cell in self.walls
-                box(bounds, (222, 222, 211) if blocked else PAPER)
-                box(bounds, GRID, filled=False)
-                if not blocked:
-                    p.draw_circle(sx, sy, 2, *GRID, filled=True)
-                if cell in level.paint_plates:
-                    box((sx - 13, sy - 5, sx + 13, sy + 5), MARKER, filled=False)
-                    p.draw_line(sx - 15, sy - 9, sx + 15, sy - 9, *MARKER)
-                elif cell in level.paint_gates:
-                    box((sx - 9, sy - 12, sx + 9, sy + 12), MARKER, filled=False)
-                    for offset in (-3, 3):
-                        p.draw_line(sx + offset, sy - 12, sx + offset, sy + 12, *MARKER)
+        with alpha_blend():
+            for y in range(level.height):
+                for x in range(level.width):
+                    cell = (x, y)
+                    sx, sy = grid.screen(cell)
+                    bounds = (sx - half, sy - half, sx + half, sy + half)
+                    if cell in self.walls:
+                        box(bounds, PAPER_WALL)
+                    else:
+                        p.draw_circle(sx, sy, 2, *PAPER_GRID, filled=True)
+                    box(bounds, PAPER_GRID, filled=False)
+                    if cell in level.paint_plates:
+                        box((sx - 13, sy - 5, sx + 13, sy + 5), PAPER_INK, filled=False)
+                        p.draw_line(sx - 15, sy - 9, sx + 15, sy - 9, *PAPER_INK)
+                    elif cell in level.paint_gates:
+                        box((sx - 9, sy - 12, sx + 9, sy + 12), PAPER_INK, filled=False)
+                        for offset in (-3, 3):
+                            p.draw_line(sx + offset, sy - 12, sx + offset, sy + 12, *PAPER_INK)
         for index, wire in enumerate(self.wires):
             self.draw_line(wire.path, (152, 162, 151) if wire == self.owner else PEN[index % len(PEN)])
         if self.stroke:
             self.draw_line(self.stroke, (33, 138, 112))
             p.draw_circle(*grid.screen(self.stroke[-1]), 7, 33, 138, 112)
-        self.draw_axes(view, grid, MARKER)
+        self.draw_axes(view, grid, PAPER_INK)
 
     def draw_line(self, path, color):
         for start, end in zip(path, path[1:]):
@@ -234,9 +234,9 @@ class BlueprintEditor:
         counter = f"{budget}     연결 {len(self.wires)} / {game.level.wire_slots}"
         view.text(1557 - view.text_width(counter, 22), 843, counter, 22, TEAL)
 
-        for bounds, color in (((42, 153, 779, 809), (24, 36, 39)),
-                              ((822, 153, 1559, 809), PAPER)):
-            rounded(bounds, 12, color)
+        rounded((42, 153, 779, 809), 12, (24, 36, 39))
+        rounded((822, 153, 1559, 809), 12, PAPER_EDGE)
+        view.field_art.paper(828, 159, 1553, 803)
         clip = p.to_sdl_rect(51, 162, 719, 637)
         p.SDL_RenderSetClipRect(p.renderer, byref(clip))
         try:

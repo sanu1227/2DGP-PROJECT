@@ -27,9 +27,10 @@ def prop_kind(sprite):
 
 
 class RoomAtmosphere:
-    def __init__(self, level, now):
+    def __init__(self, level, now, art):
         self.stage = level.id
         self.began = now
+        self.art = art
 
     def banner(self, now):
         return .056 * sin((now - self.began) * 1.9)
@@ -103,8 +104,9 @@ class RoomAtmosphere:
         lean = sin(age * 6 + phase) * length * .46
         p.draw_circle(x + lean * .5, y + length * .35, max(2, round(length * .5)),
                       237, 115, 55, round(82 * flicker), filled=True)
-        p.draw_line(x, y, x + lean, y + length * flicker, 250, 166, 82,
-                    round(145 * flicker))
+        frame = int(age * 9 + phase * 1.4) % 8
+        flame_size = size * (.58 if kind == "brazier" else .44)
+        self.art.flame(frame, x + lean * .12, y + flame_size * .28, flame_size, flame_size * (.91 + .13 * flicker))
         if self.stage == "stage_01":
             for i in range(4):
                 t = (age * .31 + phase + i * .31) % 1
