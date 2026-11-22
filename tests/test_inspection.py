@@ -22,8 +22,13 @@ class InspectionTests(TestCase):
                 self.assertEqual(animation.pose(game, 10)[0], (x, y))
                 self.assertEqual([animation.skeleton_sprite(10 + STRIDE_SECONDS * fraction)
                                   for fraction in (.1, .35, .6, .85, 1.1)],
-                                 [f"skeleton_worker_{direction}_{frame}" for frame in (0, 1, 2, 3, 1)])
+                                 [f"skeleton_worker_{direction}_{frame}" for frame in (3, 0, 0, 1, 1)])
                 self.assertEqual(animation.pose(game, 11)[0], (x + dx, y + dy))
+                previous.echo = game.state.echo
+                game.state.echo = Echo(origin, (x + 2 * dx, y + 2 * dy), (), True)
+                animation.change(game, previous, 11)
+                self.assertEqual(animation.skeleton_sprite(11 + STRIDE_SECONDS * .5),
+                                 f"skeleton_worker_{direction}_2")
 
     def test_blocked_worker_does_not_start_walking(self):
         game = Game(load_levels()[7])

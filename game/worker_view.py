@@ -1,6 +1,6 @@
 """인부의 기록, 재생, 문양 상태를 표시한다."""
 
-from math import cos, hypot, sin, tau
+from math import cos, hypot, pi, sin, tau
 
 import pico2d.pico2d as p
 
@@ -15,7 +15,8 @@ ECHO_COLOR = (197, 137, 243)
 STEP_COLOR = (233, 199, 255)
 SEAL_COLOR = (123, 223, 192)
 STRIDE_SECONDS = .18
-WALK_FRAMES = 4
+STRIDE_FRAMES = (3, 0, 1)
+BRACE_SECONDS = .19
 WAKE_SECONDS = .24
 RECORD_PULSE_SECONDS = .24
 RECORD_CONFIRM_SECONDS = .42
@@ -116,6 +117,8 @@ class EchoMotion:
         self.game = None
         self.motion = None
         self.direction = "down"
+        self.lead = 2
+        self.braced_at = None
         self.wake_at = None
         self.step_at = None
         self.confirmation = None
@@ -124,6 +127,8 @@ class EchoMotion:
         if game is not self.game:
             self.game, self.motion = game, None
             self.direction = "down"
+            self.lead = 2
+            self.braced_at = None
             self.wake_at = self.step_at = self.confirmation = None
         recording, prior = game.state.recording, previous.recording
         if recording and recording.origin in game.state.replay_workers:
@@ -145,24 +150,46 @@ class EchoMotion:
         if not same_echo:
             self.motion = None
             self.direction = "down"
+            self.lead = 2
         if previous_cell != echo.position:
             delta = (echo.position[0] - previous_cell[0], echo.position[1] - previous_cell[1])
             self.direction = next(key for key, step in DIRECTIONS.items() if step == delta)
             start = self.position_at(now) if self.motion else previous_cell
             self.motion = (start, echo.position, now)
+            self.lead = 2 - self.lead
+            seals, _ = game.level.echo_links.get(echo.origin, ({}, 0))
+            if echo.origin in game.state.replay_workers and echo.position in seals.values():
+                self.braced_at = (echo.origin, echo.position, now + STRIDE_SECONDS)
+
+    def stride_progress(self, now):
+        if self.motion is None:
+            return 1
+        return max(0, min(1, (now - self.motion[2]) / STRIDE_SECONDS))
 
     def position_at(self, now):
-        start, end, began = self.motion
-        fraction = min(1, max(0, (now - began) / STRIDE_SECONDS))
+        start, end, _ = self.motion
+        phase = self.stride_progress(now)
+        fraction = .78 * phase + .22 * smooth(phase)
         return tuple(a + (b - a) * fraction for a, b in zip(start, end))
 
     def skeleton_sprite(self, now):
+        fraction = self.stride_progress(now)
         frame = 1
-        if self.motion:
-            fraction = (now - self.motion[2]) / STRIDE_SECONDS
-            if 0 <= fraction < 1:
-                frame = int(fraction * WALK_FRAMES)
+        if fraction < 1:
+            index = 0 if fraction < .17 else 1 if fraction < .72 else 2
+            frame = (STRIDE_FRAMES[index] + self.lead) % 4
         return f"skeleton_worker_{self.direction}_{frame}"
+
+    def brace(self, game, origin, now):
+        seals, _ = game.level.echo_links.get(origin, ({}, 0))
+        cell = game.state.replay_workers.get(origin)
+        if cell not in seals.values():
+            return 0, None
+        if self.braced_at and self.braced_at[:2] == (origin, cell):
+            age = (now - self.braced_at[2]) / BRACE_SECONDS
+            pressure = smooth(age / .42) * (1 + .52 * (1 - smooth((age - .42) / .58)))
+            return pressure, age if 0 <= age < 1 else None
+        return 1, None
 
     def recording_pulse(self, now):
         if self.step_at is None:
@@ -191,10 +218,22 @@ def draw_skeleton_worker(art, game, origin, motion, x, y, size, now, *, sprite="
             age = (now - motion.confirmation[1]) / RECORD_CONFIRM_SECONDS
             if 0 <= age < 1:
                 ring(x, y - size * .28, size * (.24 + .40 * smooth(age)), SEAL_COLOR, 210 * (1 - age))
-    height = .84 + .16 * awake
+    pressure, contact = motion.brace(game, origin, now)
+    recording_dip = 0
+    if recording and recording.origin == origin and motion.step_at is not None:
+        phase = 1 - motion.recording_pulse(now)
+        recording_dip = .06 * sin(pi * phase)
+    echo = state.echo
+    playing = echo and echo.origin == origin
+    stride = motion.stride_progress(now) if playing else 1
+    weight_shift = .043 * sin(pi * stride)
+    height = .84 + .16 * awake + weight_shift - .09 * pressure - recording_dip
+    tilt = -.13 if motion.direction == "right" else .13 if motion.direction == "left" else 0
+    if contact is not None:
+        ring(x, y - size * .33, size * (.20 + .24 * smooth(contact)), SEAL_COLOR, 125 * (1 - contact))
     tint = None if awake == 1 else tuple(round(channel + (255 - channel) * awake) for channel in DORMANT_TINT)
     art.draw(sprite, x, y - size * .45 * (1 - height), size,
-             angle=.10 * (1 - awake), height_scale=height, tint=tint)
+             angle=.10 * (1 - awake) + (tilt * pressure if playing else 0), height_scale=height, tint=tint)
 
 
 def draw_recording_orbit(x, y, size, age, pulse):

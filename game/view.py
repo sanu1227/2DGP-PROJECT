@@ -216,6 +216,7 @@ class View:
         self.mirror_motions = {}
         self.facing = "se"
         self.motion = None
+        self.step_side = -1
         self.move_seconds = 0.18
         self.rubble_motions = {}
         self.push_target = None
@@ -364,7 +365,7 @@ class View:
             self.motion = None
             return fallback
         if self.move_seconds == PUSH_SECONDS:
-            progress = progress * progress * (3 - 2 * progress)
+            progress = smooth(progress)
         return tuple(a + (b - a) * progress for a, b in zip(start, target))
 
     def move_player(self, previous, destination, action, seconds=0.18):
@@ -380,6 +381,8 @@ class View:
         self.worker_action = None
         self.move_seconds = seconds
         self.motion = (start, destination, now)
+        if seconds != PUSH_SECONDS:
+            self.step_side = -self.step_side
         self.foot_contact = (previous, destination, now + seconds * .83) if seconds != PUSH_SECONDS else None
 
     def rubble_pose(self, game, destination, now):
@@ -492,12 +495,17 @@ class View:
 
     def character_pose(self, game, board, feet, now, body_size):
         walk = "idle"
+        stride = 0
         if self.motion:
-            walk = "walk_a" if now - self.motion[2] < self.move_seconds / 2 else "walk_b"
+            phase = max(0, min(1, (now - self.motion[2]) / self.move_seconds))
+            if .10 <= phase < .91:
+                walk = "walk_a" if self.step_side > 0 else "walk_b"
+            stride = self.step_side * phase
         push = self.push_progress(now)
         action = self.current_worker_action(game, now)
         pose = sample_pose(FACING_DIRECTION[self.facing], body_size, self.worker_height(self.fatigue(game), now),
-                           walk, game.state.carrying, action, now, top_down=self.top_down, push=push)
+                           walk, game.state.carrying, action, now, top_down=self.top_down, push=push,
+                           stride=stride)
         if push is not None and action is None:
             target = self.push_target
             mirror = target in game.state.movable_mirrors

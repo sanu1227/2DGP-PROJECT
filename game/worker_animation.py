@@ -1,6 +1,7 @@
 """동작별 수리공 자세와 손에 닿는 프레임을 계산한다."""
 
 from dataclasses import dataclass, replace
+from math import pi, sin
 
 from game.levels import DIRECTIONS
 
@@ -13,13 +14,16 @@ class Gesture:
 
 # 각 자세는 (진행률, 무릎 굽힘, 손 뻗기) 순이다.
 GESTURES = {
-    "pickup": Gesture(((0, .04, 0), (.42, 1, 1), (.63, .68, .6), (1, 0, 0)), .42),
-    "drop": Gesture(((0, 0, 0), (.57, 1, 1), (.72, .85, .6), (1, 0, 0)), .57),
-    "install": Gesture(((0, 0, 0), (.35, .70, .68), (.66, .91, 1), (1, 0, 0)), .66),
-    "lever": Gesture(((0, .06, 0), (.33, .35, 1), (.60, .15, .72), (1, 0, 0)), .60),
-    "deliver": Gesture(((0, 0, 0), (.29, .13, .62), (.54, .46, 1), (1, 0, 0)), .54),
-    "assemble": Gesture(((0, 0, 0), (.31, .35, .70), (.56, .61, 1), (1, 0, 0)), .56),
-    "deploy": Gesture(((0, 0, 0), (.25, .38, .54), (.57, .88, 1), (1, 0, 0)), .57),
+    "pickup": Gesture(((0, 0, 0), (.42, 1, 1), (.51, .97, .94), (.75, .37, .31), (1, 0, 0)), .42),
+    "drop": Gesture(((0, 0, 0), (.57, 1, 1), (.69, .85, .82), (1, 0, 0)), .57),
+    "install": Gesture(((0, 0, 0), (.39, .64, .83), (.55, .64, .72), (.66, .98, 1),
+                        (.77, .81, .93), (1, 0, 0)), .66),
+    "lever": Gesture(((0, 0, 0), (.33, .35, 1), (.49, .40, .98), (.60, .48, .96),
+                      (.74, .26, .70), (1, 0, 0)), .60),
+    "deliver": Gesture(((0, 0, 0), (.29, .13, .62), (.54, .46, 1), (.64, .42, .90), (1, 0, 0)), .54),
+    "assemble": Gesture(((0, 0, 0), (.28, .35, .74), (.41, .55, .87), (.48, .43, .77),
+                         (.56, .68, 1), (.70, .47, .71), (1, 0, 0)), .56),
+    "deploy": Gesture(((0, 0, 0), (.25, .38, .54), (.57, .88, 1), (.69, .76, .91), (1, 0, 0)), .57),
     "rotate": Gesture(((0, .07, .18), (.22, .23, 1), (.78, .25, 1), (1, 0, 0)), .50),
     "send_bone": Gesture(((0, 0, 0), (.29, .15, .73), (.61, .36, 1), (1, 0, 0)), .61),
 }
@@ -113,7 +117,8 @@ class WorkerPose:
                        grip=(self.grip[0] + dx, self.grip[1] + dy))
 
 
-def sample_pose(direction, body_size, rest_height, walk, carrying, action, now, *, top_down, push=None):
+def sample_pose(direction, body_size, rest_height, walk, carrying, action, now, *,
+                top_down, push=None, stride=0):
     """상체를 움직여도 발은 밟고 있던 자리에 둔다."""
     hands = TOPDOWN_HAND if top_down else ISO_HAND
     hand_x, hand_row = hands[direction]
@@ -124,6 +129,7 @@ def sample_pose(direction, body_size, rest_height, walk, carrying, action, now, 
     boots = walk if walk != "idle" else upper
     item, floor_scale = carrying, 0
     bend = reach = 0
+    rise = sway = 0
     if action:
         bend, reach = action.reaches(now)
         phase, contact = action.progress(now), action.contact
@@ -145,11 +151,16 @@ def sample_pose(direction, body_size, rest_height, walk, carrying, action, now, 
         load = (.45 + .55 * smooth(push / .2)) * (1 - smooth((push - .76) / .24))
         bend, reach = .70 * load, .98 * load
         boots = "walk_a" if push < .73 else "walk_b"
-    elif carrying and walk != "idle":
-        bend = .13 if walk == "walk_a" else .02
+    elif stride:
+        # 딛기 직전에는 무릎을 살짝 굽히고, 들고 있는 물건은 상체와 함께 움직인다.
+        progress = abs(stride)
+        bend = .14 * sin(pi * smooth((progress - .58) / .42))
+        rise = .027 * sin(pi * progress)
+        sway = .024 * sin(pi * stride)
 
     height = rest_height * (1 - .25 * bend)
-    shift = (body_size * .14 * reach * forward_x, -body_size * .09 * bend)
+    shift = (body_size * (.14 * reach * forward_x + sway),
+             body_size * (rise - .09 * bend))
     # 발 기준 높이로 변환해서 스프라이트 압축과 손에 든 물건이 함께 움직이게 한다.
     anchor = 1 if top_down else 220 / 256
     grip = (hand_x * body_size + shift[0], (anchor - hand_row) * body_size * height + shift[1])
