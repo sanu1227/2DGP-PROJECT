@@ -1,6 +1,7 @@
 """장치가 작동할 때 인접 바닥과 벽에 짧은 반응을 그린다."""
 
 from ctypes import c_int
+from dataclasses import dataclass
 from math import pi, sin
 
 import pico2d.pico2d as p
@@ -19,18 +20,38 @@ WAVES = {
     "trap": ((252, 143, 74), .60, 2),
     "air": ((180, 218, 218), .64, 1),
     "mana": ((204, 139, 255), .50, 1),
+    "recording": ((208, 163, 243), .48, 1),
+    "seal": ((168, 206, 245), .52, 2),
+    "worker_step": ((189, 169, 143), .28, 1),
 }
 IMPACTS = {"gate", "trap", "air"}
+FLOOR_DUST = {"worker_step"}
 STEP_DELAY = .09
 FLOOR_FAN = (c_int * 12)(0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4)
+CARDINAL = tuple(DIRECTIONS.values())
+
+
+@dataclass(frozen=True)
+class Burst:
+    began: float
+    directions: tuple = CARDINAL
+
+
+def crosswise(dx, dy):
+    return ((-dy, dx), (dy, -dx))
 
 
 class DeviceReactions:
     def __init__(self):
         self.bursts = {}
 
-    def start(self, kind, pos, now):
-        self.bursts[kind, pos] = now
+    def start(self, kind, pos, now, *, directions=CARDINAL):
+        self.bursts[kind, pos] = Burst(now, directions)
+
+    def cancel_pending(self, kind, pos, now):
+        burst = self.bursts.get((kind, pos))
+        if burst and now < burst.began:
+            self.bursts.pop((kind, pos))
 
     def gust(self, pos, now):
         """가까운 불꽃과 깃발에 전달되는 충격의 크기."""
@@ -38,30 +59,38 @@ class DeviceReactions:
             return 0
         x, y = pos
         gust = 0
-        for (kind, (ox, oy)), began in self.bursts.items():
+        for (kind, (ox, oy)), burst in self.bursts.items():
             if kind not in IMPACTS:
                 continue
             distance = abs(x - ox) + abs(y - oy)
-            age = now - began - distance * .04
+            age = now - burst.began - distance * .04
             if distance < 2.1 and 0 <= age < .48:
                 falloff = (1 - age / .48) * (1 - distance / 2.1)
                 gust += sin(age * 21) * falloff
         return max(-1, min(1, gust))
 
     def draw(self, board, level, now):
-        self.bursts = {(kind, pos): began for (kind, pos), began in self.bursts.items()
-                       if now - began < WAVES[kind][1] + (WAVES[kind][2] - 1) * STEP_DELAY}
+        self.bursts = {(kind, pos): burst for (kind, pos), burst in self.bursts.items()
+                       if now - burst.began < WAVES[kind][1] + (WAVES[kind][2] - 1) * STEP_DELAY}
         if not self.bursts:
             return
         with alpha_blend():
-            for (kind, (x, y)), began in self.bursts.items():
+            for (kind, (x, y)), burst in self.bursts.items():
                 color, duration, reach = WAVES[kind]
-                for dx, dy in DIRECTIONS.values():
+                for dx, dy in burst.directions:
+                    if kind in FLOOR_DUST:
+                        phase = (now - burst.began) / duration
+                        if 0 <= phase < 1:
+                            nx, ny = x + dx, y + dy
+                            open_floor = (0 <= nx < level.width and 0 <= ny < level.height
+                                          and (nx, ny) not in level.walls)
+                            kicked_dust(board, (x, y), (dx, dy), color, phase, blocked=not open_floor)
+                        continue
                     for distance in range(1, reach + 1):
                         cell = (x + dx * distance, y + dy * distance)
                         if not (0 <= cell[0] < level.width and 0 <= cell[1] < level.height):
                             break
-                        age = now - began - (distance - 1) * STEP_DELAY
+                        age = now - burst.began - (distance - 1) * STEP_DELAY
                         phase = age / duration
                         if cell in level.walls:
                             if kind in IMPACTS and 0 <= phase < 1:
@@ -69,6 +98,22 @@ class DeviceReactions:
                             break
                         if 0 <= phase < 1:
                             sweep_floor(board, cell, (dx, dy), color, phase, 1 / distance)
+
+
+def kicked_dust(board, cell, direction, color, phase, *, blocked):
+    """발이나 바퀴가 바닥을 눌렀을 때 양옆으로 밀리는 가루."""
+    x, y = cell
+    dx, dy = direction
+    size = board.half_width
+    for index, side in enumerate((-.16, 0, .17, .27)):
+        age = phase - index * .08
+        if not 0 <= age < 1:
+            continue
+        travel = .21 + (.22 if blocked else .55) * smooth(age)
+        px, py = board.screen((x + dx * travel - dy * side, y + dy * travel + dx * side))
+        opacity = round(130 * sin(pi * age) * (1 - .1 * index))
+        radius = max(2, round(size * (.031 + .081 * age)))
+        p.draw_circle(px, py + size * .11 * sin(pi * age), radius, *color, opacity, filled=True)
 
 
 def sweep_floor(board, cell, direction, color, phase, strength):

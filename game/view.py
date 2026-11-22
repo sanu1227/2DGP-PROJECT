@@ -23,7 +23,7 @@ from game.blueprint_editor import BlueprintEditor
 from game.circuit_art import CircuitFeedback
 from game.field_art import FieldArt
 from game.device_links import device_links, draw_link_line
-from game.device_reactions import DeviceReactions
+from game.device_reactions import DeviceReactions, crosswise
 from game.tutorial import device_introductions, first_room_hint
 from game.mechanics import fixed_devices, mirror_axis, mirror_cells, trace_magic, wire_obstructions
 from game.optics import TOPDOWN_SOURCE_REACH, trace_display_magic
@@ -35,7 +35,8 @@ from game.room_atmosphere import RoomAtmosphere, prop_kind
 from game.play_effects import ChuteFeedback, WorkFeedback, WORK_SECONDS, beam_contacts, dust, ring, rubble_scrape, trap_motion
 from game.topdown import ITEMS as TOPDOWN_ITEMS, STAGE_THEMES, TopDownArt, draw_board as draw_topdown_board
 from game.worker_view import (
-    EchoMotion, draw_direction_arrow, draw_echo_marks, draw_echo_turn, draw_recording_progress, draw_skeleton_worker,
+    BRACE_SECONDS, STRIDE_SECONDS, EchoMotion, draw_direction_arrow, draw_echo_marks, draw_echo_turn,
+    draw_recording_progress, draw_skeleton_worker,
     draw_worker_status, recording_label,
 )
 from game.worker_animation import CarryHandoff, GESTURES, WorkerAction, sample_pose, smooth
@@ -255,6 +256,7 @@ class View:
         now = self.now()
         self.circuit_feedback.changed(game, previous, now)
         self.echo_motion.change(game, previous, now)
+        self.animate_worker_reactions(game, previous, now)
         work = self.work_feedback.changed(game, previous, now)
         if work:
             kind, target = work
@@ -295,6 +297,25 @@ class View:
             relative = tuple(a - b for a, b in zip(previous.player, pos))
             side = 1 if sum(a * b for a, b in zip(axis, relative)) >= 0 else -1
             self.start_worker_action(game, previous, "rotate", pos, now, seconds=duration, grip_side=side)
+
+    def animate_worker_reactions(self, game, previous, now):
+        state = game.state
+        for station in state.recorded_stations - previous.recorded_stations:
+            self.device_reactions.start("recording", station, now)
+        echo = state.echo
+        if echo is None or echo.origin not in state.replay_workers:
+            return
+        before = previous.replay_workers[echo.origin]
+        pos = state.replay_workers[echo.origin]
+        if pos == before:
+            return
+        self.device_reactions.cancel_pending("worker_step", before, now)
+        self.device_reactions.cancel_pending("seal", before, now)
+        directions = crosswise(pos[0] - before[0], pos[1] - before[1])
+        self.device_reactions.start("worker_step", pos, now + STRIDE_SECONDS, directions=directions)
+        brace = self.echo_motion.braced_at
+        if brace and brace[:2] == (echo.origin, pos):
+            self.device_reactions.start("seal", pos, brace[2] + BRACE_SECONDS * .32)
 
     def draw_mirror_stop(self, board, pos, point, now):
         motion = self.mirror_motions.get(pos)

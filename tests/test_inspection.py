@@ -1,6 +1,8 @@
+from copy import deepcopy
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
+from game.device_reactions import DeviceReactions
 from game.levels import load_levels
 from game.model import DIRECTIONS, Echo, Game
 from game.view import View
@@ -40,6 +42,35 @@ class InspectionTests(TestCase):
         animation.change(game, previous, 10)
         self.assertIsNone(animation.motion)
         self.assertEqual(animation.skeleton_sprite(10), "skeleton_worker_down_1")
+
+    def test_floor_reaction_uses_worker_contact_and_cancels_skipped_landing(self):
+        game = Game(self.levels[7])
+        origin = next(iter(game.state.replay_workers))
+        seals, _ = game.level.echo_links[origin]
+        seal = next(iter(seals.values()))
+        approach = (seal[0] - 1, seal[1])
+        game.state.replay_workers[origin] = approach
+        game.state.echo = Echo(origin, approach, ("right", "left"))
+        self.view.echo_motion = EchoMotion()
+        self.view.device_reactions = DeviceReactions()
+
+        def step(pos, now):
+            previous = deepcopy(game.state)
+            game.state.replay_workers[origin] = pos
+            game.state.echo = Echo(origin, pos, ("left",), pos != previous.echo.position)
+            self.view.echo_motion.change(game, previous, now)
+            self.view.animate_worker_reactions(game, previous, now)
+
+        step(seal, 10)
+        bursts = self.view.device_reactions.bursts
+        self.assertEqual(bursts["worker_step", seal].began, 10 + STRIDE_SECONDS)
+        self.assertEqual(bursts["worker_step", seal].directions, ((0, 1), (0, -1)))
+        self.assertGreater(bursts["seal", seal].began, bursts["worker_step", seal].began)
+        contact = bursts.copy()
+        step(seal, 10.04)
+        self.assertEqual(bursts, contact)
+        step(approach, 10.08)
+        self.assertEqual(set(bursts), {("worker_step", approach)})
 
     def test_recording_only_wakes_the_linked_worker_and_tracks_accepted_steps(self):
         game = Game(load_levels()[7])
