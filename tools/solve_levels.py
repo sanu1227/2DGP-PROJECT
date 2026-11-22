@@ -289,8 +289,8 @@ def mechanic_required_by_layout(level, mechanic):
     floor = ({(x, y) for y in range(level.height) for x in range(level.width)}
              - level.walls - level.solid_devices)
 
-    def reachable(blocked):
-        seen = {level.start}
+    def reachable(blocked, starts):
+        seen = set(starts) & (floor - blocked)
         queue = deque(seen)
         while queue:
             x, y = queue.popleft()
@@ -302,6 +302,11 @@ def mechanic_required_by_layout(level, mechanic):
         return seen
 
     controls = {"plate": level.plates, "helper": level.jobs}
+    if mechanic == "chute":
+        # 뼈는 조립대 옆에서 납품하므로, 모든 문을 열어도 운반할 수 없는 필수 뼈를 찾는다.
+        assembly_access = {(x + dx, y + dy) for x, y in level.benches for dx, dy in DIRECTIONS.values()}
+        carryable = reachable(level.narrow_passages, assembly_access)
+        return any(kind == "bone" and pos not in carryable for pos, kind in level.initial_items.items())
     if mechanic == "rubble":
         blocked = level.rubble
     elif mechanic == "mirror":
@@ -312,7 +317,7 @@ def mechanic_required_by_layout(level, mechanic):
     else:
         blocked = {gate for gate, control in level.gates.items() if control in controls[mechanic]}
     required_cells = level.initial_items.keys() | level.traps | level.posts | {level.exit}
-    return not required_cells <= reachable(blocked)
+    return not required_cells <= reachable(blocked, (level.start,))
 
 
 def main():
@@ -344,7 +349,7 @@ def main():
                                  f"기준={MINIMUM_ACTIONS[level.id]}, 제한={level.action_limit})")
         if result is None:
             raise ValueError(f"{level.id}: 완료 가능한 풀이가 없습니다.")
-        required = {4: ("rubble", "plate"), 5: ("rubble", "mirror", "plate"), 6: ("rubble", "plate"),
+        required = {4: ("rubble", "plate"), 5: ("rubble", "mirror", "plate", "chute"), 6: ("rubble", "plate"),
                     7: ("helper", "plate"), 8: ("rubble", "mirror", "helper")}
         if level.movable_mirrors:
             required[index] = (*required.get(index, ()), "mirror_push")
@@ -367,6 +372,7 @@ def main():
                         return False
                     operation = game._interaction(game.state)[0]
                     return ((mechanic == "mirror" and operation == "rotate")
+                            or (mechanic == "chute" and operation == "send_bone")
                             or (mechanic == "helper" and operation in ("assign", "record")))
 
                 bypass_level = replace(level, replay_workers={}) if mechanic == "helper" else level

@@ -27,6 +27,26 @@ def draw_rubble_track(board, track):
             p.draw_circle(x + ax, y + ay, 2, 189, 157, 105, filled=True)
 
 
+def draw_narrow_passages(board, level):
+    """좁은 통로 양옆에 금속 가이드와 노란 끝 표식을 그린다."""
+    import pico2d.pico2d as p
+
+    for x, y in level.narrow_passages:
+        horizontal = (x, y - 1) in level.walls or (x, y + 1) in level.walls
+
+        def point(along, across):
+            return board.screen((x + along, y + across) if horizontal else (x + across, y + along))
+
+        for side in (-1, 1):
+            for offset, color in ((.25, (148, 127, 97)), (.28, (70, 67, 58)), (.32, (37, 40, 37)),
+                                  (.36, (54, 54, 47)), (.40, (92, 86, 71)), (.44, (36, 39, 36))):
+                p.draw_line(*point(-.49, side * offset), *point(.49, side * offset), *color)
+            for end in (-.43, .43):
+                for i in range(4):
+                    start = end + i * .018
+                    p.draw_line(*point(start - .04, side * .26), *point(start + .04, side * .43), 217, 163, 77)
+
+
 def _pattern(pos):
     """프로세스나 프레임과 무관한 좌표별 무늬 번호."""
     x, y = pos

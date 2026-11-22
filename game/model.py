@@ -264,6 +264,7 @@ class Game:
                 and pos not in state.rubble
                 and pos not in state.movable_mirrors
                 and pos not in self.level.solid_devices
+                and (state.carrying is None or pos not in self.level.narrow_passages)
                 and not (state.active and pos in self.level.traps)
                 and (pos not in self.level.gates or self.gate_status(pos, state) == "open"))
 
@@ -431,6 +432,8 @@ class Game:
                 return False, "닫힌 문입니다. 연결 장치의 상태를 확인하세요."
             if destination in self.level.solid_devices:
                 return False, "장치가 길을 막고 있습니다. 옆 칸에서 E로 조작하세요."
+            if destination in self.level.narrow_passages and state.carrying is not None:
+                return False, "좁은 점검로는 빈손으로만 지날 수 있습니다."
             if state.active and destination in self.level.traps:
                 return False, "가동된 함정은 지나갈 수 없습니다."
             if destination in state.soldiers:

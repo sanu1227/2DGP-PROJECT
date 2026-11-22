@@ -11,7 +11,7 @@ import pico2d.pico2d as p
 
 from game.model import DIRECTIONS, INTERACTION_HELP, PUSH_ACTIONS, Game
 from game.art import Art, MAGIC_BEAM_HEIGHT
-from game.scenery import draw_rubble_track, draw_scars, draw_tinted, floor_style, wall_style
+from game.scenery import draw_narrow_passages, draw_rubble_track, draw_scars, draw_tinted, floor_style, wall_style
 from game.navigation import ClickNavigator, IsoBoard, TopDownBoard, find_path
 from game.themes import boundary_walls, low_wall_sprite, room_background, scene_for, themed_floor
 from game.layout import (
@@ -869,6 +869,8 @@ class View:
                           int(projection.half_height) - 3, color)
         if hovered is not None:
             detail = device_details.get(hovered) if device_details else None
+            if hovered in game.level.narrow_passages:
+                detail = "좁은 점검로 · 빈손 통과", GOLD
             self.movement_cost_hint(game, path, color, detail, avoid=tooltip_avoid)
 
     @staticmethod
@@ -1243,6 +1245,7 @@ class View:
 
         self.device_reactions.draw(projection, level, now)
         draw_rubble_track(projection, level.rubble_track)
+        draw_narrow_passages(projection, level)
         draw_echo_marks(game, projection)
         for station, (seals, _) in level.echo_links.items():
             labels.append((station, "기록 완료" if station in state.recorded_stations else recording_label(level, station)))

@@ -18,6 +18,7 @@ from game.play_menu import PlayMenu
 from game.topdown import device_entries
 from game.tutorial import device_introductions, first_room_hint
 from tests.solutions import SOLUTIONS
+from tools.solve_levels import mechanic_required_by_layout
 
 
 WORKSHOP_EXIT = ((3, 2), (2, 2), (2, 3), (2, 4))
@@ -275,6 +276,23 @@ class BlueprintTests(unittest.TestCase):
         self.assertTrue(game.apply_wiring((Wire(SEWER_EXIT),)))
         self.assertEqual(game.gate_status(SEWER_SUPPLIES[-1]), "closed")
         self.assertIsNone(find_path(game, (7, 6)))
+
+    def test_sewer_narrow_passage_blocks_the_bone_even_when_the_upper_door_is_open(self):
+        game = Game(self.levels[4])
+        for action in [*SEWER_ACTIONS[:16], "left"]:
+            self.assertTrue(game.act(action), game.message)
+        self.assertEqual((game.state.player, game.state.carrying), ((7, 4), "bone"))
+        self.assertEqual(game.gate_status((5, 4)), "open")
+        self.assertFalse(game.act("left"))
+        self.assertIn("빈손", game.message)
+        self.assertIsNone(find_path(game, (6, 4)))
+        self.assertTrue(game.act("drop"))
+        self.assertTrue(game.act("left"))
+        self.assertEqual(game.state.items[(7, 4)], "bone")
+        for level in (load_levels()[4], game.level):
+            with self.subTest(width=level.width):
+                self.assertTrue(mechanic_required_by_layout(level, "chute"))
+                self.assertFalse(mechanic_required_by_layout(replace(level, narrow_passages=frozenset()), "chute"))
 
     def test_combined_budget_rejects_an_extra_detour(self):
         game = Game(self.levels[4])

@@ -74,6 +74,7 @@ class Level:
     wire_slots: int = 1
     # 양개문이 열리는 화면상 통과 방향을 지도 방향으로 지정한다.
     hinged_gates: dict[Pos, str] = field(default_factory=dict)
+    narrow_passages: frozenset[Pos] = frozenset()
 
     @property
     def paint_gates(self) -> frozenset[Pos]:
@@ -199,7 +200,7 @@ def load_levels(path: Path | str | None = None) -> list[Level]:
 
     levels = []
     identifiers = set()
-    glyphs = "#.@EPBTLASFGCOMNQYRJKU"
+    glyphs = "#.@EPBTLASFGCOMNQYRJKUI"
     for index, raw in enumerate(stages, start=1):
         prefix = f"스테이지 {index}: "
         required = {"id", "title", "hint", "map"}
@@ -303,5 +304,6 @@ def load_levels(path: Path | str | None = None) -> list[Level]:
             mirrors=mirrors, sources=sources, receivers=positions["Y"], movable_mirrors=positions["N"],
             rubble=positions["R"], jobs=positions["J"], echo_links=echo_links, timed_echoes=timed_echoes,
             replay_workers=replay_workers, mirror_directions=mirror_directions, rubble_track=track,
+            narrow_passages=positions["I"],
         ))
     return levels
