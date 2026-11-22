@@ -44,7 +44,7 @@ PALACE_EXIT = ((2, 8), (2, 7), (3, 7), (4, 7), (5, 7), (6, 7), (6, 6), (7, 6), (
 PALACE_STORAGE = ((3, 1), (4, 1), (5, 1), (6, 1), (7, 1), (7, 2), (8, 2))
 PALACE_PREPARE_EXIT = "interact down left down right up right down right right up right".split()
 PALACE_APPROACH = [*PALACE_PREPARE_EXIT,
-                   *("right down down interact up up left left down left left down down "
+                   *("right right down down right interact left up up left left left down left left down down "
                      "left left left interact right right up up up right interact interact left up left up up "
                      "up up right right right right left right right right").split()]
 VAULT_LOCKER = ((2, 5), (2, 4), (3, 4), (4, 4), (4, 5), (4, 6), (3, 6))
@@ -361,7 +361,7 @@ class BlueprintTests(unittest.TestCase):
                   (4, (5, 7), (6, 6)), (4, (3, 6), (1, 8)), (4, (2, 8), (1, 8)),
                   (6, (4, 3), (2, 4)), (6, (3, 6), (3, 7)), (6, (9, 5), (8, 7)),
                   (7, (2, 4), (10, 2)), (7, (7, 1), (8, 3)), (7, (8, 2), (8, 3)),
-                  (7, (10, 3), (10, 2)), (7, (8, 6), (8, 8)))
+                  (7, (10, 3), (10, 2)), (7, (8, 6), (10, 8)))
         for index, gate, goal in checks:
             with self.subTest(room=index + 1, gate=gate, goal=goal):
                 game = Game(self.levels[index])
