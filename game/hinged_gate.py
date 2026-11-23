@@ -16,7 +16,8 @@ def draw_hinged_gate(art, wood, x, y, size, opening, direction, materials):
     angle = pi / 2 * opening
 
     def point(along, forward):
-        return x + size * (along * ax + forward * nx), y + size * (along * ay + forward * ny)
+        depth = forward * .72
+        return x + size * (along * ax + depth * nx), y + size * (along * ay + depth * ny)
 
     def fill(left, bottom, right, top, color):
         x1, y1 = point(left, bottom)
@@ -42,7 +43,7 @@ def draw_hinged_gate(art, wood, x, y, size, opening, direction, materials):
     for margin, color in ((-.055, (104, 89, 71)), (.052, (138, 123, 105))):
         p.draw_line(*point(-.410, margin), *point(.410, margin), *color)
 
-    length, depth = size * .408, size * .185
+    length, depth = size * .408, size * .133
     for side in (-1, 1):
         hinge_x, hinge_y = point(side * .424, 0)
         dx = -side * ax * cos(angle) + nx * sin(angle)

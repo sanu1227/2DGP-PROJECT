@@ -5,6 +5,7 @@ from enum import IntEnum
 import pico2d.pico2d as p
 
 from game.blueprint_rooms import fit_blueprint
+from game.device_links import draw_link_corners
 from game.front_end import Button, GOLD, INK, MUTED, TEAL, bevel
 from game.layout import WIDTH
 from game.levels import DIRECTIONS, Level, neighbors
@@ -169,7 +170,7 @@ def draw_wire_check(view, game):
     view.centered(WIDTH // 2, 789, hint, 22, INK)
     for pos, label in ((wire.plate, "발판"), (wire.gate, "연결문")):
         x, y = map(round, board.screen(pos))
-        view.tile_outline(board, x, y, board.half_width - 6, int(board.half_height) - 6, GOLD)
+        draw_link_corners(board, pos, GOLD)
         bevel((x - 37, y - 45, x + 37, y - 21), (26, 37, 39), GOLD)
         view.centered(x, y - 33, label, 16, INK)
 
