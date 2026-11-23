@@ -94,7 +94,7 @@ def draw_blueprint_guide(view):
 
     keycap(view, "B", 124, 53)
     view.text(195, 707, "도면 열기", 32, INK)
-    view.text(124, 654, "발판에서 문까지 가로세로 드래그하세요.", 22, MUTED)
+    view.text(124, 654, "연필을 눌러 발판에서 문까지 선을 그으세요.", 22, MUTED)
     draw_paper(view)
 
     p.draw_line(788, 499, 811, 499, *TEAL)

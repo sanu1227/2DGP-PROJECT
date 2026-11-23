@@ -1930,6 +1930,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         screen_changed = True
                 elif blueprint_editor is not None:
                     old_stroke = tuple(blueprint_editor.stroke)
+                    old_tip = blueprint_editor.ink_tip
                     old_wires, old_notice = blueprint_editor.wires, blueprint_editor.notice
                     result = blueprint_editor.handle(game, event)
                     new_stroke = tuple(blueprint_editor.stroke)
@@ -1938,7 +1939,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         view.audio.play_ui("ui_confirm" if edited else "paper_erase")
                     elif blueprint_editor.notice and old_notice != blueprint_editor.notice:
                         view.audio.play_ui("ui_error", cooldown=.25)
-                    elif old_stroke != new_stroke:
+                    elif old_stroke != new_stroke or old_tip != blueprint_editor.ink_tip:
                         if not old_stroke:
                             view.audio.play_ui("ui_move")
                         elif not new_stroke:

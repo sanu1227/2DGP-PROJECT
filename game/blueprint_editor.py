@@ -2,10 +2,12 @@
 
 from ctypes import byref
 from dataclasses import dataclass
+from itertools import chain
 from time import perf_counter
 
 import pico2d.pico2d as p
 
+from game.blueprint_ink import crossings, draw_ink, draw_tool
 from game.comic import rounded
 from game.field_art import PAPER_EDGE, PAPER_GRID, PAPER_INK, PAPER_WALL
 from game.front_end import Button, bevel
@@ -35,6 +37,8 @@ REVERSE_SPEED = 1.35
 BUTTONS = (Button("undo", "Z  되돌리기", (833, 37, 1020, 99)),
            Button("cancel", "Esc  닫기", (1041, 37, 1228, 99)),
            Button("apply", "Enter  적용", (1249, 37, 1525, 99)))
+TOOLS = (Button("pencil", "연필", (908, 825, 1009, 869)),
+         Button("eraser", "지우개", (1018, 825, 1137, 869)))
 
 
 def box(bounds, color, filled=True):
@@ -67,6 +71,9 @@ class BlueprintEditor:
         self.wires = game.state.wires
         self.history: list[tuple[Wire, ...]] = []
         self.stroke = []
+        self.ink = []
+        self.pointer = None
+        self.tool = "pencil"
         self.owner = None
         self.dragging = False
         self.notice = ""
@@ -97,36 +104,56 @@ class BlueprintEditor:
     def wire_at(self, cell):
         return next((wire for wire in self.wires if cell in wire.path), None)
 
-    def start(self, cell):
+    @property
+    def ink_tip(self):
+        return self.ink[-1][-1] if self.ink else None
+
+    def start(self, cell, point):
         if cell is None:
             return
         if self.stroke:
             self.dragging = cell == self.stroke[-1]
             if not self.dragging:
                 self.notice = "마지막 점에서 이어 그리거나 우클릭으로 취소하세요."
+            else:
+                self.add_ink(point)
             return
         owner = self.wire_at(cell)
         if owner is not None or cell in self.terminals:
             self.owner = owner
             self.stroke = [cell]
+            self.ink = [[self.paper.screen(cell)]]
+            self.add_ink(point)
             self.dragging = True
             self.notice = ""
+        else:
+            self.notice = "발판이나 문, 기존 선에서 그리기 시작하세요."
 
-    def extend(self, target):
+    def add_ink(self, point):
+        points = self.ink[-1]
+        if point != points[-1]:
+            if len(points) >= 48:
+                del points[1:-1:2]
+            points.append(point)
+
+    def extend(self, target, point):
         if not self.dragging or target is None:
             return
-        while self.stroke[-1] != target:
-            x, y = self.stroke[-1]
-            dx, dy = target[0] - x, target[1] - y
-            cell = (x + (1 if dx > 0 else -1), y) if abs(dx) >= abs(dy) else (x, y + (1 if dy > 0 else -1))
+        for cell, boundary in crossings(self.paper, self.stroke[-1], self.ink_tip, target, point):
             if cell in self.walls:
                 self.notice = "회색 칸을 피해 그리세요."
-                break
+                return
             if cell in self.stroke:
-                del self.stroke[self.stroke.index(cell) + 1:]
+                tail = self.stroke.index(cell) + 1
+                del self.stroke[tail:]
+                del self.ink[tail:]
+                self.add_ink(boundary)
             else:
                 self.stroke.append(cell)
-            self.notice = ""
+                self.add_ink(boundary)
+                self.ink.append([boundary])
+        self.add_ink(point)
+        self.notice = ""
 
     def revised_path(self, game):
         stroke = tuple(self.stroke)
@@ -159,14 +186,15 @@ class BlueprintEditor:
 
     def cancel_stroke(self):
         self.stroke.clear()
+        self.ink.clear()
         self.owner = None
         self.dragging = False
         self.notice = ""
 
-    def finish(self, game, cell):
+    def finish(self, game, cell, point):
         if not self.dragging:
             return
-        self.extend(cell)
+        self.extend(cell, point)
         self.dragging = False
         if len(self.stroke) < 2:
             self.cancel_stroke()
@@ -196,6 +224,13 @@ class BlueprintEditor:
             self.wires = self.history.pop()
             self.notice = ""
 
+    def erase(self, cell):
+        if self.stroke:
+            self.cancel_stroke()
+        elif (wire := self.wire_at(cell)) is not None:
+            self.change(tuple(other for other in self.wires if other != wire))
+            self.notice = ""
+
     def activate(self, action):
         if action == "undo":
             self.undo()
@@ -215,9 +250,10 @@ class BlueprintEditor:
                 return self.activate(action)
         elif event.type in (p.SDL_MOUSEMOTION, p.SDL_MOUSEBUTTONDOWN, p.SDL_MOUSEBUTTONUP):
             point = event.x, HEIGHT - 1 - event.y
+            self.pointer = point
             cell = self.paper.pick(*point)
             if event.type == p.SDL_MOUSEMOTION:
-                self.extend(cell)
+                self.extend(cell, point)
             elif event.type == p.SDL_MOUSEBUTTONDOWN:
                 if cell is not None:
                     self.opening_skipped = True
@@ -225,15 +261,19 @@ class BlueprintEditor:
                     for button in BUTTONS:
                         if button.contains(point):
                             return self.activate(button.action)
-                    self.start(cell)
+                    for button in TOOLS:
+                        if button.contains(point):
+                            self.tool = button.action
+                            self.opening_skipped = True
+                            return None
+                    if self.tool == "eraser" and cell is not None:
+                        self.erase(cell)
+                    else:
+                        self.start(cell, point)
                 elif event.button == p.SDL_BUTTON_RIGHT:
-                    if self.stroke:
-                        self.cancel_stroke()
-                    elif (wire := self.wire_at(cell)) is not None:
-                        self.change(tuple(other for other in self.wires if other != wire))
-                        self.notice = ""
+                    self.erase(cell)
             elif event.button == p.SDL_BUTTON_LEFT:
-                self.finish(game, cell)
+                self.finish(game, cell, point)
         return None
 
     def draw_axes(self, view, grid, color):
@@ -255,9 +295,12 @@ class BlueprintEditor:
         half_x, half_y = self.paper.half_width * sx, self.paper.half_width * sy
         scale = min(sx, sy)
 
-        def screen(cell):
-            x, y = self.paper.screen(cell)
+        def project(point):
+            x, y = point
             return left + (x - base_left) * sx, bottom + (y - base_bottom) * sy
+
+        def screen(cell):
+            return project(self.paper.screen(cell))
 
         grid_color = (*PAPER_GRID, round(255 * ink))
         ink_color = (*PAPER_INK, round(255 * ink))
@@ -270,8 +313,6 @@ class BlueprintEditor:
                     tile = (px - half_x, py - half_y, px + half_x, py + half_y)
                     if cell in self.walls:
                         box(tile, wall_color)
-                    else:
-                        p.draw_circle(px, py, max(1, round(2 * scale)), *grid_color, filled=True)
                     box(tile, grid_color, filled=False)
                     if cell in level.paint_plates:
                         box((px - 13 * sx, py - 5 * sy, px + 13 * sx, py + 5 * sy), ink_color, filled=False)
@@ -285,18 +326,18 @@ class BlueprintEditor:
                 color = (152, 162, 151) if wire == self.owner else PEN[index % len(PEN)]
                 self.draw_line(wire.path, (*color, round(255 * ink)), screen, scale)
             if self.stroke:
-                self.draw_line(self.stroke, (33, 138, 112), screen, scale)
-                p.draw_circle(*screen(self.stroke[-1]), max(1, round(7 * scale)), 33, 138, 112)
+                self.draw_line(self.stroke, (42, 105, 89, round(93 * ink)), screen, scale)
+                points = tuple(project(point) for point in chain.from_iterable(self.ink))
+                draw_ink(points, (25, 86, 76, round(240 * ink)), max(1, round(2 * scale)))
         if bounds == PAPER_BOUNDS:
             self.draw_axes(view, self.paper, PAPER_INK)
+            if (self.closing is None and self.pointer is not None
+                    and self.paper.pick(*self.pointer) is not None):
+                draw_tool(self.tool, *self.pointer)
 
     @staticmethod
     def draw_line(path, color, screen, scale):
-        edge = 2 * scale
-        for start, end in zip(path, path[1:]):
-            x, y = screen(start)
-            nx, ny = screen(end)
-            box((min(x, nx) - edge, min(y, ny) - edge, max(x, nx) + edge, max(y, ny) + edge), color)
+        draw_ink(tuple(map(screen, path)), color, max(1, round(2 * scale)))
 
     def draw(self, view, game):
         now = perf_counter()
@@ -386,6 +427,13 @@ class BlueprintEditor:
         view.text(320, 902, game.level.title, 22, MUTED)
         view.text(42, 843, "현재 방", 26, GOLD)
         view.text(822, 843, "도면", 26, TEAL)
+        for button in TOOLS:
+            selected = self.tool == button.action
+            bevel(button.bounds, (81, 62, 38) if selected else (30, 46, 48),
+                  GOLD if selected else (84, 111, 105))
+            left, bottom, right, top = button.bounds
+            draw_tool(button.action, left + 14, bottom + 12)
+            view.centered((left + right + 29) / 2, (bottom + top) / 2, button.label, 22, INK)
         used = sum(wire.length for wire in self.wires)
         limit = game.level.wire_limit
         budget = f"도선 {used} / {limit}칸" if limit is not None else f"도선 {used}칸"
@@ -406,8 +454,8 @@ class BlueprintEditor:
             view.text(42, 119, self.notice, 22, GOLD)
         elif len(self.stroke) > 1:
             view.text(42, 119, f"그리는 구간 {len(self.stroke) - 1}칸", 22, TEAL)
-        view.text(42, 86, "발판과 문을 드래그로 이어요.", 22, INK)
-        view.text(42, 48, "선 위에서 드래그하면 일부 수정  ·  우클릭으로 선 지우기", 18, MUTED)
+        view.text(42, 86, "연필을 눌러 발판과 문을 이어요.", 22, INK)
+        view.text(42, 48, "기존 선에서 이어 그리면 일부 수정  ·  지우개 또는 우클릭으로 삭제", 18, MUTED)
         for button in BUTTONS:
             primary = button.action == "apply"
             bevel(button.bounds, (49, 91, 82) if primary else (30, 46, 48), TEAL if primary else (84, 111, 105))

@@ -7,7 +7,7 @@ from dataclasses import replace
 from unittest.mock import Mock, patch
 
 import pico2d.pico2d as p
-from game.blueprint_editor import BlueprintEditor, PAPER_BOUNDS, TAKE_OUT_SECONDS
+from game.blueprint_editor import BlueprintEditor, PAPER_BOUNDS, TAKE_OUT_SECONDS, TOOLS
 from game.blueprint_rooms import blueprint_rooms
 from game.front_end import FrontEnd
 from game.layout import HEIGHT
@@ -124,7 +124,10 @@ class BlueprintTests(unittest.TestCase):
         self.levels = blueprint_rooms(load_levels())
 
     def mouse(self, editor, game, cell, kind, button=p.SDL_BUTTON_LEFT):
-        x, y = editor.paper.screen(cell)
+        return self.pointer_at(editor, game, editor.paper.screen(cell), kind, button)
+
+    def pointer_at(self, editor, game, point, kind, button=p.SDL_BUTTON_LEFT):
+        x, y = point
         event = SimpleNamespace(type=kind, x=round(x), y=HEIGHT - 1 - round(y), button=button)
         return editor.handle(game, event)
 
@@ -215,6 +218,38 @@ class BlueprintTests(unittest.TestCase):
         self.assertTrue(self.apply(editor, game))
         self.assertEqual(game.state.wires, revised)
         self.assertEqual(game.state.moves, 0)
+
+    def test_pencil_follows_mouse_inside_the_cell_and_crosses_edges_in_order(self):
+        game = Game(self.levels[1])
+        editor = BlueprintEditor(game)
+        start = STORAGE[0]
+        self.mouse(editor, game, start, p.SDL_MOUSEBUTTONDOWN)
+        x, y = editor.paper.screen(start)
+        point = round(x + 5), round(y - editor.paper.half_width + 4)
+        self.pointer_at(editor, game, point, p.SDL_MOUSEMOTION)
+        self.assertEqual(editor.ink_tip, point)
+        self.assertEqual(editor.stroke, [start])
+
+        self.mouse(editor, game, (3, 3), p.SDL_MOUSEMOTION)
+        self.assertEqual(editor.stroke, [start, (2, 3), (3, 3)])
+        self.mouse(editor, game, (2, 3), p.SDL_MOUSEMOTION)
+        self.assertEqual(editor.stroke, [start, (2, 3)])
+        self.assertEqual(len(editor.ink), len(editor.stroke))
+
+    def test_eraser_button_removes_one_draft_wire_and_undo_restores_it(self):
+        game = Game(self.levels[4])
+        self.connect(game, SEWER_ENTRY, SEWER_SUPPLIES)
+        editor = BlueprintEditor(game)
+        original = editor.wires
+        left, bottom, right, top = next(button.bounds for button in TOOLS if button.action == "eraser")
+        self.pointer_at(editor, game, ((left + right) / 2, (bottom + top) / 2), p.SDL_MOUSEBUTTONDOWN)
+        self.assertEqual(editor.tool, "eraser")
+        self.mouse(editor, game, SEWER_ENTRY[1], p.SDL_MOUSEBUTTONDOWN)
+        self.mouse(editor, game, SEWER_ENTRY[1], p.SDL_MOUSEBUTTONUP)
+        self.assertEqual(editor.wires, (Wire(SEWER_SUPPLIES),))
+        self.assertEqual(game.state.wires, original)
+        editor.handle(game, SimpleNamespace(type=p.SDL_KEYDOWN, key=p.SDLK_z))
+        self.assertEqual(editor.wires, original)
 
     def test_wall_and_incomplete_stroke_leave_applied_route_alone(self):
         game = Game(self.levels[1])
