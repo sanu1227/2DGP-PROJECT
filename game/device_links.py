@@ -136,13 +136,14 @@ def device_lighting(view, game, links, focused, devices, hovered, now):
     return lighting
 
 
-def draw_device_links(board, links, focused, hovered, *, show_resting=True):
+def draw_device_links(board, links, focused, hovered, *, show_resting=True, visible=None):
     marks = defaultdict(list)
     for link in links:
         if not show_resting and link not in focused:
             continue
         for pos in link.cells:
-            marks[pos].append(link)
+            if visible is None or pos in visible:
+                marks[pos].append(link)
 
     columns = max(1, (board.cell_size - 4) // 24)
     positions = {}
@@ -159,9 +160,10 @@ def draw_device_links(board, links, focused, hovered, *, show_resting=True):
                 if link not in focused:
                     continue
                 for start, end in zip(link.cells, link.cells[1:]):
-                    draw_link_line(positions[link, start], positions[link, end], link.color)
+                    if (link, start) in positions and (link, end) in positions:
+                        draw_link_line(positions[link, start], positions[link, end], link.color)
                 for pos in link.cells:
-                    if pos != hovered:
+                    if pos != hovered and (link, pos) in positions:
                         draw_link_corners(board, pos, link.color)
     for (link, _), (x, y) in positions.items():
         draw_link_mark(x, y, link, highlighted=link in focused)

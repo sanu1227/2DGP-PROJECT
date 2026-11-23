@@ -16,7 +16,7 @@ from game.mechanics import mirror_cells
 from game.play_effects import alpha_blend, beam_contacts, trap_motion
 from game.scenery import draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
-from game.topdown_terrain import Light, draw_shadows, draw_terrain, materials_for
+from game.topdown_terrain import Light, draw_section_boundary, draw_shadows, draw_terrain, materials_for
 from game.worker_animation import blueprint_pose
 from game.worker_view import ECHO_COLOR, draw_echo_trail, draw_echo_turn, draw_skeleton_worker, pressed_worker_seals
 
@@ -272,7 +272,7 @@ def room_lights(level, lights, powered, exit_ready):
 
 
 def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror_positions,
-               gate_statuses, gate_openings, rubble_contacts, *, preview=False, blueprint_gesture=None):
+               gate_statuses, gate_openings, rubble_contacts, *, preview=False, blueprint_gesture=None, section=None):
     level, state = game.level, game.state
     art = view.topdown_art
     size, half = board.cell_size, board.half_width
@@ -280,6 +280,9 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     scene = scene_for(level)
     ready = game.ready_to_exit
     entries = device_entries(game, gate_statuses, powered, ready)
+    if section:
+        entries = {pos: entry for pos, entry in entries.items() if pos in section.devices}
+        mirror_positions = {pos: shown for pos, shown in mirror_positions.items() if pos in section.devices}
     compact_scale = COMPACT_DEVICE_SCALES.get(stage)
     worker_destinations = {seal for station, (seals, _) in level.echo_links.items()
                            if station in level.replay_workers for seal in seals.values()}
@@ -297,22 +300,37 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     sprites = WORKSHOP_SPRITES if workshop else ROOM_SPRITES
     props, prop_lights, recesses = room_props(scene)
     lights = room_lights(level, prop_lights, powered, ready)
+    if section:
+        props = [(sprite, pos, scale) for sprite, pos, scale in props
+                 if tuple(map(round, pos)) in section.walls]
+        recesses = {pos: direction for pos, direction in recesses.items() if pos in section.walls}
+        lights = tuple(light for light in lights if tuple(map(round, light.position)) in section.floor)
     player = view.player_position(state.player, now)
     rubble = {pos: view.rubble_pose(game, pos, now) for pos in sorted(state.rubble)}
+    items = state.items
+    if section:
+        rubble = {pos: pose for pos, pose in rubble.items() if pos in section.floor}
+        items = {pos: kind for pos, kind in items.items() if pos in section.devices}
     links = device_links(level)
     hovered = None
     if view.mouse_position:
-        # 같은 방에서는 화면에 그려진 배출구 같은 돌출 장치도 선택한다.
-        hovered = (view.pick_cell(game, *view.mouse_position) if view.link_glow_game is game
-                   else board.pick(*view.mouse_position))
+        if section:
+            cell = board.pick(*view.mouse_position)
+            hovered = cell if cell in section.floor else None
+        else:
+            # 같은 방에서는 화면에 그려진 배출구 같은 돌출 장치도 선택한다.
+            hovered = (view.pick_cell(game, *view.mouse_position) if view.link_glow_game is game
+                       else board.pick(*view.mouse_position))
     pinned = view.inspected[1] if view.inspected else None
+    if section and pinned not in section.devices:
+        pinned = None
     focused = {link for link in links if hovered in link.cells or pinned in link.cells}
     lighting = device_lighting(view, game, links, focused, entries, hovered, now)
     interaction = game.interaction_target()
     focused_cells = {pos for link in focused for pos in link.cells}
     revealed = focused_cells | {hovered, pinned, interaction}
     device_opacity = {}
-    if compact_scale and not preview:
+    if compact_scale and not preview and not section:
         for pos, (sprite, _, _) in entries.items():
             x, y = mirror_positions.get(pos, pos)
             distance = abs(x - player[0]) + abs(y - player[1])
@@ -331,7 +349,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
 
     background = room_background(scene)
     materials = materials_for(stage)
-    draw_terrain(art, board, level, materials, lights, background, now, recesses)
+    draw_terrain(art, board, level, materials, lights, background, now, recesses,
+                 visible_floor=section.floor if section else None)
     view.device_reactions.draw(board, level, now)
     draw_rubble_track(board, level.rubble_track)
     draw_echo_trail(game, board)
@@ -355,7 +374,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         view.field_art.room_bracket(stage, sx, sy, size * bracket_scale, gate_angles.get(pos, 0),
                                     opacity=device_opacity.get(pos, 1))
     raised = [mirror_positions.get(pos, pos) for pos, (sprite, _, _) in entries.items() if sprite in RAISED_DEVICES]
-    draw_shadows(board, player, [*raised, *state.items, *(pos for pos, _ in rubble.values())])
+    draw_shadows(board, player, [*raised, *items, *(pos for pos, _ in rubble.values())])
 
     for sprite, pos, scale in props:
         x, y = board.screen(pos)
@@ -432,12 +451,14 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             p.draw_circle(sx, sy, round(size * .42), *TEAL, filled=False)
 
     for origin, pos in state.replay_workers.items():
+        if section and pos not in section.devices:
+            continue
         if state.echo is None or state.echo.origin != origin:
             sx, sy = board.screen(pos)
             draw_skeleton_worker(art, game, origin, view.echo_motion, sx, sy + size * .04, size * .75, now)
 
     echo_pose = view.echo_motion.pose(game, now)
-    if echo_pose:
+    if echo_pose and (not section or state.echo.position in section.devices):
         position, direction = echo_pose
         sx, sy = board.screen(position)
         p.draw_circle(sx, sy, round(size * .33), *ECHO_COLOR)
@@ -447,7 +468,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         else:
             art.draw(f"worker_{direction}_idle", sx, sy, size * .75, opacity=.67)
 
-    for pos, kind in state.items.items():
+    for pos, kind in items.items():
         if view.item_is_in_hands(game, pos, now):
             continue
         sx, sy = board.screen(pos)
@@ -539,23 +560,29 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         if progress < 1:
             p.draw_circle(sx, sy, max(2, round(size * (.26 + progress * .16))), *VIOLET, filled=False)
 
+    if not preview and paper is None and level.paint_plates:
+        view.draw_circuits(game, board)
+    if section:
+        draw_section_boundary(board, section, background)
     if preview or paper is not None:
         return paper
     details = {pos: (label, color) for pos, (_, label, color) in entries.items()}
     if level.sources:
         details.update({pos: ("차광 블록", GOLD) for pos in rubble})
-    if level.paint_plates:
-        view.draw_circuits(game, board)
     visible_markers = None
     if compact_scale:
         x, y = state.player
         visible_markers = revealed | {(x + dx, y + dy) for dx in range(-2, 3)
                                        for dy in range(-2, 3) if abs(dx) + abs(dy) <= 2}
+    if section:
+        visible_markers &= section.devices
     view.interaction_markers(game, board, visible=visible_markers)
-    draw_device_links(board, links, focused, hovered, show_resting=not compact_scale)
+    draw_device_links(board, links, focused, hovered, show_resting=not compact_scale,
+                      visible=section.devices if section else None)
     if view.show_coordinates:
-        view.coordinate_overlay(level, board)
+        view.coordinate_overlay(level, board, visible=section.floor if section else None)
     tooltip_avoid = [(x - half, y - half, x + half, y + half)
                      for x, y in (board.screen(pos) for pos in focused_cells)]
-    view.navigation_overlay(game, board, device_details=details, tooltip_avoid=tooltip_avoid)
+    view.navigation_overlay(game, board, device_details=details, tooltip_avoid=tooltip_avoid,
+                            visible=section.floor if section else None)
     view.action_badge(game)

@@ -13,6 +13,7 @@ from game.model import DIRECTIONS, INTERACTION_HELP, PUSH_ACTIONS, Game
 from game.art import Art, MAGIC_BEAM_HEIGHT
 from game.scenery import draw_rubble_track, draw_scars, draw_tinted, floor_style, wall_style
 from game.navigation import ClickNavigator, IsoBoard, TopDownBoard, find_path
+from game.palace_sections import palace_section
 from game.themes import boundary_walls, low_wall_sprite, room_background, scene_for, themed_floor
 from game.layout import (
     WIDTH, HEIGHT, BOARD_BOTTOM, BOARD_TOP, ACTION_BADGE_BOTTOM_MAX,
@@ -161,6 +162,13 @@ class View:
                 return TopDownBoard(level.width, level.height, viewport=BOARD_VIEWPORT)
             return TopDownBoard.fit(level.width, level.height, level.walls, tutorial=level.id == "stage_01")
         return IsoBoard(level.width, level.height)
+
+    def work_section(self, game):
+        return palace_section(game.level, game.state.player) if self.top_down else None
+
+    def play_projection(self, game):
+        section = self.work_section(game)
+        return section.board if section else self.projection(game.level)
 
     @staticmethod
     def tile_outline(projection, x, y, width, height, color):
@@ -864,7 +872,13 @@ class View:
             left, bottom, right, top = self.action_badge_bounds
             if left <= x <= right and bottom - 9 <= y <= top:
                 return None
+        section = self.work_section(game)
+        tile = self.play_projection(game).pick(x, y)
+        if section and tile not in section.floor:
+            return None
         for pos, (left, bottom, right, top) in reversed(self.hit_regions):
+            if section and pos not in section.devices:
+                continue
             if left <= x < right and bottom <= y < top:
                 mask = self.hit_masks.get((pos, (left, bottom, right, top)))
                 gate_mask = self.gate_hit_masks.get((pos, (left, bottom, right, top)))
@@ -895,7 +909,7 @@ class View:
                     if not self.art.hit_test(*mask[:4], (x, y), *mask[4:]):
                         continue
                 return pos
-        return self.projection(game.level).pick(x, y)
+        return tile
 
     def sprite_hit_region(self, pos, sprite, sx, sy, scale, flip=False, height_scale=1.0, rotation=0, rows=None):
         region = (pos, self.art.bounds(sprite, sx, sy, scale, flip, height_scale, rotation, rows))
@@ -903,7 +917,7 @@ class View:
         mask = (sprite, sx, sy, scale, flip, height_scale, rotation)
         self.hit_masks[region] = (*mask, rows) if rows else mask
 
-    def navigation_overlay(self, game, projection, *, device_details=None, tooltip_avoid=()):
+    def navigation_overlay(self, game, projection, *, device_details=None, tooltip_avoid=(), visible=None):
         if game.failed or game.state.cleared:
             return
         target, path = self.navigation.target, self.navigation.path
@@ -921,12 +935,15 @@ class View:
             return
         previous = projection.screen(game.state.player)
         for pos in path or []:
+            if visible is not None and pos not in visible:
+                break
             point = projection.screen(pos)
             line(*previous, *point, color)
             diamond(*point, 3, 2, color)
             previous = point
-        self.tile_outline(projection, *projection.screen(target), projection.half_width - 5,
-                          int(projection.half_height) - 3, color)
+        if visible is None or target in visible:
+            self.tile_outline(projection, *projection.screen(target), projection.half_width - 5,
+                              int(projection.half_height) - 3, color)
         if hovered is not None:
             detail = device_details.get(hovered) if device_details else None
             self.movement_cost_hint(game, path, color, detail, avoid=tooltip_avoid)
@@ -1158,11 +1175,12 @@ class View:
         if self.top_down:
             if self.topdown_art is None:
                 self.topdown_art = TopDownArt()
-            board = preview if preview is not None else self.projection(level)
+            section = self.work_section(game) if preview is None else None
+            board = preview if preview is not None else section.board if section else self.projection(level)
             return draw_topdown_board(
                 self, game, board, now, beam_segments, powered_receivers,
                 mirror_rotations, mirror_positions, gate_statuses, gate_openings, rubble_contacts,
-                preview=preview is not None, blueprint_gesture=blueprint_gesture)
+                preview=preview is not None, blueprint_gesture=blueprint_gesture, section=section)
         rubble_draws = {}
         mirror_draws = {}
         if level.gates:
@@ -1489,10 +1507,12 @@ class View:
         self.navigation_overlay(game, projection)
         self.action_badge(game)
 
-    def coordinate_overlay(self, level, projection):
+    def coordinate_overlay(self, level, projection, *, visible=None):
         """벽과 물체 위에도 데이터의 (열, 행) 좌표를 표시한다."""
         for y in range(level.height):
             for x in range(level.width):
+                if visible is not None and (x, y) not in visible:
+                    continue
                 sx, sy = projection.screen((x, y))
                 label = f"({x},{y})"
                 width = len(label) * 8 + 6
@@ -1597,7 +1617,11 @@ class View:
         label_y, value_y = top - 17, bottom + 18
         bevel((32, bottom, 420, top), HUD_FILL, HUD_EDGE)
         box(42, bottom + 12, 45, top - 12, GOLD)
-        self.text(62, label_y, f"{index + 1:02d} / {total:02d} 방", 16, GOLD)
+        section = self.work_section(game)
+        label = f"{index + 1:02d} / {total:02d} 방"
+        if section:
+            label += f"  ·  {section.name}"
+        self.text(62, label_y, label, 16, GOLD)
         self.text(62, value_y, level.title, 26, INK)
 
         tasks = []
@@ -1731,6 +1755,12 @@ class View:
 
     def draw_inspection(self, game):
         level, state = game.level, game.state
+        section = self.work_section(game)
+        if section and self.inspected:
+            kind, origin = self.inspected
+            pos = state.replay_workers.get(origin, origin) if kind == "worker" else origin
+            if pos not in section.devices:
+                self.inspected = None
         if not self.inspected:
             if level.receivers or state.replay_workers:
                 self.text(32, 27 if not self.show_coordinates else 108, "우클릭  장치 확인", 16, MUTED)
@@ -1755,7 +1785,7 @@ class View:
                       "재생 완료" if origin in state.recorded_stations else
                       "기록 대기")
             pos = echo.position if active else state.replay_workers[origin]
-            board = self.projection(level)
+            board = self.play_projection(game)
             self.tile_outline(board, *board.screen(pos), board.half_width - 4, int(board.half_height) - 4, GOLD)
             if state.recording and state.recording.origin == origin:
                 return
@@ -1782,6 +1812,8 @@ class View:
 
     def draw_room_backdrop(self, game):
         box(0, 0, WIDTH, HEIGHT, room_background(scene_for(game.level)))
+        if self.work_section(game):
+            return
         stage = STAGE_THEMES.get(game.level.id)
         if stage:
             projection = self.projection(game.level)
@@ -1804,7 +1836,10 @@ class View:
             draw_guide(self, game)
             return
         if game.state.recording and game.state.replay_workers:
-            draw_recording_progress(game, self.projection(game.level), self.echo_motion, self.now())
+            section = self.work_section(game)
+            worker = game.state.replay_workers.get(game.state.recording.origin)
+            if not section or worker in section.devices:
+                draw_recording_progress(game, self.play_projection(game), self.echo_motion, self.now())
         self.tutorial_overlay(game)
         self.play_header(game, index, total)
         self.play_footer(game)
@@ -2076,7 +2111,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 elif was_walking and not view.navigation.active and not game.state.cleared and not game.failed:
                     view.audio.play_ui("bump", cooldown=.24)
             if running and front_end.screen == "playing" and view.audio.pending:
-                view.audio.tick(view.now(), game.state.player, view.projection(game.level).screen)
+                view.audio.tick(view.now(), game.state.player, view.play_projection(game).screen)
             if blueprint_editor is not None:
                 blueprint_editor.draw(view, game)
             elif front_end.screen == "playing":

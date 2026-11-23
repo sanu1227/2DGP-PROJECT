@@ -273,11 +273,13 @@ def lighting_mesh(board, floors, lights, background):
     return (p.SDL_Vertex * len(vertices))(*vertices), (c_int * len(indices))(*indices), animated
 
 
-def draw_terrain(art, board, level, materials, lights, background, now, recesses):
+def draw_terrain(art, board, level, materials, lights, background, now, recesses, *, visible_floor=None):
     size = board.cell_size
     tints, partitions = topdown_finishes(level.id)
-    floors = frozenset((x, y) for y in range(level.height) for x in range(level.width)
-                       if (x, y) not in level.walls)
+    floors = visible_floor
+    if floors is None:
+        floors = frozenset((x, y) for y in range(level.height) for x in range(level.width)
+                           if (x, y) not in level.walls)
 
     previous = c_int()
     p.SDL_GetRenderDrawBlendMode(p.renderer, byref(previous))
@@ -286,6 +288,9 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
         for y in range(level.height):
             for x in range(level.width):
                 pos = x, y
+                if visible_floor is not None and pos not in floors:
+                    if pos not in level.walls or all(abs(x - fx) + abs(y - fy) > 2 for fx, fy in floors):
+                        continue
                 center = board.screen(pos)
                 if pos in floors:
                     art.draw(materials.floor, *center, size, tint=tints.get(pos, FLOOR_TINT))
@@ -315,6 +320,33 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
         p.SDL_RenderGeometry(p.renderer, None, mesh, len(mesh), triangles, len(triangles))
     finally:
         p.SDL_SetRenderDrawBlendMode(p.renderer, previous.value)
+
+
+def draw_section_boundary(board, section, background):
+    """구역 밖 광선과 배선을 가리고, 이어지는 바닥을 어둠으로 넘긴다."""
+    half = board.half_width
+    for pos in section.hidden_floor:
+        x, y = board.screen(pos)
+        p.draw_rectangle(x - half, y - half, x + half, y + half, *background, filled=True)
+
+    vertices = []
+    for pos, (dx, dy) in section.openings:
+        x, y = board.screen(pos)
+        for forward, side in ((0, -1), (1, -1), (1, 1), (0, -1), (1, 1), (0, 1)):
+            depth = half * (.15 + forward * .85)
+            sx = x + dx * depth - dy * side * half
+            sy = HEIGHT - y + dy * depth + dx * side * half
+            vertices.append(p.SDL_Vertex(p.SDL_FPoint(sx, sy),
+                                         p.SDL_Color(*background, 255 * forward), p.SDL_FPoint()))
+    if vertices:
+        previous = c_int()
+        p.SDL_GetRenderDrawBlendMode(p.renderer, byref(previous))
+        p.SDL_SetRenderDrawBlendMode(p.renderer, p.SDL_BLENDMODE_BLEND)
+        try:
+            mesh = (p.SDL_Vertex * len(vertices))(*vertices)
+            p.SDL_RenderGeometry(p.renderer, None, mesh, len(mesh), None, 0)
+        finally:
+            p.SDL_SetRenderDrawBlendMode(p.renderer, previous.value)
 
 
 def draw_shadows(board, player, objects):
