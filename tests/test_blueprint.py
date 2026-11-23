@@ -26,18 +26,18 @@ STORAGE = ((2, 2), (2, 3), (3, 3), (4, 3), (5, 3))
 OSSUARY_EXIT = ((2, 2), (2, 3), (2, 4), (2, 5), (2, 6))
 LOWER_SUPPLIES = ((2, 4), (2, 5), (3, 5), (4, 5), (5, 5))
 UPPER_SUPPLIES = ((2, 4), (1, 4), (1, 3), (1, 2), (2, 2), (3, 2), (4, 2), (5, 2))
-POWER_EXIT = ((2, 2), (2, 3), (3, 3), (3, 4), (3, 5), (2, 5), (2, 6), (2, 7), (2, 8))
+POWER_EXIT = ((2, 2), (2, 3), (1, 3), (1, 4), (1, 5), (2, 5), (2, 6), (2, 7), (2, 8))
 SEWER_ENTRY = ((1, 5), (2, 5), (3, 5), (3, 6))
 SEWER_SUPPLIES = ((6, 9), (5, 9), (5, 8), (5, 7))
-SEWER_SEND = ("down down down right right right right right interact interact right up up right interact "
-              "down right down right right interact").split()
+SEWER_SEND = ("down down down right right right right right interact interact right right right up up "
+              "right interact right down down interact").split()
 SEWER_RETURN = "left left left left left interact interact left left up left interact left right down down".split()
 SEWER_PRESS_ENTRY = ["left", "right"]
 SEWER_WEIGHT = "down down down down right right up".split()
-SEWER_ASSEMBLY = ("up right up interact right down right right interact down interact "
+SEWER_ASSEMBLY = ("up right up interact right right right interact down right down interact "
                   "up interact").split()
 SEWER_ACTIONS = [*SEWER_SEND, *SEWER_RETURN, *SEWER_PRESS_ENTRY, *SEWER_WEIGHT, *SEWER_ASSEMBLY,
-                 *("left left left left left left up up up up left up up interact down down right down "
+                 *("left left left left left left left up up up up left up up interact down down right down "
                    "down down down down left left down").split()]
 PALACE_EXIT = ((3, 7), (3, 8), (3, 9))
 VAULT_LOCKER = ((2, 4), (3, 4), (4, 4), (4, 5), (4, 6), (3, 6))
@@ -53,8 +53,8 @@ WIRING_TURNS = {
         47: (((1, 6), (2, 6), (3, 6), (3, 5), (4, 5), (5, 5)),),
     },
     "stage_05": {len(SEWER_SEND) + len(SEWER_RETURN) + len(SEWER_PRESS_ENTRY) + 1: (SEWER_ENTRY, SEWER_SUPPLIES)},
-    "stage_06": {33: (((6, 3), (7, 3), (7, 2), (8, 2), (9, 2)),), 112: (POWER_EXIT,)},
-    "stage_07": {18: (VAULT_LOCKER,), 59: (VAULT_LOCKER, VAULT_EXIT)},
+    "stage_06": {33: (((6, 3), (7, 3), (7, 2), (8, 2), (9, 2)),), 114: (POWER_EXIT,)},
+    "stage_07": {18: (VAULT_LOCKER,), 61: (VAULT_LOCKER, VAULT_EXIT)},
     "stage_08": {len(SOLUTIONS["stage_08"]) - 1: (PALACE_EXIT,)},
 }
 
@@ -64,7 +64,7 @@ PUSH_TO_PLATE = {
     "stage_03": ("down", "down", "down", "down", "down", "down", "right", "up", "up"),
 }
 
-RELAY_OPENING = ["right", "right", "down", "right", *SOLUTIONS["stage_06"][4:12]]
+RELAY_OPENING = [*"right down down down right right right up".split(), *SOLUTIONS["stage_06"][8:12]]
 
 
 class BlueprintGuideTests(unittest.TestCase):
@@ -297,17 +297,13 @@ class BlueprintTests(unittest.TestCase):
                 self.assertTrue(game.plate_pressed(plate))
                 self.assertFalse(game.walkable(gate))
 
-    def test_moving_a_real_obstacle_restores_a_saved_wire(self):
+    def test_relay_block_switches_between_the_two_storage_doors(self):
         game = Game(self.levels[5])
-        detour = ((2, 2), (3, 2), (3, 3), (3, 4), (3, 5), (4, 5), (5, 5),
-                  (5, 6), (4, 6), (3, 6), (2, 6), (2, 7), (2, 8))
-        self.connect(game, detour)
-        self.assertEqual(game.state.wires, (Wire(detour),))
-        self.assertEqual(game.gate_status(detour[-1]), "closed")
+        north, south = (7, 2), (8, 7)
+        self.assertEqual((game.gate_status(north), game.gate_status(south)), ("open", "closed"))
         for action in RELAY_OPENING:
             self.assertTrue(game.act(action), game.message)
-        self.assertEqual(game.state.wires, (Wire(detour),))
-        self.assertEqual(game.gate_status(detour[-1]), "open")
+        self.assertEqual((game.gate_status(north), game.gate_status(south)), ("closed", "open"))
 
     def test_sewer_rubble_moves_off_wire_and_onto_the_plate(self):
         game = Game(self.levels[4])
@@ -407,11 +403,11 @@ class BlueprintTests(unittest.TestCase):
         checks = ((0, (4, 5), (6, 5)), (1, (5, 3), (8, 2)), (1, (2, 6), (1, 7)),
                   (2, (5, 2), (8, 1)), (2, (5, 5), (7, 7)),
                   (3, (4, 3), (5, 2)), (3, (5, 5), (6, 6)), (3, (8, 5), (11, 6)),
-                  (4, (5, 4), (8, 2)), (4, (7, 4), (8, 2)),
+                  (4, (5, 4), (10, 2)), (4, (7, 4), (10, 2)),
                   (4, (5, 7), (6, 6)), (4, (3, 6), (1, 9)), (4, (2, 8), (1, 9)),
                   (5, (7, 2), (11, 1)), (5, (9, 2), (11, 1)), (5, (8, 7), (9, 8)),
-                  (5, (2, 8), (1, 9)),
-                  (6, (4, 3), (2, 4)), (6, (3, 6), (3, 8)), (6, (9, 6), (8, 7)),
+                  (5, (2, 8), (2, 10)),
+                  (6, (4, 3), (2, 4)), (6, (3, 6), (2, 8)), (6, (9, 6), (8, 9)),
                   (7, (6, 3), (8, 1)), (7, (7, 5), (10, 6)), (7, (3, 9), (3, 10)))
         for index, gate, goal in checks:
             with self.subTest(room=index + 1, gate=gate, goal=goal):
@@ -425,7 +421,7 @@ class BlueprintTests(unittest.TestCase):
 
     def test_wall_partitions_leave_work_areas_accessible_through_their_passages(self):
         passages = ((0, (4, 1), (4, 3), (2, 2)), (1, (8, 3), (7, 5), (8, 4)),
-                    (3, (3, 6), (4, 7), (3, 7)), (4, (6, 6), (9, 7), (8, 7)),
+                    (3, (3, 6), (4, 7), (3, 7)), (5, (3, 6), (5, 6), (4, 6)),
                     (6, (6, 6), (6, 8), (6, 7)), (7, (7, 7), (5, 7), (6, 7)))
         for index, start, goal, passage in passages:
             with self.subTest(room=index + 1, passage=passage):
@@ -481,18 +477,20 @@ class BlueprintTests(unittest.TestCase):
                     actions[74:75] = ["right", "interact", "left"]
                     actions[41:42] = ["right", "interact", "left"]
                     actions[34:35] = ["right", "down", "interact", "up", "left"]
-                    actions[104:106] = ["right", "down"]
                     actions[86:88] = ["down", "left", "left", "up"]
                     actions[67:69] = ["down", "left", "left", "up"]
                     actions[:12] = RELAY_OPENING
+                    actions[96:] = ("left up up up right up up interact left left down down down down right "
+                                    "down down down down down").split()
                 elif level.id == "stage_07":
                     actions = [*actions[:9],
                                *("right interact left left left interact right down "
                                  "down down down interact up up up interact "
                                  "up left interact right down").split(), *actions[24:39],
                                "right", "down", "down", "interact", "up", "up", "left",
-                               *actions[42:49], "down", "right", "interact", "down", "right", "interact",
-                               "left", "left", "left", "up"]
+                               *actions[42:49], "down", "right", "interact", "down", "right", "down",
+                               "interact", "left", "left", "left"]
+                    actions[19:22] = "down left interact right up".split()
                 initial_moves = game.state.moves
                 for turn, action in enumerate(actions, 1):
                     if routes := WIRING_TURNS[level.id].get(turn):
