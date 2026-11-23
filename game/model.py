@@ -393,7 +393,7 @@ class Game:
         if rotation:
             state.mirror_rotations[target] = rotation
         state.player = source
-        return True, "거울을 한 칸 밀었습니다. Z로 되돌릴 수 있습니다."
+        return True, "거울을 한 칸 밀었습니다."
 
     def _apply(self, state: State, action: str) -> tuple[bool, str]:
         if action in PUSH_ACTIONS:
@@ -417,7 +417,7 @@ class Game:
                 state.rubble.remove(destination)
                 state.rubble.add(target)
                 state.player = destination
-                return True, "잔해를 한 칸 밀었습니다. Z로 되돌릴 수 있습니다."
+                return True, "잔해를 한 칸 밀었습니다."
             if self.walkable(destination, state):
                 state.player = destination
                 return True, "한 칸 이동했습니다."
