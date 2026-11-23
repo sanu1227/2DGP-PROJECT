@@ -3,6 +3,7 @@ from unittest import TestCase
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import load_levels, neighbors
 from game.palace_sections import palace_section, sections
+from game.topdown_terrain import doorway_shadow
 
 
 class PalaceSectionTests(TestCase):
@@ -45,6 +46,20 @@ class PalaceSectionTests(TestCase):
         for room in groups:
             left, top, right, bottom = room.board.bounds
             self.assertTrue(all(left <= x <= right and top <= y <= bottom for x, y in room.floor))
+
+    def test_return_doorway_extends_terrain_through_the_tile_edge(self):
+        room = self.rooms[(5, 7)]
+        self.assertEqual(room.doorways, (((6, 7), (7, 7)),))
+        self.assertEqual(room.doorway_masonry, {(7, 6), (7, 8)})
+        extension = room.doorway_masonry | {(7, 7)}
+        self.assertLessEqual(extension, room.terrain)
+        self.assertTrue(extension.isdisjoint(room.floor | room.walls))
+
+        shadows = [doorway_shadow(x, 7, room.doorways) for x in (6, 6.5, 7, 7.25)]
+        self.assertEqual(shadows[0], 0)
+        self.assertEqual(shadows[-1], 1)
+        self.assertTrue(all(near < far for near, far in zip(shadows, shadows[1:])))
+        self.assertEqual(doorway_shadow(7, 5, room.doorways), 0)
 
     def test_beam_ends_at_the_room_wall_and_keeps_its_direction(self):
         room = self.rooms[self.palace.start]

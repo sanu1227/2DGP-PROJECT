@@ -224,8 +224,22 @@ def lighting_axis(cells, before, after):
     return (*reversed(offsets), *range(last + 1), *outer)
 
 
+def doorway_shadow(x, y, doorways):
+    """문틀 안쪽에서 시작해 건너편 바닥까지 깊이에 따라 진해진다."""
+    shadow = 0.0
+    for (sx, sy), (bx, by) in doorways:
+        dx, dy = bx - sx, by - sy
+        depth = (x - sx) * dx + (y - sy) * dy
+        offset = abs((x - sx) * dy - (y - sy) * dx)
+        fade = smoothstep((depth - .15) / 1.10)
+        spread = 1 - smoothstep((offset - .75) / .90)
+        shadow = max(shadow, fade * spread)
+    return shadow
+
+
 @lru_cache(maxsize=16)
-def lighting_mesh(board, floors, lights, background, exterior_strength=EXTERIOR_LIGHT_STRENGTH):
+def lighting_mesh(board, floors, lights, background, exterior_strength=EXTERIOR_LIGHT_STRENGTH,
+                  doorways=()):
     """방과 전원 상태별로 화면 좌표와 광원까지의 거리를 재사용한다."""
     padding = EXTERIOR_PADDING_SAMPLES
     sample_step = board.cell_size / LIGHT_SAMPLES_PER_CELL
@@ -256,7 +270,9 @@ def lighting_mesh(board, floors, lights, background, exterior_strength=EXTERIOR_
                                   for fx, fy in floors), default=2)
                 # 통로에서 멀어질수록 돌을 감춰 방 윤곽이 격자 외곽선으로 끊기지 않게 한다.
                 visibility = smoothstep(edge / .58) * (1 - smoothstep((rock_depth - .32) / .93))
-            exterior = exterior_strength * (1 - visibility) * exterior_fade
+            shadow = doorway_shadow(x, y, doorways) if doorways else 0
+            visibility *= 1 - shadow
+            exterior = exterior_strength * (1 - visibility) * exterior_fade * (1 - shadow)
             sx = board.screen((x, y))[0]
             samples = light_samples(x, y, lights, visibility, exterior) if visibility or exterior else ()
             tint = light_tint(samples, background, visibility, exterior, base_scales)
@@ -276,13 +292,17 @@ def lighting_mesh(board, floors, lights, background, exterior_strength=EXTERIOR_
 def draw_terrain(art, board, level, materials, lights, background, now, recesses, *, section=None):
     size = board.cell_size
     tints, partitions = topdown_finishes(level.id)
+    doorways = section.doorways if section else ()
+    walls = section.walls if section else level.walls
+    doorway_masonry = section.doorway_masonry if section else frozenset()
     if section:
         floors = section.floor
-        terrain = floors | section.walls
+        terrain = section.terrain
     else:
         floors = frozenset((x, y) for y in range(level.height) for x in range(level.width)
                            if (x, y) not in level.walls)
         terrain = None
+    painted_floor = floors | {beyond for _, beyond in doorways}
 
     previous = c_int()
     p.SDL_GetRenderDrawBlendMode(p.renderer, byref(previous))
@@ -294,12 +314,13 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
                 if terrain is not None and pos not in terrain:
                     continue
                 center = board.screen(pos)
-                if pos in floors:
+                if pos in painted_floor:
                     art.draw(materials.floor, *center, size, tint=tints.get(pos, FLOOR_TINT))
-                    floor_shadows(center, size, (x, y - 1) not in floors, (x - 1, y) not in floors,
-                                  (x + 1, y) not in floors)
+                    floor_shadows(center, size, (x, y - 1) not in painted_floor, (x - 1, y) not in painted_floor,
+                                  (x + 1, y) not in painted_floor)
                 else:
-                    partition = pos in partitions
+                    masonry = pos in doorway_masonry
+                    partition = masonry or (pos in walls and pos in partitions)
                     if partition:
                         art.draw(materials.face, *center, size, tint=PARTITION_TINT)
                     else:
@@ -307,11 +328,12 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
                         rock = materials.rocks[int((x + y * 2) % 3 == 0)]
                         art.draw(rock, *center, size, angle=((x * 3 + y) % 4) * pi / 2,
                                  opacity=max(.14, .77 - .28 * (distance - 1)))
-                    wall_rim(art, board, pos, floors, materials, partition=partition)
+                    if masonry or pos in walls:
+                        wall_rim(art, board, pos, painted_floor, materials, partition=partition)
                     if pos in recesses:
                         wall_recess(art, board, pos, recesses[pos], materials)
         spill = .18 if section else EXTERIOR_LIGHT_STRENGTH
-        mesh, triangles, animated = lighting_mesh(board, floors, lights, background, spill)
+        mesh, triangles, animated = lighting_mesh(board, floors, lights, background, spill, doorways)
         scales = []
         for light in lights:
             x, y = light.position

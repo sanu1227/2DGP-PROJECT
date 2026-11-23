@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
 
-from game.levels import Pos
+from game.levels import Pos, neighbors
 from game.navigation import TopDownBoard
 from game.optics import box_hit
 
@@ -20,6 +20,22 @@ class PalaceSection:
     floor: frozenset[Pos]
     walls: frozenset[Pos]
     size: tuple[int, int]
+    doorways: tuple[tuple[Pos, Pos], ...]
+
+    @cached_property
+    def terrain(self):
+        """석벽 뒤 어둠까지 채워 조명이 닿는 곳에 빈 칸이 드러나지 않게 한다."""
+        width, height = self.size
+        return frozenset((x, y) for fx, fy in self.floor
+                         for y in range(max(0, fy - 2), min(height, fy + 3))
+                         for x in range(max(0, fx - 2), min(width, fx + 3)))
+
+    @cached_property
+    def doorway_masonry(self):
+        """문틀 양옆 석벽의 단면을 어둠 안쪽까지 이어 그릴 좌표."""
+        return frozenset((bx + wx - sx, by + wy - sy)
+                         for (sx, sy), (bx, by) in self.doorways
+                         for wx, wy in neighbors((sx, sy)) if (wx, wy) in self.walls)
 
     @cached_property
     def board(self):
@@ -68,9 +84,13 @@ def sections(width, height, walls):
     for number, name in enumerate(SECTION_NAMES):
         cells = {pos for pos, owner in owners.items() if owner == number}
         cells.update(pos for pos, rooms in THRESHOLDS.items() if pos in floor and number in rooms)
+        hidden = floor - cells
         perimeter = {pos for pos in walls
                      if any(abs(pos[0] - x) + abs(pos[1] - y) <= 2 for x, y in cells)}
-        zones.append(PalaceSection(name, frozenset(cells), frozenset(perimeter), (width, height)))
+        doorways = tuple((sill, beyond) for sill, rooms in THRESHOLDS.items()
+                         if sill in cells and number in rooms
+                         for beyond in neighbors(sill) if beyond in hidden)
+        zones.append(PalaceSection(name, frozenset(cells), frozenset(perimeter), (width, height), doorways))
     return {pos: zones[owner] for pos, owner in owners.items()}
 
 
