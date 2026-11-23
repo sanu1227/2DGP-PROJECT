@@ -29,9 +29,11 @@ def _catalog():
 
 
 @lru_cache(maxsize=16)
-def _checked_scene(identifier, width, height, walls):
+def _checked_scene(identifier, width, height, walls, campaign):
     scene = _catalog().get(identifier)
     if scene:
+        if campaign and "campaign_decorations" in scene:
+            scene = scene | {"decorations": scene["campaign_decorations"]}
         occupied = set()
         for mount, entries in ((False, scene["decorations"]), (True, scene.get("wall_mounts", ()))):
             for entry in entries:
@@ -50,7 +52,7 @@ def _checked_scene(identifier, width, height, walls):
 
 
 def scene_for(level):
-    return _checked_scene(level.id, level.width, level.height, level.walls)
+    return _checked_scene(level.id, level.width, level.height, level.walls, bool(level.paint_plates))
 
 
 def room_background(scene):

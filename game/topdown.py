@@ -69,6 +69,9 @@ MOUNTED_DEVICES = RAISED_DEVICES | {"plate_up", "plate_down", "trap_broken", "tr
 ACTIVE_DEVICES = frozenset({
     "exit_ready", "plate_down", "worker_plate_down", "receiver_powered", "recording_plate_active", "helper",
 })
+COMPACT_DEVICE_SCALES = {5: .62, 6: .60, 7: .64, 8: .62}
+SMALL_DEVICES = frozenset({"plate_up", "plate_down", "source", "receiver", "receiver_powered"})
+FEATURE_DEVICES = frozenset({"mirror_base", "recording_plate", "recording_plate_active"})
 
 
 def outline_strength(lighting, *, emphasized=False):
@@ -131,7 +134,7 @@ class TopDownArt:
             if opacity != 1:
                 atlas.opacify(1)
 
-    def draw_gate(self, x, y, size, opening, angle=0, *, lighting=None):
+    def draw_gate(self, x, y, size, opening, angle=0, *, lighting=None, frame_depth=1):
         panel_size = size * .61
         if opening == 0:
             self.draw("depth_gate_panel", x, y, panel_size, angle=angle, height_scale=1.24, lighting=lighting)
@@ -144,7 +147,7 @@ class TopDownArt:
                       height_scale=1.24, section=(inset, .5), lighting=lighting)
             self.draw("depth_gate_panel", x + dx, y + dy, panel_size, angle=angle,
                       height_scale=1.24, section=(.5, 1 - inset), lighting=lighting)
-        self.draw("depth_gate_open", x, y, size, angle=angle,
+        self.draw("depth_gate_open", x, y, size, angle=angle, height_scale=frame_depth,
                   outline=outline_strength(lighting, emphasized=opening > 0), lighting=lighting)
 
 
@@ -207,7 +210,7 @@ def device_entries(game, gate_statuses, powered, exit_ready):
     return entries
 
 
-def draw_mirror(sx, sy, size, rotation):
+def draw_mirror(sx, sy, size, rotation, *, span=.41):
     """거울 화살표를 광선이 방출되는 방향으로 그린다."""
     nx, ny = mirror_output(rotation)
     tx, ty = ny, -nx
@@ -224,7 +227,6 @@ def draw_mirror(sx, sy, size, rotation):
         mesh = (p.SDL_Vertex * len(vertices))(*vertices)
         p.SDL_RenderGeometry(p.renderer, None, mesh, len(mesh), None, 0)
 
-    span = .41
     for back, front, color in ((-.034, -.016, (167, 116, 75)),
                                (-.016, .004, (46, 47, 59)),
                                (.004, .027, (188, 236, 251))):
@@ -274,6 +276,18 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     scene = scene_for(level)
     ready = game.ready_to_exit
     entries = device_entries(game, gate_statuses, powered, ready)
+    compact_scale = COMPACT_DEVICE_SCALES.get(stage)
+    worker_destinations = {seal for station, (seals, _) in level.echo_links.items()
+                           if station in level.replay_workers for seal in seals.values()}
+    device_scales = {}
+    if compact_scale:
+        for pos, (sprite, _, _) in entries.items():
+            if pos in worker_destinations:
+                device_scales[pos] = .60
+            elif sprite in SMALL_DEVICES:
+                device_scales[pos] = compact_scale
+            elif sprite in FEATURE_DEVICES:
+                device_scales[pos] = .72
     outlets = level.chutes.values()
     workshop = stage == 1
     sprites = WORKSHOP_SPRITES if workshop else ROOM_SPRITES
@@ -313,10 +327,15 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             across_x = sum(cell in level.walls for cell in ((x - 1, y), (x + 1, y)))
             across_y = sum(cell in level.walls for cell in ((x, y - 1), (x, y + 1)))
             gate_angles[pos] = 0 if across_x > across_y else pi / 2
+            if compact_scale:
+                continue
         elif sprite not in MOUNTED_DEVICES or pos in outlets:
             continue
+        if compact_scale and pos in worker_destinations:
+            continue
         sx, sy = board.screen(mirror_positions.get(pos, pos))
-        view.field_art.room_bracket(stage, sx, sy, size * .98, gate_angles.get(pos, 0))
+        bracket_scale = device_scales.get(pos, .85) + .13
+        view.field_art.room_bracket(stage, sx, sy, size * bracket_scale, gate_angles.get(pos, 0))
     raised = [mirror_positions.get(pos, pos) for pos, (sprite, _, _) in entries.items() if sprite in RAISED_DEVICES]
     draw_shadows(board, player, [*raised, *state.items, *(pos for pos, _ in rubble.values())])
 
@@ -340,29 +359,33 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         asset = sprites.get(sprite, sprite)
         light = lighting.get(pos)
         outline = outline_strength(light, emphasized=pos == interaction or sprite in ACTIVE_DEVICES)
+        device_size = size * device_scales.get(pos, .82)
         if pos in level.gates:
             if direction := level.hinged_gates.get(pos):
                 wood = view.field_art.image("fieldwork_v1/door_wood.png")
                 draw_hinged_gate(art, wood, sx, sy, size, gate_openings[pos], direction, materials)
             else:
-                art.draw_gate(sx, sy, size * .96, gate_openings[pos], gate_angles[pos], lighting=light)
+                art.draw_gate(sx, sy, size * .96, gate_openings[pos], gate_angles[pos], lighting=light,
+                              frame_depth=.76 if compact_scale else 1)
             view.draw_gate_dust(board, pos, now)
             if gate_statuses[pos] == "held":
                 p.draw_circle(sx, sy, max(2, round(size * .044)), *GOLD, filled=True)
         elif sprite == "worker_plate_down":
-            art.draw(asset, sx, sy, size * .82, outline=outline, lighting=light)
+            art.draw(asset, sx, sy, device_size, outline=outline, lighting=light)
             if pos in level.plates:
                 view.draw_plate_contact(board, pos, now)
         elif pos in level.plates:
             pressure = view.plate_depths[pos]
             sprite = "plate_up" if pressure == 0 else "plate_down"
-            art.draw(sprites.get(sprite, sprite), sx, sy, size * .82, outline=outline, lighting=light)
+            if compact_scale and pos in worker_destinations and pressure == 0:
+                sprite = "replay_seal"
+            art.draw(sprites.get(sprite, sprite), sx, sy, device_size, outline=outline, lighting=light)
             if 0 < pressure < 1:
                 art.draw(sprites.get("plate_up", "plate_up"), sx, sy - size * .054 * pressure,
-                         size * .82, opacity=1 - pressure, inset=(.17, .17), lighting=light)
+                         device_size, opacity=1 - pressure, inset=(.17, .17), lighting=light)
             view.draw_plate_contact(board, pos, now)
         elif pos in level.sources:
-            art.draw(asset, sx, sy, size * .82, angle=SOURCE_ANGLES[level.sources[pos]], outline=outline, lighting=light)
+            art.draw(asset, sx, sy, device_size, angle=SOURCE_ANGLES[level.sources[pos]], outline=outline, lighting=light)
         elif pos in state.soldiers:
             art.draw(sprites.get("post_empty", "post_empty"), sx, sy, size * .79, outline=outline, lighting=light)
             if view.work_feedback.contacted(pos, "deploy", now):
@@ -383,7 +406,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
                 asset = sprites["trap_broken"]
             elif sprite == "trap_active" and not view.work_feedback.contacted(pos, "trap", now):
                 asset = sprites["trap_installed"]
-            art.draw(asset, sx, sy, size * .82, outline=outline, lighting=light)
+            art.draw(asset, sx, sy, device_size, outline=outline, lighting=light)
         if sprite == "trap_active" and view.work_feedback.contacted(pos, "trap", now):
             trap_motion(sx, sy + size * .35, half, now)
         if sprite == "replay_seal" and color == TEAL:
@@ -488,7 +511,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             p.draw_line(x1 + nx * offset, y1 + ny * offset, x2 + nx * offset, y2 + ny * offset, *color)
     beam_contacts(board, rubble_contacts, now)
     for pos, position in mirror_positions.items():
-        draw_mirror(*board.screen(position), size, rotations[pos])
+        draw_mirror(*board.screen(position), size, rotations[pos], span=.36 if compact_scale else .41)
         view.draw_mirror_stop(board, pos, board.screen(position), now)
     for pos in powered:
         progress = view.receiver_feedback.progress(game, pos, now)
