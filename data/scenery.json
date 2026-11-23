@@ -26,12 +26,12 @@
     "wall_mounts": [
       {"sprite": "crypt_mount_sconce_nw", "cell": [0, 2], "facing": "right"},
       {"sprite": "crypt_mount_banner_ne", "cell": [2, 0], "facing": "down"},
-      {"sprite": "crypt_mount_sconce_nw", "cell": [8, 2], "facing": "left"},
+      {"sprite": "crypt_mount_sconce_nw", "cell": [4, 2], "facing": "right"},
       {"sprite": "crypt_mount_sconce_ne", "cell": [7, 6], "facing": "up"}
     ],
     "decorations": [
       {"sprite": "crypt_sarcophagus", "cell": [4, 1], "facing": "right", "scale": 0.72},
-      {"sprite": "crypt_sarcophagus", "cell": [6, 3], "facing": "down", "scale": 0.64},
+      {"sprite": "crypt_sarcophagus", "cell": [6, 6], "facing": "up", "scale": 0.64},
       {"sprite": "crypt_candles", "cell": [4, 4], "facing": "left", "scale": 0.51}
     ]
   },
@@ -46,10 +46,10 @@
       {"sprite": "archive_mount_sconce_nw", "cell": [0, 2], "facing": "right"},
       {"sprite": "archive_mount_banner_ne", "cell": [2, 0], "facing": "down"},
       {"sprite": "archive_mount_sconce_ne", "cell": [6, 0], "facing": "down"},
-      {"sprite": "archive_mount_sconce_nw", "cell": [7, 6], "facing": "left"}
+      {"sprite": "archive_mount_sconce_nw", "cell": [4, 6], "facing": "right"}
     ],
     "decorations": [
-      {"sprite": "archive_book_pile", "cell": [3, 4], "facing": "left", "scale": 0.58},
+      {"sprite": "archive_book_pile", "cell": [4, 3], "facing": "up", "scale": 0.58},
       {"sprite": "archive_book_pile", "cell": [4, 4], "facing": "down", "scale": 0.5}
     ]
   },
@@ -63,13 +63,13 @@
     "wall_mounts": [
       {"sprite": "crypt_mount_sconce_nw", "cell": [0, 2], "facing": "right"},
       {"sprite": "crypt_mount_crest_ne", "cell": [2, 0], "facing": "down"},
-      {"sprite": "crypt_mount_sconce_nw", "cell": [7, 3], "facing": "left"},
-      {"sprite": "forge_mount_vent_ne", "cell": [6, 1], "facing": "down"},
+      {"sprite": "crypt_mount_sconce_nw", "cell": [4, 4], "facing": "left"},
+      {"sprite": "forge_mount_vent_ne", "cell": [5, 4], "facing": "up"},
       {"sprite": "forge_mount_vent_ne", "cell": [6, 4], "facing": "down"},
       {"sprite": "forge_mount_vent_ne", "cell": [10, 4], "facing": "down"},
       {"sprite": "crypt_mount_sconce_nw", "cell": [0, 6], "facing": "right"},
       {"sprite": "crypt_mount_sconce_ne", "cell": [4, 8], "facing": "down"},
-      {"sprite": "crypt_mount_sconce_nw", "cell": [11, 5], "facing": "left"}
+      {"sprite": "crypt_mount_sconce_nw", "cell": [7, 6], "facing": "left"}
     ],
     "decorations": [
       {"sprite": "archive_book_pile", "cell": [4, 2], "facing": "left", "scale": 0.57}
@@ -85,7 +85,7 @@
     "wall_mounts": [
       {"sprite": "sewer_mount_lamp_nw", "cell": [0, 3], "facing": "right"},
       {"sprite": "sewer_mount_pipes_ne", "cell": [7, 0], "facing": "down"},
-      {"sprite": "sewer_mount_lamp_nw", "cell": [9, 2], "facing": "left"},
+      {"sprite": "sewer_mount_lamp_nw", "cell": [6, 2], "facing": "right"},
       {"sprite": "sewer_mount_lamp_ne", "cell": [6, 5], "facing": "down"}
     ],
     "decorations": [
@@ -103,8 +103,8 @@
     "wall_mounts": [
       {"sprite": "forge_mount_lamp_nw", "cell": [0, 4], "facing": "right"},
       {"sprite": "forge_mount_vent_nw", "cell": [8, 6], "facing": "left"},
-      {"sprite": "forge_mount_lamp_nw", "cell": [11, 2], "facing": "left"},
-      {"sprite": "forge_mount_lamp_nw", "cell": [10, 7], "facing": "left"}
+      {"sprite": "forge_mount_lamp_nw", "cell": [9, 1], "facing": "right"},
+      {"sprite": "forge_mount_lamp_nw", "cell": [10, 5], "facing": "left"}
     ],
     "decorations": [
       {"sprite": "sewer_pipe_elbow", "cell": [9, 6], "facing": "down", "scale": 0.53},
@@ -149,12 +149,12 @@
     "wall_mounts": [
       {"sprite": "forge_mount_lamp_nw", "cell": [0, 5], "facing": "right"},
       {"sprite": "forge_mount_lamp_ne", "cell": [2, 0], "facing": "down"},
-      {"sprite": "forge_mount_lamp_nw", "cell": [11, 3], "facing": "left"},
+      {"sprite": "forge_mount_lamp_nw", "cell": [7, 4], "facing": "right"},
       {"sprite": "forge_mount_lamp_nw", "cell": [10, 6], "facing": "left"}
     ],
     "decorations": [
       {"sprite": "boss_throne", "cell": [5, 4], "facing": "down", "scale": 0.84},
-      {"sprite": "boss_brazier", "cell": [1, 7], "facing": "up", "scale": 0.59},
+      {"sprite": "boss_brazier", "cell": [1, 4], "facing": "down", "scale": 0.59},
       {"sprite": "boss_brazier", "cell": [9, 5], "facing": "down", "scale": 0.59}
     ]
   }
