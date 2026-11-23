@@ -1548,6 +1548,11 @@ class View:
             return game.context_action(), GOLD
         if self.navigation.active:
             return f"자동 이동 중 · {len(self.navigation.path)}칸 남음", TEAL
+        context = game.context_action()
+        if game.can_interact():
+            if self.tutorial_visible and self.tutorial.target == game.state.player:
+                return "", MUTED
+            return context, TEAL
         exit_cell = game.level.exit
         px, py = game.state.player
         near_exit = abs(px - exit_cell[0]) + abs(py - exit_cell[1]) <= 1
@@ -1559,11 +1564,6 @@ class View:
             if not self.exit_route_available(game):
                 return "출구  |  현재 복귀 경로가 막혀 있습니다", GOLD
             return "출구  |  복귀 가능", TEAL
-        context = game.context_action()
-        if game.can_interact():
-            if self.tutorial_visible and self.tutorial.target == game.state.player:
-                return "", MUTED
-            return context, TEAL
         if self.interaction_hint:
             return self.interaction_hint, GOLD
         if context != INTERACTION_HELP:
