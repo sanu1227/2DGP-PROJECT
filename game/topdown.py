@@ -292,7 +292,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     if section:
         entries = {pos: entry for pos, entry in entries.items() if pos in section.devices}
         mirror_positions = {pos: shown for pos, shown in mirror_positions.items() if pos in section.devices}
-        beam_segments = section.beam_segments(beam_segments)
+        beam_segments = section.beam_segments(beam_segments, section.opening_directions(level.solid_devices))
         rubble_contacts = [(start, end) for start, end in rubble_contacts
                            if tuple(map(round, end)) in section.floor]
         powered = powered & section.devices
@@ -311,7 +311,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     outlets = level.chutes.values()
     workshop = stage == 1
     sprites = WORKSHOP_SPRITES if workshop else ROOM_SPRITES
-    props, prop_lights, recesses = room_props(scene, visible_floor=section.floor if section else None)
+    lit_floor = section.floor - section.entrances if section else None
+    props, prop_lights, recesses = room_props(scene, visible_floor=lit_floor)
     lights = room_lights(level, prop_lights, powered, ready)
     if section:
         lights = tuple(light for light in lights if tuple(map(round, light.position)) in section.floor)
@@ -359,9 +360,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
 
     background = room_background(scene)
     materials = materials_for(stage)
-    passage = view.field_art.image("topdown_v2/palace-passage.png") if section else None
-    draw_terrain(art, board, level, materials, lights, background, now, recesses,
-                 section=section, passage=passage)
+    draw_terrain(art, board, level, materials, lights, background, now, recesses, section=section)
     if not section:
         view.device_reactions.draw(board, level, now)
     draw_rubble_track(board, level.rubble_track)

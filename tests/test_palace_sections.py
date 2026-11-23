@@ -42,16 +42,15 @@ class PalaceSectionTests(TestCase):
             xs, ys = zip(*section.floor)
             self.assertEqual(section.board.bounds, (min(xs), min(ys), max(xs), max(ys)))
 
-    def test_facade_walls_close_the_cut_without_covering_a_passage(self):
+    def test_entrances_join_the_brick_perimeter_without_covering_puzzle_tiles(self):
         for section in set(sections().values()):
-            self.assertTrue(section.backings)
-            self.assertTrue(section.floor.isdisjoint(section.walls | section.backings))
+            self.assertTrue(section.floor.isdisjoint(section.walls))
+            self.assertTrue(section.devices.isdisjoint(section.entrances))
+            self.assertLessEqual(section.entrances, section.floor)
             for start, end in section.passages:
                 self.assertIn(start, section.floor)
                 self.assertIn(end, section.floor)
                 self.assertNotIn(end, self.palace.walls)
-            for cell in section.backings:
-                self.assertTrue(section.floor.intersection(neighbors(cell)))
 
     def test_beams_show_only_the_local_span_without_straightening(self):
         central = palace_section(self.palace, self.palace.start)
@@ -59,3 +58,7 @@ class PalaceSectionTests(TestCase):
                          [((4, 5), (4, 7.5))])
         self.assertEqual(list(central.beam_segments((((3, 5), (6, 8)),))),
                          [((3, 5), (4.5, 6.5))])
+        openings = central.opening_directions(self.palace.solid_devices)
+        [(start, end)] = central.beam_segments((((4, 5), (4, 9)),), openings)
+        self.assertEqual(start, (4, 5))
+        self.assertAlmostEqual(end[1], 7.23)

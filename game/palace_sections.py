@@ -28,6 +28,7 @@ SECTION_NAMES = (
 )
 PALACE_WALLS = frozenset((x, y) for y, row in enumerate(SECTION_MAP)
                          for x, mark in enumerate(row) if mark == "#")
+PASSAGE_WALL_DEPTH = .27
 
 
 @dataclass(frozen=True)
@@ -45,22 +46,34 @@ class PalaceSection:
 
     @cached_property
     def walls(self):
-        return frozenset((x, y) for x, y in PALACE_WALLS
-                         if any(abs(x - fx) + abs(y - fy) <= 2 for fx, fy in self.floor))
+        nearby = {(x, y) for x, y in PALACE_WALLS
+                  if any(abs(x - fx) + abs(y - fy) <= 2 for fx, fy in self.floor)}
+        # 양쪽 석벽이 만나는 바깥 모서리의 틈에도 같은 벽을 이어 그린다.
+        corners = {(x + dx, y + dy) for x, y in self.floor for dx in (-1, 1) for dy in (-1, 1)
+                   if (x + dx, y) in nearby and (x, y + dy) in nearby
+                   and (x + dx, y + dy) not in self.floor}
+        return frozenset(nearby | corners)
 
     @cached_property
-    def backings(self):
-        return frozenset(pos for cell in self.floor for pos in neighbors(cell)
-                         if pos in sections() and pos not in self.floor)
+    def entrances(self):
+        return frozenset(end for _, end in self.passages if end not in self.devices)
 
-    def beam_segments(self, segments):
+    def opening_directions(self, solid_devices):
+        return {end: (end[0] - start[0], end[1] - start[1]) for start, end in self.passages
+                if end in self.entrances and start not in solid_devices}
+
+    def beam_segments(self, segments, openings=None):
         """광선을 보이는 통로의 가장자리에서 끊는다."""
+        openings = openings or {}
         for start, end in segments:
             x0, y0 = start
             dx, dy = end[0] - x0, end[1] - y0
             spans = []
             for x, y in self.floor:
-                tile = (x - .5, y - .5, x + .5, y + .5)
+                tx, ty = openings.get((x, y), (0, 0))
+                depth = PASSAGE_WALL_DEPTH
+                tile = (x - .5 + max(0, -tx) * depth, y - .5 + max(0, -ty) * depth,
+                        x + .5 - max(0, tx) * depth, y + .5 - max(0, ty) * depth)
                 near = box_hit(start, (dx, dy), *tile)
                 far = box_hit(end, (-dx, -dy), *tile)
                 if near is not None and far is not None and near < 1 - far:
