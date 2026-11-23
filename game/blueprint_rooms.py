@@ -40,7 +40,8 @@ def open_workspaces(level, size, bays, moves):
     def moved(cell):
         return moves.get(cell, cell)
 
-    return replace(level, width=width, height=height, rows=tuple("".join(row) for row in rows), exit=moved(level.exit),
+    return replace(level, width=width, height=height, rows=tuple("".join(row) for row in rows),
+                   start=moved(level.start), exit=moved(level.exit),
                    walls=frozenset((x, y) for y, row in enumerate(rows) for x, tile in enumerate(row) if tile == "#"),
                    initial_items={moved(cell): kind for cell, kind in level.initial_items.items()},
                    benches=frozenset(map(moved, level.benches)),
@@ -77,9 +78,10 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
         # 감옥 복도를 중심으로 위쪽 창고, 동쪽 부품실, 아래쪽 가동실이 갈라진다.
         "stage_04": ((13, 12), ((5, 1, 7, 3), (9, 5, 11, 6), (2, 9, 4, 10)),
                      {(10, 5): (11, 6), (3, 9): (4, 10), (2, 3): (2, 2), (3, 7): (4, 8), (5, 9): (2, 10)}),
-        # 거울 통과실, 동쪽 투입실, 남쪽 조립실을 층별로 나눈다.
-        "stage_05": ((13, 11), ((8, 1, 11, 4), (6, 6, 11, 8), (3, 7, 4, 9), (5, 9, 6, 9), (1, 8, 1, 9)),
-                     {(6, 6): (10, 8), (5, 3): (4, 3), (8, 4): (11, 4),
+        # 입장 직후 두 문을 제어하는 거울만 보이고, 복귀 광로와 초소는 서쪽 석실에 둔다.
+        "stage_05": ((13, 11), ((6, 2, 7, 2), (8, 1, 11, 4), (6, 6, 11, 8),
+                              (3, 7, 4, 9), (5, 9, 6, 9), (1, 8, 1, 9)),
+                     {(1, 1): (6, 2), (6, 6): (10, 8), (8, 4): (11, 4),
                       (7, 2): (10, 2), (3, 6): (6, 6), (2, 6): (10, 6), (1, 4): (2, 1),
                       (2, 2): (3, 2), (3, 3): (2, 3), (4, 8): (4, 9), (5, 8): (6, 9),
                       (3, 5): (3, 4), (1, 7): (1, 9), (2, 7): (2, 8)}),
@@ -110,10 +112,11 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
                          walls=((4, 6), (1, 7), (5, 9)),
                          hint="밟히거나 무게가 실린 발판을 지금 통과할 문에 연결하세요."),
         "stage_05": dict(plates=((6, 9), (1, 5)), doors=((5, 7), (3, 6)), budget=7,
-                         rubble=((2, 5),), walls=((7, 2), (8, 3), (2, 6), (1, 7), (2, 7), (6, 8)),
+                         rubble=((2, 5),), walls=((4, 3), (7, 1), (8, 1), (8, 2), (8, 3),
+                                                  (2, 6), (1, 7), (2, 7), (6, 8)),
                          slots=2,
                          hinged=(((5, 4), "right"), ((7, 4), "right")),
-                         hint="두 문 사이 거울을 돌려 통로를 바꾸세요. 뼈는 투입구로 보내고, 아래 발판은 배선하세요."),
+                         hint="앞의 고정 거울을 돌려 동쪽 문을 여세요. 뼈는 투입구로 보내고, 아래 발판은 배선하세요."),
         "stage_06": dict(plates=((6, 3), (2, 2)), doors=((9, 2), (2, 8)), budget=12,
                          rubble=((2, 2),), walls=((4, 3), (3, 4), (3, 5), (1, 6), (6, 6),
                                                   (1, 7), (4, 7), (4, 8)),

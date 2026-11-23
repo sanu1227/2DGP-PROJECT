@@ -32,8 +32,9 @@ def _catalog():
 def _checked_scene(identifier, width, height, walls, campaign):
     scene = _catalog().get(identifier)
     if scene:
-        if campaign and "campaign_decorations" in scene:
-            scene = scene | {"decorations": scene["campaign_decorations"]}
+        if campaign:
+            scene = scene | {kind: scene[f"campaign_{kind}"] for kind in ("decorations", "wall_mounts")
+                             if f"campaign_{kind}" in scene}
         occupied = set()
         for mount, entries in ((False, scene["decorations"]), (True, scene.get("wall_mounts", ()))):
             for entry in entries:

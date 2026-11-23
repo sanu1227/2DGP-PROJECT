@@ -93,9 +93,9 @@
   "stage_05": {
     "name": "이끼 배수로", "packs": ["sewer"],
     "topdown_finish": {
-      "floor": {"workshop": [[1, 1, 7, 4], [6, 6, 11, 8]], "storage": [[8, 1, 11, 4]],
+      "floor": {"workshop": [[1, 1, 3, 4], [5, 2, 7, 4], [6, 6, 11, 8]], "storage": [[8, 1, 11, 4]],
                 "passage": [[1, 5, 4, 9], [5, 7, 6, 9]]},
-      "partitions": [[4, 1, 7, 2], [8, 3, 8, 3], [4, 5, 11, 5],
+      "partitions": [[4, 1, 8, 3], [4, 5, 11, 5],
                      [2, 6, 2, 9], [4, 6, 4, 6], [6, 8, 7, 9]]
     },
     "low_wall_variants": ["wall_low", "wall_low_chipped", "wall_low_chipped", "wall_low_patched", "wall_low_braced"],
@@ -107,6 +107,12 @@
       {"sprite": "sewer_mount_lamp_nw", "cell": [0, 3], "facing": "right"},
       {"sprite": "sewer_mount_pipes_ne", "cell": [7, 0], "facing": "down"},
       {"sprite": "sewer_mount_lamp_nw", "cell": [6, 1], "facing": "right"},
+      {"sprite": "sewer_mount_lamp_ne", "cell": [6, 5], "facing": "down"}
+    ],
+    "campaign_wall_mounts": [
+      {"sprite": "sewer_mount_lamp_nw", "cell": [0, 3], "facing": "right"},
+      {"sprite": "sewer_mount_lamp_ne", "cell": [6, 1], "facing": "down"},
+      {"sprite": "sewer_mount_lamp_ne", "cell": [10, 0], "facing": "down"},
       {"sprite": "sewer_mount_lamp_ne", "cell": [6, 5], "facing": "down"}
     ],
     "decorations": [
