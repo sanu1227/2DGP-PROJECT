@@ -35,7 +35,7 @@ class RoomDebris:
         self.next_drop = now + .55
         self.fall = None
 
-    def draw(self, board, now):
+    def draw(self, board, now, *, visible=None):
         if now >= self.next_drop:
             site = next(self.sites, None)
             if site is None:
@@ -48,6 +48,8 @@ class RoomDebris:
         age = now - began
         if age >= FALL_SECONDS:
             self.fall = None
+            return
+        if visible is not None and (x, y) not in visible:
             return
 
         sx, sy = board.screen((x, y - .19))

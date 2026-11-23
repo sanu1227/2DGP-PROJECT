@@ -297,12 +297,13 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
     doorway_masonry = section.doorway_masonry if section else frozenset()
     if section:
         floors = section.floor
+        painted_floor = section.painted_floor
         terrain = section.terrain
     else:
         floors = frozenset((x, y) for y in range(level.height) for x in range(level.width)
                            if (x, y) not in level.walls)
+        painted_floor = floors
         terrain = None
-    painted_floor = floors | {beyond for _, beyond in doorways}
 
     previous = c_int()
     p.SDL_GetRenderDrawBlendMode(p.renderer, byref(previous))

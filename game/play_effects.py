@@ -89,7 +89,7 @@ class ChuteFeedback:
                     if pos == outlet and not blocked and .06 < now - began < .30),
                    default=0)
 
-    def draw(self, board, now, *, top_down):
+    def draw(self, board, now, *, top_down, visible=None):
         self.events = {inlet: event for inlet, event in self.events.items()
                        if now - event[1] < self.seconds}
         size = board.half_width
@@ -98,21 +98,24 @@ class ChuteFeedback:
             sx, sy = board.screen(inlet)
             tx, ty = board.screen(outlet)
             hatch_y = sy if top_down else sy + size * .42
+            show_inlet = visible is None or inlet in visible
+            show_outlet = visible is None or outlet in visible
             if blocked:
                 opacity = 210 * (1 - age / self.seconds)
-                self.shutter(sx, hatch_y, size, .18 * sin(min(1, age / .16) * pi), opacity)
-                ring(sx, sy + size * .13, size * (.22 + min(age, .09)), AMBER, opacity)
-                with alpha_blend():
-                    for side in (-1, 1):
-                        p.draw_line(tx - 6, ty - 6 * side, tx + 6, ty + 6 * side, *AMBER, round(opacity))
-            else:
-                if age < self.arrival:
-                    progress = age / self.arrival
-                    self.shutter(sx, hatch_y, size, sin(pi * progress), 190)
-                    ring(sx, sy + size * .17, size * (.25 + .14 * progress), TEAL, 190 * (1 - progress))
-                else:
-                    progress = (age - self.arrival) / (self.seconds - self.arrival)
-                    ring(tx, ty + size * .11, size * (.21 + .23 * progress), TEAL, 192 * (1 - progress))
+                if show_inlet:
+                    self.shutter(sx, hatch_y, size, .18 * sin(min(1, age / .16) * pi), opacity)
+                    ring(sx, sy + size * .13, size * (.22 + min(age, .09)), AMBER, opacity)
+                if show_outlet:
+                    with alpha_blend():
+                        for side in (-1, 1):
+                            p.draw_line(tx - 6, ty - 6 * side, tx + 6, ty + 6 * side, *AMBER, round(opacity))
+            elif age < self.arrival and show_inlet:
+                progress = age / self.arrival
+                self.shutter(sx, hatch_y, size, sin(pi * progress), 190)
+                ring(sx, sy + size * .17, size * (.25 + .14 * progress), TEAL, 190 * (1 - progress))
+            elif age >= self.arrival and show_outlet:
+                progress = (age - self.arrival) / (self.seconds - self.arrival)
+                ring(tx, ty + size * .11, size * (.21 + .23 * progress), TEAL, 192 * (1 - progress))
 
     @staticmethod
     def shutter(x, y, size, opening, opacity):
@@ -207,10 +210,12 @@ class WorkFeedback:
         phase = (now + pos[0] * .4 + pos[1] * .7) % 6
         return 1 + .022 * sin(pi * phase / .52) if phase < .52 else 1
 
-    def draw(self, board, now):
+    def draw(self, board, now, *, visible=None):
         self.events = {(pos, kind): began for (pos, kind), began in self.events.items()
                        if now - began < WORK_SECONDS[kind]}
         for pos, kind in self.events:
+            if visible is not None and pos not in visible:
+                continue
             progress = self.progress(pos, kind, now)
             if kind in ("install", "lever", "trap", "deploy", "drop") and not self.contacted(pos, kind, now):
                 continue

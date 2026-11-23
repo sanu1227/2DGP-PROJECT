@@ -1,7 +1,7 @@
 """탑다운 격자에 퍼즐 상태와 전용 스프라이트를 표시한다."""
 
 import json
-from math import cos, hypot, pi, sin
+from math import ceil, cos, hypot, pi, sin
 from pathlib import Path
 
 import pico2d.pico2d as p
@@ -16,7 +16,7 @@ from game.mechanics import mirror_cells
 from game.play_effects import alpha_blend, beam_contacts, trap_motion
 from game.scenery import draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
-from game.topdown_terrain import Light, draw_shadows, draw_terrain, materials_for
+from game.topdown_terrain import Light, doorway_shadow, draw_shadows, draw_terrain, materials_for
 from game.worker_animation import blueprint_pose
 from game.worker_view import ECHO_COLOR, draw_echo_trail, draw_echo_turn, draw_skeleton_worker, pressed_worker_seals
 
@@ -288,6 +288,35 @@ def room_lights(level, lights, powered, exit_ready):
     return tuple(lights)
 
 
+def draw_beams(board, segments, doorways=()):
+    colors = ((-1, VIOLET), (0, (247, 202, 255)), (1, VIOLET))
+    for start, end in segments:
+        x1, y1 = board.screen(start)
+        x2, y2 = board.screen(end)
+        length = max(1, hypot(x2 - x1, y2 - y1))
+        nx, ny = (y1 - y2) / length, (x2 - x1) / length
+        if not doorways:
+            for offset, color in colors:
+                p.draw_line(x1 + nx * offset, y1 + ny * offset, x2 + nx * offset, y2 + ny * offset, *color)
+            continue
+
+        # 광선에도 문턱의 그림자를 적용해 석벽 안쪽으로 이어 보이게 한다.
+        count = ceil(length / (board.cell_size * .18))
+        dx, dy = end[0] - start[0], end[1] - start[1]
+        points = []
+        for index in range(count + 1):
+            t = index / count
+            cell = (start[0] + dx * t, start[1] + dy * t)
+            points.append((*board.screen(cell), 1 - doorway_shadow(*cell, doorways)))
+        with alpha_blend():
+            for (x1, y1, near), (x2, y2, far) in zip(points, points[1:]):
+                opacity = round(255 * (near + far) / 2)
+                if opacity:
+                    for offset, color in colors:
+                        p.draw_line(x1 + nx * offset, y1 + ny * offset,
+                                    x2 + nx * offset, y2 + ny * offset, *color, opacity)
+
+
 def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror_positions,
                gate_statuses, gate_openings, rubble_contacts, *, preview=False, blueprint_gesture=None, section=None):
     level, state = game.level, game.state
@@ -362,7 +391,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     draw_terrain(art, board, level, materials, lights, background, now, recesses, section=section)
     if not section:
         view.device_reactions.draw(board, level, now)
-    draw_rubble_track(board, level.rubble_track)
+    if not section or level.rubble_track <= section.floor:
+        draw_rubble_track(board, level.rubble_track)
     if not section:
         draw_echo_trail(game, board)
     gate_angles = {pos: gate_angle(level.walls, pos) for pos in level.gates if pos not in level.hinged_gates}
@@ -383,7 +413,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         art.draw(sprites.get(sprite, sprite), x + prop_size * .45 * sin(sway), y, prop_size, angle=sway)
         view.room_atmosphere.draw(sprite, x, y, prop_size, now, top_down=True, gust=gust)
 
-    view.room_debris.draw(board, now)
+    visible = section.floor if section else None
+    view.room_debris.draw(board, now, visible=visible)
     if section:
         view.device_reactions.draw(board, level, now, visible=section.floor)
         draw_echo_trail(game, board, visible=section.floor)
@@ -536,16 +567,10 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         view.place_action_badge(game, badge_x, head, now)
     view.worker_effort((px - size * .3, py - size * .27, px + size * .3, head), tired, now)
 
-    view.chute_feedback.draw(board, now, top_down=True)
-    view.work_feedback.draw(board, now)
-    draw_echo_turn(game, board, view.echo_motion, now, visible=section.floor if section else None)
-    for start, end in beam_segments:
-        x1, y1 = board.screen(start)
-        x2, y2 = board.screen(end)
-        length = max(1, hypot(x2 - x1, y2 - y1))
-        nx, ny = (y1 - y2) / length, (x2 - x1) / length
-        for offset, color in ((-1, VIOLET), (0, (247, 202, 255)), (1, VIOLET)):
-            p.draw_line(x1 + nx * offset, y1 + ny * offset, x2 + nx * offset, y2 + ny * offset, *color)
+    view.chute_feedback.draw(board, now, top_down=True, visible=visible)
+    view.work_feedback.draw(board, now, visible=visible)
+    draw_echo_turn(game, board, view.echo_motion, now, visible=visible)
+    draw_beams(board, beam_segments, section.doorways if section else ())
     beam_contacts(board, rubble_contacts, now)
     for pos, position in mirror_positions.items():
         draw_mirror(*board.screen(position), size * DEVICE_SCALES["mirror_base"], rotations[pos], span=.51,

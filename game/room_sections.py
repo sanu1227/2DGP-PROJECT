@@ -1,0 +1,137 @@
+"""석벽과 문턱에 맞춘 본편 후반 방의 탑다운 시야."""
+
+from dataclasses import dataclass
+from functools import cached_property, lru_cache
+
+from game.levels import Pos, neighbors
+from game.navigation import TopDownBoard
+from game.optics import box_hit
+
+
+# 각 구역의 기준 바닥과 구역 사이에서 양쪽에 보이는 문턱.
+SECTION_LAYOUTS = {
+    "stage_05": (
+        (((1, 1), "거울 작업장"), ((8, 2), "투입구 창고"),
+         ((3, 7), "하층 배선실"), ((6, 6), "병사 조립실")),
+        ((5, 3), (5, 4), (3, 6), (5, 7)),
+    ),
+    "stage_06": (
+        (((1, 3), "서쪽 조작실"), ((5, 4), "중앙 광로"), ((8, 2), "북쪽 재료실"),
+         ((9, 7), "남쪽 함정실"), ((1, 9), "복귀 회랑")),
+        ((4, 4), (4, 5), (4, 6), (7, 2), (8, 7), (2, 8)),
+    ),
+    "stage_07": (
+        (((2, 1), "첫 기록실"), ((4, 4), "인부 작업장"),
+         ((3, 8), "병사 창고"), ((10, 7), "금고 수리실")),
+        ((4, 3), (3, 6), (8, 5)),
+    ),
+    "stage_08": (
+        (((2, 3), "광로 전실"), ((8, 1), "인부 기록실"),
+         ((9, 7), "왕좌 수리실"), ((3, 7), "복귀 회랑")),
+        ((6, 3), (7, 5), (6, 7)),
+    ),
+}
+
+
+@dataclass(frozen=True)
+class RoomSection:
+    name: str
+    floor: frozenset[Pos]
+    walls: frozenset[Pos]
+    size: tuple[int, int]
+    frame: tuple[int, int]
+    doorways: tuple[tuple[Pos, Pos], ...]
+
+    @cached_property
+    def terrain(self):
+        """석벽 뒤 어둠까지 채워 조명이 닿는 곳에 빈 칸이 드러나지 않게 한다."""
+        width, height = self.size
+        return frozenset((x, y) for fx, fy in self.floor
+                         for y in range(max(0, fy - 2), min(height, fy + 3))
+                         for x in range(max(0, fx - 2), min(width, fx + 3)))
+
+    @cached_property
+    def doorway_masonry(self):
+        """문틀 양옆 석벽의 단면을 어둠 안쪽까지 이어 그릴 좌표."""
+        return frozenset((bx + wx - sx, by + wy - sy)
+                         for (sx, sy), (bx, by) in self.doorways
+                         for wx, wy in neighbors((sx, sy)) if (wx, wy) in self.walls)
+
+    @cached_property
+    def painted_floor(self):
+        return self.floor | {beyond for _, beyond in self.doorways}
+
+    @cached_property
+    def board(self):
+        xs, ys = zip(*self.floor)
+        columns, rows = self.frame
+        left = (min(xs) + max(xs) - columns + 1) // 2
+        top = (min(ys) + max(ys) - rows + 1) // 2
+        return TopDownBoard(*self.size, floor_bounds=(
+            left, top, left + columns - 1, top + rows - 1))
+
+    def beam_segments(self, segments):
+        """광선에서 현재 석실과 그늘진 문턱 뒤를 지나는 부분만 남긴다."""
+        for start, end in segments:
+            x0, y0 = start
+            dx, dy = end[0] - x0, end[1] - y0
+            spans = []
+            for x, y in self.painted_floor:
+                tile = (x - .5, y - .5, x + .5, y + .5)
+                near = box_hit(start, (dx, dy), *tile)
+                far = box_hit(end, (-dx, -dy), *tile)
+                if near is not None and far is not None and near < 1 - far:
+                    spans.append((near, 1 - far))
+            merged = []
+            for near, far in sorted(spans):
+                if merged and near <= merged[-1][1] + 1e-8:
+                    merged[-1][1] = max(far, merged[-1][1])
+                else:
+                    merged.append([near, far])
+            for near, far in merged:
+                yield ((x0 + dx * near, y0 + dy * near), (x0 + dx * far, y0 + dy * far))
+
+
+@lru_cache(maxsize=4)
+def sections(stage, width, height, walls):
+    rooms, thresholds = SECTION_LAYOUTS[stage]
+    floor = {(x, y) for y in range(height) for x in range(width)} - walls
+    unassigned = floor.difference(thresholds)
+    cells_by_room = [set() for _ in rooms]
+    owners = {}
+    for number, (anchor, _) in enumerate(rooms):
+        pending = [anchor]
+        while pending:
+            cell = pending.pop()
+            if cell in unassigned:
+                unassigned.remove(cell)
+                owners[cell] = number
+                cells_by_room[number].add(cell)
+                pending.extend(neighbors(cell))
+
+    # 공용 문턱은 진행 순서상 앞쪽 구역에 속한다.
+    shared = {sill: {owners[cell] for cell in neighbors(sill) if cell in owners} for sill in thresholds}
+    for sill, numbers in shared.items():
+        owners[sill] = min(numbers)
+        for number in numbers:
+            cells_by_room[number].add(sill)
+
+    bounds = []
+    for cells in cells_by_room:
+        xs, ys = zip(*cells)
+        bounds.append((max(xs) - min(xs) + 1, max(ys) - min(ys) + 1))
+    frame = tuple(map(max, zip(*bounds)))
+    zones = []
+    for (_, name), cells in zip(rooms, cells_by_room):
+        hidden = floor - cells
+        perimeter = {pos for pos in walls
+                     if any(abs(pos[0] - x) + abs(pos[1] - y) <= 2 for x, y in cells)}
+        doorways = tuple((sill, beyond) for sill in thresholds if sill in cells
+                         for beyond in neighbors(sill) if beyond in hidden)
+        zones.append(RoomSection(name, frozenset(cells), frozenset(perimeter), (width, height), frame, doorways))
+    return {pos: zones[owner] for pos, owner in owners.items()}
+
+
+def room_section(level, cell):
+    if level.id in SECTION_LAYOUTS and level.paint_gates:
+        return sections(level.id, level.width, level.height, level.walls).get(cell)

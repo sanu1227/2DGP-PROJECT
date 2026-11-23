@@ -13,7 +13,7 @@ from game.model import DIRECTIONS, INTERACTION_HELP, PUSH_ACTIONS, Game
 from game.art import Art, MAGIC_BEAM_HEIGHT
 from game.scenery import draw_rubble_track, draw_scars, draw_tinted, floor_style, wall_style
 from game.navigation import IsoBoard, TopDownBoard, find_path
-from game.palace_sections import palace_section
+from game.room_sections import room_section
 from game.themes import boundary_walls, low_wall_sprite, room_background, scene_for, themed_floor
 from game.layout import (
     WIDTH, HEIGHT, BOARD_BOTTOM, BOARD_TOP, ACTION_BADGE_BOTTOM_MAX,
@@ -163,7 +163,7 @@ class View:
         return IsoBoard(level.width, level.height)
 
     def work_section(self, game):
-        return palace_section(game.level, game.state.player) if self.top_down else None
+        return room_section(game.level, game.state.player) if self.top_down else None
 
     def play_projection(self, game):
         section = self.work_section(game)
