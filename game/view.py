@@ -995,6 +995,7 @@ class View:
         if state.cleared or game.failed:
             return
         ready_target = game.interaction_target()
+        pointed = self.pick_cell(game, *self.mouse_position) if self.mouse_position else None
         solid_devices = level.solid_devices | state.movable_mirrors
         targets = {pos: "함정 설치" for pos in level.traps - state.installed}
         targets.update({pos: "병사 배치" for pos in level.posts - state.soldiers})
@@ -1038,13 +1039,18 @@ class View:
             if y != original_y:
                 line(sx, original_y, sx, y, GOLD)
             ready = pos == ready_target
+            on_marker = (self.mouse_position is not None
+                         and abs(self.mouse_position[0] - sx) <= 12
+                         and abs(self.mouse_position[1] - y) <= 12)
             if ready:
                 box(sx - 11, y - 11, sx + 11, y + 11, (24, 35, 40))
                 box(sx - 11, y - 11, sx + 11, y + 11, TEAL, filled=False)
                 self.text(sx - 5, y, "E", 16, TEAL)
-            else:
+            elif not self.top_down or pos == pointed or on_marker:
                 diamond(sx, y, 9, 9, (24, 35, 40), GOLD)
                 diamond(sx, y, 3, 3, GOLD)
+            else:
+                diamond(sx, y, 5, 5, (51, 43, 34), (150, 125, 87))
             rect = (sx - 12, y - 12, sx + 12, y + 12)
             self.interaction_regions[pos] = rect
             self.hit_regions.append((pos, rect))

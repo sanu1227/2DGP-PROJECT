@@ -66,6 +66,14 @@ RAISED_DEVICES = frozenset({
 })
 MOUNTED_DEVICES = RAISED_DEVICES | {"plate_up", "plate_down", "trap_broken", "trap_installed", "trap_active",
                                   "recording_plate", "recording_plate_active", "worker_plate_down", "post_empty"}
+ACTIVE_DEVICES = frozenset({
+    "exit_ready", "plate_down", "worker_plate_down", "receiver_powered", "recording_plate_active", "helper",
+})
+
+
+def outline_strength(lighting, *, emphasized=False):
+    resting = .68 if emphasized else .24
+    return resting + (1 - resting) * (lighting.strength if lighting else 0)
 
 
 class TopDownArt:
@@ -136,8 +144,8 @@ class TopDownArt:
                       height_scale=1.24, section=(inset, .5), lighting=lighting)
             self.draw("depth_gate_panel", x + dx, y + dy, panel_size, angle=angle,
                       height_scale=1.24, section=(.5, 1 - inset), lighting=lighting)
-        highlight = lighting.strength if lighting else 0
-        self.draw("depth_gate_open", x, y, size, angle=angle, outline=.28 + .72 * highlight, lighting=lighting)
+        self.draw("depth_gate_open", x, y, size, angle=angle,
+                  outline=outline_strength(lighting, emphasized=opening > 0), lighting=lighting)
 
 
 def device_entries(game, gate_statuses, powered, exit_ready):
@@ -282,6 +290,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     pinned = view.inspected[1] if view.inspected else None
     focused = {link for link in links if hovered in link.cells or pinned in link.cells}
     lighting = device_lighting(view, game, links, focused, entries, hovered, now)
+    interaction = game.interaction_target()
     view.hit_regions.clear()
     view.hit_masks.clear()
     view.gate_hit_masks.clear()
@@ -330,6 +339,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         sx, sy = board.screen(mirror_positions.get(pos, pos))
         asset = sprites.get(sprite, sprite)
         light = lighting.get(pos)
+        outline = outline_strength(light, emphasized=pos == interaction or sprite in ACTIVE_DEVICES)
         if pos in level.gates:
             if direction := level.hinged_gates.get(pos):
                 wood = view.field_art.image("fieldwork_v1/door_wood.png")
@@ -340,32 +350,32 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             if gate_statuses[pos] == "held":
                 p.draw_circle(sx, sy, max(2, round(size * .044)), *GOLD, filled=True)
         elif sprite == "worker_plate_down":
-            art.draw(asset, sx, sy, size * .82, outline=True, lighting=light)
+            art.draw(asset, sx, sy, size * .82, outline=outline, lighting=light)
             if pos in level.plates:
                 view.draw_plate_contact(board, pos, now)
         elif pos in level.plates:
             pressure = view.plate_depths[pos]
             sprite = "plate_up" if pressure == 0 else "plate_down"
-            art.draw(sprites.get(sprite, sprite), sx, sy, size * .82, outline=True, lighting=light)
+            art.draw(sprites.get(sprite, sprite), sx, sy, size * .82, outline=outline, lighting=light)
             if 0 < pressure < 1:
                 art.draw(sprites.get("plate_up", "plate_up"), sx, sy - size * .054 * pressure,
                          size * .82, opacity=1 - pressure, inset=(.17, .17), lighting=light)
             view.draw_plate_contact(board, pos, now)
         elif pos in level.sources:
-            art.draw(asset, sx, sy, size * .82, angle=SOURCE_ANGLES[level.sources[pos]], outline=True, lighting=light)
+            art.draw(asset, sx, sy, size * .82, angle=SOURCE_ANGLES[level.sources[pos]], outline=outline, lighting=light)
         elif pos in state.soldiers:
-            art.draw(sprites.get("post_empty", "post_empty"), sx, sy, size * .79, outline=True, lighting=light)
+            art.draw(sprites.get("post_empty", "post_empty"), sx, sy, size * .79, outline=outline, lighting=light)
             if view.work_feedback.contacted(pos, "deploy", now):
                 art.draw(asset, sx, sy, size * .72, height_scale=view.work_feedback.soldier_height(pos, now),
                          lighting=light)
         elif sprite == "lever_on":
             progress = view.work_feedback.progress(pos, "lever", now)
             lever = asset if view.work_feedback.contacted(pos, "lever", now) else sprites["lever_off"]
-            art.draw(lever, sx, sy, size * .82, outline=True, height_scale=1 - .11 * sin(pi * progress),
+            art.draw(lever, sx, sy, size * .82, outline=outline, height_scale=1 - .11 * sin(pi * progress),
                      lighting=light)
         elif pos in outlets:
             art.draw("depth_chute_outlet", sx + size * .09, sy, size * .70,
-                     angle=-pi / 2, outline=True, lighting=light)
+                     angle=-pi / 2, outline=outline, lighting=light)
         else:
             if pos in level.benches:
                 asset = sprites["bench_bone" if view.bench_shows_bones(game, pos, now) else "bench_empty"]
@@ -373,7 +383,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
                 asset = sprites["trap_broken"]
             elif sprite == "trap_active" and not view.work_feedback.contacted(pos, "trap", now):
                 asset = sprites["trap_installed"]
-            art.draw(asset, sx, sy, size * .82, outline=True, lighting=light)
+            art.draw(asset, sx, sy, size * .82, outline=outline, lighting=light)
         if sprite == "trap_active" and view.work_feedback.contacted(pos, "trap", now):
             trap_motion(sx, sy + size * .35, half, now)
         if sprite == "replay_seal" and color == TEAL:
@@ -404,11 +414,12 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         bounce = view.work_feedback.drop_lift(pos, now)
         lateral = size * (-.22 if pos in outlets else .22) if pos in entries else 0
         art.draw(sprites.get(sprite, sprite), sx + lateral * (1 - lift), sy + size * (.04 + .28 * lift + .24 * bounce),
-                 size * .54, outline=True)
+                 size * .54, outline=outline_strength(None, emphasized=pos in (hovered, interaction)))
     for pos, (position, height) in rubble.items():
         sx, sy = board.screen(position)
         view.draw_rubble_scrape(board, pos, position, now)
-        art.draw(sprites.get("rubble", "rubble"), sx, sy + min(height, 24) * size / 256, size * .74, outline=True)
+        art.draw(sprites.get("rubble", "rubble"), sx, sy + min(height, 24) * size / 256,
+                 size * .74, outline=outline_strength(None, emphasized=pos == hovered))
 
     px, py = board.screen(player)
     p.draw_circle(px, py, round(size * .38), *TEAL)

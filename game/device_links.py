@@ -53,10 +53,13 @@ def device_links(level):
 
 def draw_link_mark(x, y, link, highlighted=False):
     color = link.color
+    if not highlighted:
+        color = tuple(round(base + (channel - base) * .68) for base, channel in zip(PIN_FACE, color))
     p.draw_circle(x + 1, y - 1, 10, *PIN_SHADOW, filled=True)
     p.draw_circle(x, y, 10, *PIN_FACE, filled=True)
     p.draw_circle(x, y, 10, *(color if highlighted else PIN_RIM))
-    p.draw_line(x - 4, y + 8, x + 3, y + 8, *PIN_LIGHT)
+    if highlighted:
+        p.draw_line(x - 4, y + 8, x + 3, y + 8, *PIN_LIGHT)
     if link.shape == 0:
         p.draw_circle(x, y, 5, *color, filled=True)
     elif link.shape == 1:
@@ -69,8 +72,9 @@ def draw_link_mark(x, y, link, highlighted=False):
             p.draw_line(x - span, y + 5 - row, x + span, y + 5 - row, *color)
     else:
         p.draw_rectangle(x - 4, y - 4, x + 4, y + 4, *color, filled=True)
-    shine = tuple((channel + 255) // 2 for channel in color)
-    p.draw_line(x - 1, y + 2, x + 1, y + 2, *shine)
+    if highlighted:
+        shine = tuple((channel + 255) // 2 for channel in color)
+        p.draw_line(x - 1, y + 2, x + 1, y + 2, *shine)
 
 
 def draw_link_line(start, end, color):
