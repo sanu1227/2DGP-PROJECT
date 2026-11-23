@@ -16,7 +16,7 @@ from game.mechanics import mirror_cells
 from game.play_effects import alpha_blend, beam_contacts, trap_motion
 from game.scenery import draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
-from game.topdown_terrain import Light, draw_room_shade, draw_shadows, draw_terrain, materials_for
+from game.topdown_terrain import Light, draw_shadows, draw_terrain, materials_for
 from game.worker_animation import blueprint_pose
 from game.worker_view import ECHO_COLOR, draw_echo_trail, draw_echo_turn, draw_skeleton_worker, pressed_worker_seals
 
@@ -250,7 +250,7 @@ def draw_mirror(sx, sy, size, rotation, *, span=.41, opacity=1):
           (-.04, .24), (.04, .10), (.04, .24)), (137, 252, 225))
 
 
-def room_props(scene):
+def room_props(scene, *, visible_floor=None):
     """실내 쪽 벽면을 기준으로 소품과 조명, 벽감의 위치를 맞춘다."""
     props, lights, recesses = [], [], {}
     if scene is None:
@@ -259,6 +259,8 @@ def room_props(scene):
         for entry in entries:
             x, y = entry["cell"]
             dx, dy = DIRECTIONS[entry["facing"]]
+            if visible_floor is not None and (x + dx, y + dy) not in visible_floor:
+                continue
             key = entry["sprite"]
             sprite = DECOR[key.rsplit("_", 1)[0] if mounted else key]
             if not mounted:
@@ -309,8 +311,10 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     outlets = level.chutes.values()
     workshop = stage == 1
     sprites = WORKSHOP_SPRITES if workshop else ROOM_SPRITES
-    props, prop_lights, recesses = room_props(scene)
+    props, prop_lights, recesses = room_props(scene, visible_floor=section.floor if section else None)
     lights = room_lights(level, prop_lights, powered, ready)
+    if section:
+        lights = tuple(light for light in lights if tuple(map(round, light.position)) in section.floor)
     player = view.player_position(state.player, now)
     rubble = {pos: view.rubble_pose(game, pos, now) for pos in sorted(state.rubble)}
     items = state.items
@@ -355,7 +359,9 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
 
     background = room_background(scene)
     materials = materials_for(stage)
-    draw_terrain(art, board, level, materials, lights, background, now, recesses)
+    passage = view.field_art.image("topdown_v2/palace-passage.png") if section else None
+    draw_terrain(art, board, level, materials, lights, background, now, recesses,
+                 section=section, passage=passage)
     if not section:
         view.device_reactions.draw(board, level, now)
     draw_rubble_track(board, level.rubble_track)
@@ -395,11 +401,6 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
 
     view.room_debris.draw(board, now)
     if section:
-        # 바깥 구역에도 문과 통로의 형태를 남긴다. 장치 표시는 현재 구역에 그린다.
-        for pos in gate_angles.keys() - entries.keys():
-            art.draw_gate(*board.screen(pos), size * .96, gate_openings[pos], gate_angles[pos],
-                          frame_depth=.76, opacity=.64)
-        draw_room_shade(board, player, background)
         view.device_reactions.draw(board, level, now, visible=section.floor)
         draw_echo_trail(game, board, visible=section.floor)
     for pos, (sprite, _, color) in entries.items():

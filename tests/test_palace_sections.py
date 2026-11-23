@@ -37,10 +37,21 @@ class PalaceSectionTests(TestCase):
         self.assertNotIn((2, 3), second.floor)
         self.assertIsNone(palace_section(self.levels[-2], self.levels[-2].start))
 
-    def test_work_sections_share_the_same_camera(self):
-        board = palace_section(self.palace, self.palace.start).board
+    def test_section_camera_fits_the_existing_walkable_area(self):
         for section in set(sections().values()):
-            self.assertIs(section.board, board)
+            xs, ys = zip(*section.floor)
+            self.assertEqual(section.board.bounds, (min(xs), min(ys), max(xs), max(ys)))
+
+    def test_facade_walls_close_the_cut_without_covering_a_passage(self):
+        for section in set(sections().values()):
+            self.assertTrue(section.backings)
+            self.assertTrue(section.floor.isdisjoint(section.walls | section.backings))
+            for start, end in section.passages:
+                self.assertIn(start, section.floor)
+                self.assertIn(end, section.floor)
+                self.assertNotIn(end, self.palace.walls)
+            for cell in section.backings:
+                self.assertTrue(section.floor.intersection(neighbors(cell)))
 
     def test_beams_show_only_the_local_span_without_straightening(self):
         central = palace_section(self.palace, self.palace.start)

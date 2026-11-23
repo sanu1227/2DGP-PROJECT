@@ -3,7 +3,7 @@
 from ctypes import byref, c_int
 from dataclasses import dataclass
 from functools import lru_cache
-from math import cos, hypot, pi, sin
+from math import atan2, cos, hypot, pi, sin
 
 import pico2d.pico2d as p
 
@@ -152,6 +152,21 @@ def wall_recess(art, board, pos, facing, materials):
     panel(art, materials.cap, left + trim, bottom + height - trim, width - 2 * trim, trim)
 
 
+def draw_passages(image, board, level, section):
+    """서로 이어지는 작업 구역 사이에 석조 문틀과 문턱 그림자를 놓는다."""
+    size = board.cell_size
+    blocked = level.solid_devices
+    for start, end in section.passages:
+        if start in blocked or end in blocked or end in level.gates:
+            continue
+        dx, dy = end[0] - start[0], end[1] - start[1]
+        x, y = board.screen((start[0] + .57 * dx, start[1] + .57 * dy))
+        angle = atan2(-dy, dx) - pi / 2
+        radial_layer(x, y, size * (.32 if dx else .54), size * (.54 if dx else .32), (12, 8, 11), 155)
+        width = size * 1.05
+        image.composite_draw(angle, "", x, y, width, width * image.h / image.w)
+
+
 def smoothstep(fraction):
     fraction = max(0, min(1, fraction))
     return fraction * fraction * (3 - 2 * fraction)
@@ -225,7 +240,7 @@ def lighting_axis(cells, before, after):
 
 
 @lru_cache(maxsize=16)
-def lighting_mesh(board, floors, lights, background):
+def lighting_mesh(board, floors, lights, background, exterior_strength=EXTERIOR_LIGHT_STRENGTH):
     """방과 전원 상태별로 화면 좌표와 광원까지의 거리를 재사용한다."""
     padding = EXTERIOR_PADDING_SAMPLES
     sample_step = board.cell_size / LIGHT_SAMPLES_PER_CELL
@@ -256,7 +271,7 @@ def lighting_mesh(board, floors, lights, background):
                                   for fx, fy in floors), default=2)
                 # 통로에서 멀어질수록 돌을 감춰 방 윤곽이 격자 외곽선으로 끊기지 않게 한다.
                 visibility = smoothstep(edge / .58) * (1 - smoothstep((rock_depth - .32) / .93))
-            exterior = EXTERIOR_LIGHT_STRENGTH * (1 - visibility) * exterior_fade
+            exterior = exterior_strength * (1 - visibility) * exterior_fade
             sx = board.screen((x, y))[0]
             samples = light_samples(x, y, lights, visibility, exterior) if visibility or exterior else ()
             tint = light_tint(samples, background, visibility, exterior, base_scales)
@@ -273,11 +288,17 @@ def lighting_mesh(board, floors, lights, background):
     return (p.SDL_Vertex * len(vertices))(*vertices), (c_int * len(indices))(*indices), animated
 
 
-def draw_terrain(art, board, level, materials, lights, background, now, recesses):
+def draw_terrain(art, board, level, materials, lights, background, now, recesses, *, section=None, passage=None):
     size = board.cell_size
     tints, partitions = topdown_finishes(level.id)
-    floors = frozenset((x, y) for y in range(level.height) for x in range(level.width)
-                       if (x, y) not in level.walls)
+    if section:
+        floors = section.floor
+        partitions = partitions | section.backings
+        terrain = floors | section.walls | section.backings
+    else:
+        floors = frozenset((x, y) for y in range(level.height) for x in range(level.width)
+                           if (x, y) not in level.walls)
+        terrain = None
 
     previous = c_int()
     p.SDL_GetRenderDrawBlendMode(p.renderer, byref(previous))
@@ -286,6 +307,8 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
         for y in range(level.height):
             for x in range(level.width):
                 pos = x, y
+                if terrain is not None and pos not in terrain:
+                    continue
                 center = board.screen(pos)
                 if pos in floors:
                     art.draw(materials.floor, *center, size, tint=tints.get(pos, FLOOR_TINT))
@@ -303,7 +326,10 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
                     wall_rim(art, board, pos, floors, materials, partition=partition)
                     if pos in recesses:
                         wall_recess(art, board, pos, recesses[pos], materials)
-        mesh, triangles, animated = lighting_mesh(board, floors, lights, background)
+        if section:
+            draw_passages(passage, board, level, section)
+        spill = .30 if section else EXTERIOR_LIGHT_STRENGTH
+        mesh, triangles, animated = lighting_mesh(board, floors, lights, background, spill)
         scales = []
         for light in lights:
             x, y = light.position
@@ -312,42 +338,6 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
             scales.append((1 + variation * INTERIOR_PULSE_STRENGTH, 1 + variation))
         for index, visibility, exterior, samples in animated:
             mesh[index].color = light_tint(samples, background, visibility, exterior, scales)
-        p.SDL_RenderGeometry(p.renderer, None, mesh, len(mesh), triangles, len(triangles))
-    finally:
-        p.SDL_SetRenderDrawBlendMode(p.renderer, previous.value)
-
-
-@lru_cache(maxsize=4)
-def room_shade_mesh(board):
-    columns = board.width * 2 + 9
-    rows = board.height * 2 + 9
-    cells = tuple((x / 2 - 2.5, y / 2 - 2.5) for y in range(rows) for x in range(columns))
-    vertices = []
-    for cell in cells:
-        x, y = board.screen(cell)
-        vertices.append(p.SDL_Vertex(p.SDL_FPoint(round(x), round(HEIGHT - y)),
-                                     p.SDL_Color(), p.SDL_FPoint()))
-    indices = []
-    for y in range(rows - 1):
-        for x in range(columns - 1):
-            corner = y * columns + x
-            indices.extend((corner, corner + 1, corner + columns + 1,
-                            corner, corner + columns + 1, corner + columns))
-    return cells, (p.SDL_Vertex * len(vertices))(*vertices), (c_int * len(indices))(*indices)
-
-
-def draw_room_shade(board, player, background):
-    """수리공의 연속 이동에 맞춰 주변을 밝히고 방 외곽은 낮은 대비로 남긴다."""
-    cells, mesh, triangles = room_shade_mesh(board)
-    px, py = player
-    for index, (x, y) in enumerate(cells):
-        distance = hypot(x - px, y - py)
-        alpha = round(166 * smoothstep((distance - 1.8) / 4.0))
-        mesh[index].color = p.SDL_Color(*background, alpha)
-    previous = c_int()
-    p.SDL_GetRenderDrawBlendMode(p.renderer, byref(previous))
-    p.SDL_SetRenderDrawBlendMode(p.renderer, p.SDL_BLENDMODE_BLEND)
-    try:
         p.SDL_RenderGeometry(p.renderer, None, mesh, len(mesh), triangles, len(triangles))
     finally:
         p.SDL_SetRenderDrawBlendMode(p.renderer, previous.value)

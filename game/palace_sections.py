@@ -1,7 +1,7 @@
 """왕좌실의 교차 가능한 문턱과 구역별 탑다운 화면 범위."""
 
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 
 from game.levels import Pos, neighbors
 from game.navigation import TopDownBoard
@@ -35,10 +35,23 @@ class PalaceSection:
     name: str
     floor: frozenset[Pos]
     devices: frozenset[Pos]
+    passages: tuple[tuple[Pos, Pos], ...]
 
-    @property
+    @cached_property
     def board(self):
-        return TopDownBoard.fit(len(SECTION_MAP[0]), len(SECTION_MAP), PALACE_WALLS)
+        xs, ys = zip(*self.floor)
+        return TopDownBoard(len(SECTION_MAP[0]), len(SECTION_MAP),
+                            floor_bounds=(min(xs), min(ys), max(xs), max(ys)))
+
+    @cached_property
+    def walls(self):
+        return frozenset((x, y) for x, y in PALACE_WALLS
+                         if any(abs(x - fx) + abs(y - fy) <= 2 for fx, fy in self.floor))
+
+    @cached_property
+    def backings(self):
+        return frozenset(pos for cell in self.floor for pos in neighbors(cell)
+                         if pos in sections() and pos not in self.floor)
 
     def beam_segments(self, segments):
         """광선을 보이는 통로의 가장자리에서 끊는다."""
@@ -70,12 +83,13 @@ def sections():
     zones = []
     for number, name in enumerate(SECTION_NAMES):
         inside = {pos for pos, owner in owners.items() if owner == number}
-        thresholds = {pos for cell in inside for pos in neighbors(cell)
-                      if pos in owners and pos not in inside}
+        passages = tuple((cell, pos) for cell in sorted(inside) for pos in neighbors(cell)
+                         if pos in owners and pos not in inside)
+        thresholds = {pos for _, pos in passages}
         # 둘째 인부는 배선문 바로 밖에서 출발해도 기록실에서 함께 보인다.
         alcove = {(7, 2)} if number == 4 else set()
         zones.append(PalaceSection(name, frozenset(inside | thresholds | alcove),
-                                   frozenset(inside | (thresholds & doors) | alcove)))
+                                   frozenset(inside | (thresholds & doors) | alcove), passages))
     return {pos: zones[owner] for pos, owner in owners.items()}
 
 
