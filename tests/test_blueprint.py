@@ -35,42 +35,44 @@ SEWER_SEND = ("down down down right right right right right interact interact ri
 SEWER_RETURN = "left left left left left interact interact left left up left interact left right down down".split()
 SEWER_PRESS_ENTRY = ["left", "right"]
 SEWER_WEIGHT = "down down down down right right up".split()
-SEWER_ASSEMBLY = ("up right up interact right right down right interact down interact "
+SEWER_ASSEMBLY = ("up right up interact right down right right interact down interact "
                   "up interact").split()
 SEWER_ACTIONS = [*SEWER_SEND, *SEWER_RETURN, *SEWER_PRESS_ENTRY, *SEWER_WEIGHT, *SEWER_ASSEMBLY,
                  *("left left left left left left up up up up left up up interact down down right down "
                    "down down down down left left down").split()]
-PALACE_EXIT = ((2, 8), (2, 7), (3, 7), (4, 7), (5, 7), (6, 7), (6, 6), (7, 6), (8, 6))
+PALACE_EXIT = ((2, 8), (3, 8), (4, 8), (4, 7), (4, 6), (5, 6), (6, 6), (7, 6), (8, 6))
 PALACE_STORAGE = ((3, 1), (4, 1), (5, 1), (6, 1), (7, 1), (7, 2), (8, 2))
-PALACE_PREPARE_EXIT = "interact down left down right up right down right right up right".split()
+PALACE_PREPARE_EXIT = "interact down left down up right right right right right".split()
 PALACE_APPROACH = [*PALACE_PREPARE_EXIT,
-                   *("right right down down right interact left up up left left left down left left down down "
-                     "left left left interact right right up up up right interact interact left up up up left "
+                   *("right right down down right interact left up up left left left left left down down down "
+                     "left left left interact right right up right up up interact interact left up up up left "
                      "up up right right right left right left right right right right").split()]
 VAULT_LOCKER = ((2, 4), (3, 4), (4, 4), (4, 5), (4, 6), (3, 6))
 VAULT_EXIT = ((7, 2), (7, 3), (7, 4), (7, 5), (8, 5), (9, 5), (9, 6))
 
 WIRING_TURNS = {
-    "stage_01": {22: (WORKSHOP_EXIT,)},
+    "stage_01": {24: (WORKSHOP_EXIT,)},
     "stage_02": {16: (STORAGE,), 41: (OSSUARY_EXIT,)},
-    "stage_03": {12: (LOWER_SUPPLIES,), 39: (UPPER_SUPPLIES,)},
+    "stage_03": {12: (LOWER_SUPPLIES,), 45: (UPPER_SUPPLIES,)},
     "stage_04": {
         16: (((3, 5), (4, 5), (5, 5)),),
         35: (((1, 6), (2, 6), (3, 6), (3, 5), (4, 5), (5, 5), (6, 5), (7, 5), (8, 5)),),
         47: (((1, 6), (2, 6), (3, 6), (3, 5), (4, 5), (5, 5)),),
     },
     "stage_05": {len(SEWER_SEND) + len(SEWER_RETURN) + len(SEWER_PRESS_ENTRY) + 1: (SEWER_ENTRY, SEWER_SUPPLIES)},
-    "stage_06": {33: (((6, 3), (7, 3), (7, 2), (8, 2), (9, 2)),), 108: (POWER_EXIT,)},
+    "stage_06": {33: (((6, 3), (7, 3), (7, 2), (8, 2), (9, 2)),), 112: (POWER_EXIT,)},
     "stage_07": {18: (VAULT_LOCKER,), 59: (VAULT_LOCKER, VAULT_EXIT)},
     "stage_08": {len(PALACE_PREPARE_EXIT) + 1: (PALACE_EXIT,),
                  len(PALACE_APPROACH) + 1: (PALACE_EXIT, PALACE_STORAGE)},
 }
 
 PUSH_TO_PLATE = {
-    "stage_01": ("down", "down", "right", "right", "right"),
+    "stage_01": ("right", "down", "down", "right", "right"),
     "stage_02": ("down", "down", "down", "right", "up"),
     "stage_03": ("down", "down", "down", "down", "down", "down", "right", "up", "up"),
 }
+
+RELAY_OPENING = ["right", "right", "down", "right", *SOLUTIONS["stage_06"][4:12]]
 
 
 def palace_actions():
@@ -78,8 +80,8 @@ def palace_actions():
     storage = ("down down right down right down up left up left right right up right interact left "
                "down left left up up left left left down interact up").split()
     # 함정을 복구한 뒤 하층 작업실 레버를 당기고 출구로 돌아간다.
-    finish = ("left left left down down right down down down right interact interact down right right down down "
-              "interact up up up right right down right").split()
+    finish = ("left left left down down right down down down right interact interact down down down right right "
+              "interact left left up up up right right right right down right").split()
     return [*PALACE_APPROACH, *storage, *finish]
 
 
@@ -317,7 +319,7 @@ class BlueprintTests(unittest.TestCase):
         self.connect(game, detour)
         self.assertEqual(game.state.wires, (Wire(detour),))
         self.assertEqual(game.gate_status(detour[-1]), "closed")
-        for action in SOLUTIONS[game.level.id][:12]:
+        for action in RELAY_OPENING:
             self.assertTrue(game.act(action), game.message)
         self.assertEqual(game.state.wires, (Wire(detour),))
         self.assertEqual(game.gate_status(detour[-1]), "open")
@@ -437,6 +439,22 @@ class BlueprintTests(unittest.TestCase):
                 with patch.object(game, "gate_status", side_effect=lambda pos, _: "closed" if pos == gate else "open"):
                     self.assertIsNone(find_path(game, goal))
 
+    def test_wall_partitions_leave_work_areas_accessible_through_their_passages(self):
+        passages = ((0, (4, 1), (4, 3), (2, 2)), (1, (8, 3), (7, 5), (8, 4)),
+                    (3, (3, 6), (4, 7), (3, 7)), (4, (6, 6), (9, 7), (8, 7)),
+                    (6, (6, 6), (6, 8), (6, 7)), (7, (4, 6), (1, 9), (4, 7)))
+        for index, start, goal, passage in passages:
+            with self.subTest(room=index + 1, passage=passage):
+                game = Game(self.levels[index])
+                game.state.player = start
+                game.state.rubble.clear()
+                # 왕좌실의 작업 구역에는 발판을 누른 뒤 점검 통로로 들어간다.
+                if index == 7:
+                    game.state.rubble.add((2, 8))
+                self.assertIsNotNone(find_path(game, goal))
+                game.level = replace(game.level, walls=game.level.walls | {passage})
+                self.assertIsNone(find_path(game, goal))
+
     def test_palace_recorded_doors_only_accept_the_linked_worker(self):
         game = Game(self.levels[7])
         for station, (seals, _) in game.level.echo_links.items():
@@ -490,7 +508,7 @@ class BlueprintTests(unittest.TestCase):
                 actions = SOLUTIONS[level.id]
                 if level.id == "stage_01":
                     actions = [*PUSH_TO_PLATE[level.id],
-                               *("up right up interact down left left left down down interact "
+                               *("left left up up right right interact left left down down down interact "
                                  "down down interact up right right right right").split()]
                 elif level.id == "stage_02":
                     # 이전 한도(43회)를 넘겨도 배선을 그리고 클리어할 수 있다.
@@ -505,13 +523,17 @@ class BlueprintTests(unittest.TestCase):
                     actions = [*PUSH_TO_PLATE[level.id],
                                *("right right right right right interact left left left left interact "
                                  "right right right right down down interact up up left left left left "
-                                 "up up interact up right right right right interact left left left left interact "
+                                 "left left up up up right right down interact up right "
+                                 "right right right interact left left left left interact "
                                  "right right right right up right interact left down left left left left down interact "
-                                 "left left interact down down down right right down interact left left").split()]
+                                 "up left left down interact down down down right right down interact left left").split()]
                 elif level.id == "stage_04":
                     actions = ["right", "down", "down", *actions[3:37], "down", "right", "interact", "left", "up",
-                               *actions[38:-3], "right", "down", "interact", "left", "left"]
-                    actions[52:53] = "right down interact up left".split()
+                               *actions[38:48],
+                               *("down right interact left up left left interact right right down right "
+                                 "interact right interact left left up up right interact left down left down "
+                                 "down interact down right right down interact left left").split()]
+                    actions[22:24] = ["left", "down"]
                 elif level.id == "stage_05":
                     actions = SEWER_ACTIONS
                 elif level.id == "stage_06":
@@ -520,11 +542,15 @@ class BlueprintTests(unittest.TestCase):
                     actions[74:75] = ["right", "interact", "left"]
                     actions[41:42] = ["right", "interact", "left"]
                     actions[34:35] = ["right", "down", "interact", "up", "left"]
+                    actions[104:106] = ["right", "down"]
+                    actions[86:88] = ["down", "left", "left", "up"]
+                    actions[67:69] = ["down", "left", "left", "up"]
+                    actions[:12] = RELAY_OPENING
                 elif level.id == "stage_07":
                     actions = [*actions[:9],
                                *("right interact left left left interact right down "
                                  "down down down interact up up up interact "
-                                 "left up interact right down").split(), *actions[24:39],
+                                 "up left interact right down").split(), *actions[24:39],
                                "right", "down", "down", "interact", "up", "up", "left",
                                *actions[42:49], "down", "right", "interact", "down", "right", "interact",
                                "left", "left", "left", "up"]
