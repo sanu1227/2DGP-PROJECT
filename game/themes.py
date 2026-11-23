@@ -8,6 +8,20 @@ from game.levels import DIRECTIONS
 from game.scenery import _pattern, wall_style
 
 
+FLOOR_TONES = {
+    "workshop": (246, 228, 202),
+    "storage": (184, 220, 232),
+    "passage": (177, 185, 191),
+}
+
+
+def _cells(rectangles):
+    for left, top, right, bottom in rectangles:
+        for y in range(top, bottom + 1):
+            for x in range(left, right + 1):
+                yield x, y
+
+
 @lru_cache(maxsize=1)
 def _catalog():
     source = Path(__file__).resolve().parents[1] / "data" / "scenery.json"
@@ -41,6 +55,15 @@ def scene_for(level):
 
 def room_background(scene):
     return tuple(scene["background"]) if scene else (19, 27, 32)
+
+
+@lru_cache(maxsize=16)
+def topdown_finishes(identifier):
+    """방별 석축과 작업 구역의 바닥색. 벽·바닥 여부는 실제 맵을 따른다."""
+    finish = _catalog().get(identifier, {}).get("topdown_finish", {})
+    tints = {cell: FLOOR_TONES[tone] for tone, rectangles in finish.get("floor", {}).items()
+             for cell in _cells(rectangles)}
+    return tints, frozenset(_cells(finish.get("partitions", ())))
 
 
 def themed_floor(scene, pos, near_trap=False):

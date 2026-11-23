@@ -8,6 +8,7 @@ from math import cos, hypot, pi, sin
 import pico2d.pico2d as p
 
 from game.layout import BOARD_BOTTOM, BOARD_TOP, HEIGHT
+from game.themes import topdown_finishes
 
 
 _RING = tuple((cos(index * pi / 8), sin(index * pi / 8)) for index in range(16))
@@ -17,11 +18,13 @@ EXTERIOR_LIGHT_STRENGTH = .58
 EXTERIOR_RANGE_SCALE = 1.18
 LIGHT_PULSE_SECONDS = 4.4
 INTERIOR_PULSE_STRENGTH = .65
+FLOOR_TINT = (222, 219, 215)
+PARTITION_TINT = (143, 145, 149)
 
 
 @dataclass(frozen=True)
 class Materials:
-    floors: tuple[str, ...]
+    floor: str
     cap: str
     face: str
     corner: str
@@ -39,8 +42,7 @@ class Light:
 
 
 WORKSHOP = Materials(
-    ("workshop_floor_ashlar", "workshop_floor_slate", "workshop_floor_ashlar",
-     "workshop_floor_slate", "workshop_floor_scorched"),
+    "workshop_floor_ashlar",
     "workshop_cap", "workshop_face", "workshop_corner", ("workshop_rock", "workshop_rock_chipped"),
 )
 
@@ -49,10 +51,8 @@ def materials_for(stage):
     if stage == 1:
         return WORKSHOP
     prefix = f"room_{stage:02d}"
-    plain, alt = f"{prefix}_floor", f"{prefix}_floor_alt"
-    floors = (plain, alt, plain, alt, f"{prefix}_floor_inlay") if stage == 8 else (plain, plain, alt, plain, plain)
     rock = f"{prefix}_rock"
-    return Materials(floors, f"{prefix}_cap", f"{prefix}_face",
+    return Materials(f"{prefix}_floor", f"{prefix}_cap", f"{prefix}_face",
                      f"{prefix}_corner", (rock, f"{prefix}_rock_alt" if stage == 8 else rock))
 
 
@@ -86,14 +86,14 @@ def panel(art, name, left, bottom, width, height, *, vertical=False):
         art.draw(name, x, y, width, height_scale=height / width)
 
 
-def wall_rim(art, board, pos, floors, materials):
+def wall_rim(art, board, pos, floors, materials, *, partition=False):
     """바닥과 만나는 면은 밝은 윗돌과 어두운 벽면으로 표시한다."""
     x, y = pos
     size = board.cell_size
     sx, sy = board.screen(pos)
     left, bottom = sx - size / 2, sy - size / 2
-    rim = round(size * .19)
-    face = round(size * (.40 if y == 0 else .31))
+    rim = round(size * (.24 if partition else .19))
+    face = round(size * (.40 if y == 0 else .35 if partition else .31))
     north, west, east, south = ((x, y - 1) in floors, (x - 1, y) in floors,
                                  (x + 1, y) in floors, (x, y + 1) in floors)
     if west:
@@ -275,6 +275,7 @@ def lighting_mesh(board, floors, lights, background):
 
 def draw_terrain(art, board, level, materials, lights, background, now, recesses):
     size = board.cell_size
+    tints, partitions = topdown_finishes(level.id)
     floors = frozenset((x, y) for y in range(level.height) for x in range(level.width)
                        if (x, y) not in level.walls)
 
@@ -287,19 +288,19 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
                 pos = x, y
                 center = board.screen(pos)
                 if pos in floors:
-                    floor = materials.floors[(x * 7 + y * 3) % len(materials.floors)]
-                    art.draw(floor, *center, size)
+                    art.draw(materials.floor, *center, size, tint=tints.get(pos, FLOOR_TINT))
                     floor_shadows(center, size, (x, y - 1) not in floors, (x - 1, y) not in floors,
                                   (x + 1, y) not in floors)
-                    sx, sy = center
-                    p.draw_rectangle(sx - size / 2, sy - size / 2, sx + size / 2 - 1, sy + size / 2 - 1,
-                                     31, 24, 26, 68)
                 else:
-                    distance = min((abs(x - fx) + abs(y - fy) for fx, fy in floors), default=3)
-                    rock = materials.rocks[int((x + y * 2) % 3 == 0)]
-                    art.draw(rock, *center, size, angle=((x * 3 + y) % 4) * pi / 2,
-                             opacity=max(.14, .77 - .28 * (distance - 1)))
-                    wall_rim(art, board, pos, floors, materials)
+                    partition = pos in partitions
+                    if partition:
+                        art.draw(materials.face, *center, size, tint=PARTITION_TINT)
+                    else:
+                        distance = min((abs(x - fx) + abs(y - fy) for fx, fy in floors), default=3)
+                        rock = materials.rocks[int((x + y * 2) % 3 == 0)]
+                        art.draw(rock, *center, size, angle=((x * 3 + y) % 4) * pi / 2,
+                                 opacity=max(.14, .77 - .28 * (distance - 1)))
+                    wall_rim(art, board, pos, floors, materials, partition=partition)
                     if pos in recesses:
                         wall_recess(art, board, pos, recesses[pos], materials)
         mesh, triangles, animated = lighting_mesh(board, floors, lights, background)
