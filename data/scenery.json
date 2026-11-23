@@ -10,11 +10,9 @@
       {"sprite": "forge_mount_lamp_nw", "cell": [0, 2], "facing": "right"},
       {"sprite": "forge_mount_tools_ne", "cell": [3, 0], "facing": "down"},
       {"sprite": "forge_mount_lamp_ne", "cell": [2, 0], "facing": "down"},
-      {"sprite": "forge_mount_lamp_nw", "cell": [0, 4], "facing": "right"}
+      {"sprite": "forge_mount_lamp_nw", "cell": [0, 1], "facing": "right"}
     ],
-    "decorations": [
-      {"sprite": "forge_anvil", "cell": [3, 3], "facing": "up", "scale": 0.7}
-    ]
+    "decorations": []
   },
   "stage_02": {
     "name": "왕실 납골당", "packs": ["crypt"],
@@ -49,7 +47,7 @@
       {"sprite": "archive_mount_sconce_nw", "cell": [4, 6], "facing": "right"}
     ],
     "decorations": [
-      {"sprite": "archive_book_pile", "cell": [4, 3], "facing": "up", "scale": 0.58},
+      {"sprite": "archive_book_pile", "cell": [3, 1], "facing": "down", "scale": 0.58},
       {"sprite": "archive_book_pile", "cell": [4, 4], "facing": "down", "scale": 0.5}
     ]
   },
@@ -68,7 +66,7 @@
       {"sprite": "forge_mount_vent_ne", "cell": [6, 4], "facing": "down"},
       {"sprite": "forge_mount_vent_ne", "cell": [10, 4], "facing": "down"},
       {"sprite": "crypt_mount_sconce_nw", "cell": [0, 6], "facing": "right"},
-      {"sprite": "crypt_mount_sconce_ne", "cell": [4, 8], "facing": "down"},
+      {"sprite": "crypt_mount_sconce_ne", "cell": [3, 8], "facing": "down"},
       {"sprite": "crypt_mount_sconce_nw", "cell": [7, 6], "facing": "left"}
     ],
     "decorations": [
@@ -104,7 +102,7 @@
       {"sprite": "forge_mount_lamp_nw", "cell": [0, 4], "facing": "right"},
       {"sprite": "forge_mount_vent_nw", "cell": [8, 6], "facing": "left"},
       {"sprite": "forge_mount_lamp_nw", "cell": [9, 1], "facing": "right"},
-      {"sprite": "forge_mount_lamp_nw", "cell": [10, 5], "facing": "left"}
+      {"sprite": "forge_mount_lamp_nw", "cell": [10, 4], "facing": "left"}
     ],
     "decorations": [
       {"sprite": "sewer_pipe_elbow", "cell": [9, 6], "facing": "down", "scale": 0.53},

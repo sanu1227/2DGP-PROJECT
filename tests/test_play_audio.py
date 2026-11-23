@@ -4,7 +4,7 @@ from game.blueprint_rooms import blueprint_rooms
 from game.levels import Wire, load_levels
 from game.model import Game
 from game.play_audio import PlayAudio
-from tests.test_blueprint import WORKSHOP_EXIT
+from tests.test_blueprint import PUSH_TO_PLATE, WORKSHOP_EXIT
 
 
 class Recorder:
@@ -46,7 +46,8 @@ class PlayAudioTests(unittest.TestCase):
         self.tick(1.18)
         self.assertEqual(self.world.played, ["wire_break"])
 
-        self.assertTrue(game.act("down"), game.message)
+        for action in PUSH_TO_PLATE[game.level.id][:-1]:
+            self.assertTrue(game.act(action), game.message)
         previous = game.state
         self.assertTrue(game.act("right"), game.message)
         self.changed(previous, 2)
