@@ -38,18 +38,44 @@ BOARD_VIEWPORT = (360, 125, WIDTH - 360, 726)
 GUIDE_BOUNDS = (448, 744, WIDTH - 448, 928)
 START_BUTTON = Button("next", "1번 방 입장", (664, 774, WIDTH - 664, 830))
 KEYCAP_SECONDS = .075
+CLICK_FLASH_SECONDS = .09
 KEY_GROUPS = (
     (545, ((p.SDLK_UP, "↑"), (p.SDLK_LEFT, "←"), (p.SDLK_DOWN, "↓"), (p.SDLK_RIGHT, "→"))),
     (716, ((p.SDLK_w, "W"), (p.SDLK_a, "A"), (p.SDLK_s, "S"), (p.SDLK_d, "D"))),
 )
+MOUSE_CONTROLS = (
+    (819, p.SDL_BUTTON_LEFT, "좌클릭", "자동 이동"),
+    (989, p.SDL_BUTTON_RIGHT, "우클릭", "자동 이동 취소"),
+)
 
 
-def draw_keycap(view, x, y, label, pressure):
+def draw_cap(x, y, pressure):
     bevel((x - 19, y - 21, x + 19, y + 15), (12, 22, 24), (44, 64, 61))
     y -= round(4 * pressure)
     fill, edge = ((43, 114, 98), TEAL) if pressure >= .3 else ((44, 71, 66), (125, 154, 139))
     bevel((x - 19, y - 17, x + 19, y + 19), fill, edge)
+    return y
+
+
+def draw_keycap(view, x, y, label, pressure):
+    y = draw_cap(x, y, pressure)
     view.centered(x, y + 1, label, 18, INK)
+
+
+def draw_mouse_cap(x, y, button, pressure):
+    y = draw_cap(x, y, pressure) + 1
+    outline = ((-6, 12), (6, 12), (10, 8), (10, -7), (5, -12), (-5, -12), (-10, -7), (-10, 8))
+    for (x1, y1), (x2, y2) in zip(outline, outline[1:] + outline[:1]):
+        p.draw_line(x + x1, y + y1, x + x2, y + y2, *INK)
+    p.draw_line(x - 9, y, x + 9, y, *MUTED)
+    p.draw_line(x, y, x, y + 11, *MUTED)
+    left, right = (-7, -2) if button == p.SDL_BUTTON_LEFT else (2, 7)
+    p.draw_rectangle(x + left, y + 2, x + right, y + 8, *INK, filled=True)
+
+
+def record_click(view, button):
+    if button in (p.SDL_BUTTON_LEFT, p.SDL_BUTTON_RIGHT):
+        view.practice_click_until[button] = view.now() + CLICK_FLASH_SECONDS
 
 
 def draw_guide(view, game):
@@ -78,5 +104,12 @@ def draw_guide(view, game):
             pressure = view.device_progress(view.practice_key_motions, key, pressed, now, KEYCAP_SECONDS)
             draw_keycap(view, x + dx, y, label, pressure)
     view.text(800, 850, "방향키 / WASD로 한 칸씩 이동", 22, INK)
-    view.text(800, 818, "좌클릭 자동 이동 · 우클릭 멈추기", 18, MUTED)
-    view.text(800, 782, "준비되면 출구로 가세요.", 18, TEAL)
+
+    mouse = p.SDL_GetMouseState(None, None)
+    for x, button, label, action in MOUSE_CONTROLS:
+        pressed = bool(mouse & p.SDL_BUTTON(button)) or now < view.practice_click_until.get(button, now)
+        pressure = view.device_progress(view.practice_key_motions, label, float(pressed), now, KEYCAP_SECONDS)
+        draw_mouse_cap(x, 811, button, pressure)
+        view.text(x + 28, 820, label, 18, INK)
+        view.text(x + 28, 800, action, 16, MUTED)
+    view.text(800, 771, "준비되면 출구로 가세요.", 18, TEAL)

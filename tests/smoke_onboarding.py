@@ -97,15 +97,20 @@ def check_practice_keycaps(capture_dir):
         keyboard = (ctypes.c_uint8 * p.SDL_NUM_SCANCODES)()
         w = p.SDL_GetScancodeFromKey(p.SDLK_w)
         right = p.SDL_GetScancodeFromKey(p.SDLK_RIGHT)
+        left_button, right_button = p.SDL_BUTTON_LEFT, p.SDL_BUTTON_RIGHT
+        mouse = 0
+        idle = dict.fromkeys((*"↑←↓→WASD", left_button, right_button), 0)
 
         def pressures(now):
             with patch.object(view, "perf_counter", return_value=now), \
-                    patch.object(practice_room, "draw_keycap", wraps=practice_room.draw_keycap) as keycaps:
+                    patch.object(practice_room, "draw_keycap", wraps=practice_room.draw_keycap) as keycaps, \
+                    patch.object(practice_room, "draw_mouse_cap", wraps=practice_room.draw_mouse_cap) as mouse_caps:
                 display.draw(game, 0, 8)
-            return {call.args[3]: call.args[4] for call in keycaps.call_args_list}
+            return dict(call.args[-2:] for call in [*keycaps.call_args_list, *mouse_caps.call_args_list])
 
-        with patch.object(p, "SDL_GetKeyboardState", return_value=keyboard):
-            assert pressures(0) == dict.fromkeys("↑←↓→WASD", 0)
+        with patch.object(p, "SDL_GetKeyboardState", return_value=keyboard), \
+                patch.object(p, "SDL_GetMouseState", side_effect=lambda *_: mouse):
+            assert pressures(0) == idle
             keyboard[w] = 1
             pressures(.1)
             assert 0 < pressures(.13)["W"] < 1
@@ -126,7 +131,31 @@ def check_practice_keycaps(capture_dir):
             assert pressures(1.2)["W"] == 0
             keyboard[right] = 0
             pressures(1.3)
-            assert pressures(1.4) == dict.fromkeys("↑←↓→WASD", 0)
+            assert pressures(1.4) == idle
+
+            mouse = p.SDL_BUTTON_LMASK
+            pressures(1.5)
+            assert 0 < pressures(1.54)[left_button] < 1
+            assert pressures(1.7) == {**idle, left_button: 1}
+            if capture_dir:
+                capture(capture_dir / "practice-held-left-click.png")
+
+            mouse |= p.SDL_BUTTON_RMASK
+            pressures(1.8)
+            assert pressures(1.9) == {**idle, left_button: 1, right_button: 1}
+            mouse = p.SDL_BUTTON_RMASK
+            pressures(2)
+            assert pressures(2.1) == {**idle, right_button: 1}
+            mouse = 0
+            pressures(2.2)
+            assert pressures(2.3) == idle
+
+            with patch.object(view, "perf_counter", return_value=2.4):
+                practice_room.record_click(display, right_button)
+            pressures(2.4)
+            assert 0 < pressures(2.44)[right_button] < 1
+            pressures(2.5)
+            assert pressures(2.6) == idle
         assert game.state.moves == 0
     finally:
         if display:
@@ -300,6 +329,10 @@ def main():
                 assert game.level is PRACTICE_ROOM and game.level.action_limit is None
                 assert not (game.state.items or game.state.rubble or game.level.gates or game.level.traps)
                 assert game.state.cleared == (game.state.player == game.level.exit)
+                if current[0] == ["exit"]:
+                    assert display.practice_click_until[p.SDL_BUTTON_LEFT] > display.now()
+                elif current[0] == [("right", 800, 500)]:
+                    assert display.practice_click_until[p.SDL_BUTTON_RIGHT] > display.now()
                 if moves == 0:
                     assert game.state.player == PRACTICE_ROOM.start
                 elif current[0] == [p.SDLK_LEFT]:
@@ -400,7 +433,7 @@ def main():
     check_tutorial_timing(load_levels())
     check_practice_keycaps(args.capture_dir)
     print("Native onboarding smoke OK: four comic panels, top-down practice, keyboard and click movement, "
-          "keycap press/hold/release, pause and restart, Z/Backspace ignored, room entry and saved progress.")
+          "keyboard and mouse cap press/hold/release, pause and restart, room entry and saved progress.")
 
 
 if __name__ == "__main__":

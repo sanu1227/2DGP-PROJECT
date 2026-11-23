@@ -28,7 +28,9 @@ from game.tutorial import device_introductions, first_room_hint
 from game.mechanics import fixed_devices, mirror_axis, mirror_cells, trace_magic, wire_obstructions
 from game.optics import TOPDOWN_SOURCE_REACH, trace_display_magic
 from game.play_menu import PlayClock, PlayMenu
-from game.practice_room import BOARD_VIEWPORT, GUIDE_BOUNDS, PRACTICE_ID, PRACTICE_ROOM, START_BUTTON, draw_guide
+from game.practice_room import (
+    BOARD_VIEWPORT, GUIDE_BOUNDS, PRACTICE_ID, PRACTICE_ROOM, START_BUTTON, draw_guide, record_click,
+)
 from game.stage_feedback import StageFeedback
 from game.receiver_feedback import ReceiverFeedback
 from game.play_audio import PlayAudio
@@ -231,6 +233,7 @@ class View:
         self.audio.reset()
         self.receiver_feedback.reset()
         self.practice_key_motions = {}
+        self.practice_click_until = {}
         self.mirror_game = None
         self.mirror_motions = {}
         self.facing = "se"
@@ -1986,6 +1989,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     view.mouse_position = (event.x, HEIGHT - 1 - event.y)
                 elif event.type == p.SDL_MOUSEBUTTONDOWN:
                     view.mouse_position = (event.x, HEIGHT - 1 - event.y)
+                    if game.level.id == PRACTICE_ID and not game.state.cleared:
+                        record_click(view, event.button)
                     if event.button == p.SDL_BUTTON_RIGHT:
                         if view.navigation.active:
                             game.message = "자동 이동을 취소했습니다."
