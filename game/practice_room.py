@@ -53,7 +53,8 @@ class PracticeStep(IntEnum):
     PICK_UP = 2
     DROP = 3
     WIRE = 4
-    EXIT = 5
+    VERIFY_WIRE = 5
+    EXIT = 6
 
 
 class PracticeGame(Game):
@@ -66,6 +67,7 @@ class PracticeGame(Game):
         self.step = PracticeStep.MOVE
         self.moved_directions = set()
         self.bone_spawn = None
+        self.stepped_on_plate = False
 
     def exit_requirements(self, state=None):
         if self.step is not PracticeStep.EXIT:
@@ -91,13 +93,25 @@ class PracticeGame(Game):
             self.level = fit_blueprint(PRACTICE_ROOM, ((2, row),), ((4, row),), 5,
                                        hint="연필로 발판에서 문까지 이으세요.")
             self.step = PracticeStep.WIRE
+        elif self.step is PracticeStep.VERIFY_WIRE and action in DIRECTIONS:
+            self.stepped_on_plate = self.state.player in self.level.paint_plates
         return True
 
     def apply_wiring(self, wires):
         if not wires or not super().apply_wiring(wires):
             return False
-        self.step = PracticeStep.EXIT
+        if self.step is not PracticeStep.EXIT:
+            self.step = PracticeStep.VERIFY_WIRE
+            self.stepped_on_plate = False
         return True
+
+    def confirm_gate_open(self, open_gates):
+        if self.step is PracticeStep.VERIFY_WIRE and self.stepped_on_plate:
+            for wire in self.state.wires:
+                if (wire.plate == self.state.player and wire.gate in open_gates
+                        and self.gate_status(wire.gate) == "open"):
+                    self.step = PracticeStep.EXIT
+                    return
 
 
 def draw_keycap(view, x, y, label, pressure, *, completed=False):
@@ -142,6 +156,24 @@ def draw_action_step(view, step, now):
     view.text(656, 790, hint, 22, INK)
 
 
+def draw_wire_check(view, game):
+    board = view.projection(game.level)
+    wire = game.state.wires[0]
+    view.centered(WIDTH // 2, 833, "배선 작동 확인", 32, INK)
+    if game.stepped_on_plate:
+        hint = "연결문이 열리는 중이에요. 발판 위에서 기다려 보세요."
+    elif game.state.player == wire.plate:
+        hint = "발판에서 내려왔다가 다시 밟아 보세요."
+    else:
+        hint = "발판을 밟아 연결한 문을 열어 보세요."
+    view.centered(WIDTH // 2, 789, hint, 22, INK)
+    for pos, label in ((wire.plate, "발판"), (wire.gate, "연결문")):
+        x, y = map(round, board.screen(pos))
+        view.tile_outline(board, x, y, board.half_width - 6, int(board.half_height) - 6, GOLD)
+        bevel((x - 37, y - 45, x + 37, y - 21), (26, 37, 39), GOLD)
+        view.centered(x, y - 33, label, 16, INK)
+
+
 def draw_guide(view, game):
     center = WIDTH // 2
     now = view.now()
@@ -149,7 +181,7 @@ def draw_guide(view, game):
     bevel(GUIDE_BOUNDS, (19, 29, 33), (116, 137, 124))
     view.centered(center, 899, PRACTICE_ROOM.title, 26, GOLD)
     if step is not PracticeStep.EXIT:
-        number = 1 if step is PracticeStep.MOVE else 3 if step is PracticeStep.WIRE else 2
+        number = 1 if step is PracticeStep.MOVE else 2 if step in (PracticeStep.PICK_UP, PracticeStep.DROP) else 3
         view.text(1066, 899, f"{number} / 3", 18, MUTED)
     p.draw_line(center - 84, 880, center + 84, 880, 75, 93, 84)
     view.text(WIDTH - 178, 904, "R   다시 시작", 18, MUTED)
@@ -163,6 +195,8 @@ def draw_guide(view, game):
 
     if step is PracticeStep.MOVE:
         draw_keyboard_step(view, game, now)
+    elif step is PracticeStep.VERIFY_WIRE:
+        draw_wire_check(view, game)
     elif step is not PracticeStep.EXIT:
         draw_action_step(view, step, now)
         if step is PracticeStep.PICK_UP:
@@ -171,7 +205,7 @@ def draw_guide(view, game):
             view.tile_outline(board, x, y, board.half_width - 6, int(board.half_height) - 6, GOLD)
     else:
         view.centered(center, 833, "출구로 이동", 32, TEAL)
-        view.centered(center, 789, "방향키나 WASD로 열린 출구까지 걸어가세요.", 22, INK)
+        view.centered(center, 789, "연결문이 열렸어요. 이제 열린 출구로 걸어가세요.", 22, INK)
         x, y = map(round, view.projection(game.level).screen(game.level.exit))
         bevel((x - 32, y - 46, x + 32, y - 22), (19, 37, 38), (84, 124, 111))
         view.centered(x, y - 34, "출구", 16, TEAL)

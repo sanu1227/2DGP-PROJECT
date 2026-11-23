@@ -2051,6 +2051,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 view.draw(game, index, len(levels))
                 if play_menu.active:
                     play_menu.draw(view, game)
+                elif isinstance(game, PracticeGame) and game.step is PracticeStep.VERIFY_WIRE:
+                    open_gates = {pos for pos, (_, target, began, duration) in view.gate_motions.items()
+                                  if target == 1 and now >= began + duration}
+                    game.confirm_gate_open(open_gates)
                 elif not practice:
                     if game.level.paint_plates and not (game.failed or game.state.cleared):
                         view.blueprint_status(game)

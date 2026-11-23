@@ -133,11 +133,14 @@ def check_practice_keycaps(capture_dir):
         p.close_canvas()
 
 
-def practice_sequence(*, capture_frames=False):
+def practice_sequence(*, capture_frames=False, apply_on_plate=False):
     def frame(inputs, moves, step, name=None):
         return inputs, "playing", moves, name if capture_frames else None, PRACTICE_ID, step
 
-    moving, pickup, drop, wiring, exit_step = PracticeStep
+    moving, pickup, drop, wiring, verifying, exit_step = PracticeStep
+    wire_moves = 12 if apply_on_plate else 9
+    approach_exit = [p.SDLK_w, p.SDLK_d, p.SDLK_w] if apply_on_plate else [p.SDLK_a, p.SDLK_w]
+    approach_moves = wire_moves + (2 if apply_on_plate else 1)
     return [
         frame([("floor", 3, 2), p.SDLK_s, p.SDLK_b, p.SDLK_e], 0, moving),
         frame([p.SDLK_UP], 1, moving),
@@ -149,18 +152,29 @@ def practice_sequence(*, capture_frames=False):
         frame([], 5, pickup, "practice-pick-up"),
         frame([p.SDLK_UP, p.SDLK_e], 7, drop, "practice-drop"),
         frame([p.SDLK_RIGHT, p.SDLK_SPACE], 9, wiring, "practice-b"),
-        frame([p.SDLK_b, p.SDLK_d], 9, "editor", "practice-split"),
-        frame([p.SDLK_RETURN, p.SDLK_TAB], 9, "editor"),
-        frame([p.SDLK_ESCAPE], 9, "editor"),
-        frame([], 9, wiring),
-        frame([p.SDLK_b], 9, "editor"),
-        frame([("room-plate", 2, 3)], 9, "editor"),
-        frame([("draw-down", 2, 3), ("draw-motion", 4, 3), ("draw-up", 4, 3)], 9, "wired", "practice-wired"),
-        frame([p.SDLK_RETURN, p.SDLK_w], 9, "wired"),
-        frame([], 9, exit_step, "practice-open-exit"),
-        frame([("floor", 3, 1)], 9, exit_step),
-        frame([p.SDLK_LEFT, p.SDLK_UP, p.SDLK_SPACE], 11, exit_step),
-        frame([], 11, exit_step, "practice-return"),
+        *([frame([p.SDLK_a, p.SDLK_a, p.SDLK_s], wire_moves, wiring)] if apply_on_plate else []),
+        frame([p.SDLK_b, p.SDLK_d], wire_moves, "editor", "practice-split"),
+        frame([p.SDLK_RETURN, p.SDLK_TAB], wire_moves, "editor"),
+        frame([p.SDLK_ESCAPE], wire_moves, "editor"),
+        frame([], wire_moves, wiring),
+        frame([p.SDLK_b], wire_moves, "editor"),
+        frame([("room-plate", 2, 3)], wire_moves, "editor"),
+        frame([("draw-down", 2, 3), ("draw-motion", 4, 3), ("draw-up", 4, 3)], wire_moves, "wired", "practice-wired"),
+        frame([p.SDLK_RETURN, p.SDLK_w], wire_moves, "wired"),
+        frame([], wire_moves, verifying, "practice-check-plate"),
+        frame([], wire_moves, verifying),
+        frame([], wire_moves, verifying),
+        frame(approach_exit, approach_moves, verifying),
+        frame([p.SDLK_a, p.SDLK_s], approach_moves + 2, verifying),
+        frame([], approach_moves + 2, verifying),
+        frame([p.SDLK_w], approach_moves + 3, verifying),
+        frame([p.SDLK_s], approach_moves + 4, verifying),
+        frame([], approach_moves + 4, verifying),
+        frame([], approach_moves + 4, exit_step),
+        frame([], approach_moves + 4, exit_step, "practice-open-exit"),
+        frame([("floor", 3, 1)], approach_moves + 4, exit_step),
+        frame([p.SDLK_w, p.SDLK_d, p.SDLK_w, p.SDLK_SPACE], approach_moves + 7, exit_step),
+        frame([], approach_moves + 7, exit_step, "practice-return"),
     ]
 
 
@@ -367,6 +381,13 @@ def main():
                     assert game.state.carrying == "bone" and not game.state.items
                 elif game.step is PracticeStep.WIRE:
                     assert game.state.items == {(4, 2): "bone"} and not game.state.wires
+                elif game.step is PracticeStep.VERIFY_WIRE:
+                    wire, = game.state.wires
+                    assert not game.walkable(game.level.exit)
+                    expected_gate = "open" if game.state.player == wire.plate else "closed"
+                    assert game.gate_status(wire.gate) == expected_gate
+                    if current[0] == [p.SDLK_s]:
+                        assert game.stepped_on_plate
                 else:
                     assert len(game.state.wires) == 1
                 if moves == 0:
@@ -423,7 +444,7 @@ def main():
         steps.extend([
             ([p.SDLK_RETURN], "story:0", 0, None),
             ([("left", 1460, 900), p.SDLK_e], "playing", 0, None, PRACTICE_ID),
-            *practice_sequence(),
+            *practice_sequence(apply_on_plate=True),
             ([("left", (left + right) // 2, (bottom + top) // 2), p.SDLK_d], "playing:device", 0, None),
             (["close"], "playing:device", 0, None),
         ])
@@ -469,7 +490,7 @@ def main():
     check_tutorial_timing(load_levels())
     check_practice_keycaps(args.capture_dir)
     print("Native onboarding smoke OK: four comic panels, keyboard movement and bone pickup/drop, "
-          "split-screen wiring, progress isolation, pause and restart, room entry and saved progress.")
+          "split-screen wiring, gate verification, pause and restart, room entry and saved progress.")
 
 
 if __name__ == "__main__":
