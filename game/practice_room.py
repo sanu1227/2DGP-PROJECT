@@ -37,11 +37,18 @@ PRACTICE_ROOM = Level(
 BOARD_VIEWPORT = (360, 125, WIDTH - 360, 726)
 GUIDE_BOUNDS = (448, 744, WIDTH - 448, 928)
 START_BUTTON = Button("next", "1번 방 입장", (664, 774, WIDTH - 664, 830))
+KEYCAP_SECONDS = .075
+KEY_GROUPS = (
+    (545, ((p.SDLK_UP, "↑"), (p.SDLK_LEFT, "←"), (p.SDLK_DOWN, "↓"), (p.SDLK_RIGHT, "→"))),
+    (716, ((p.SDLK_w, "W"), (p.SDLK_a, "A"), (p.SDLK_s, "S"), (p.SDLK_d, "D"))),
+)
 
 
-def draw_keycap(view, x, y, label):
+def draw_keycap(view, x, y, label, pressure):
     bevel((x - 19, y - 21, x + 19, y + 15), (12, 22, 24), (44, 64, 61))
-    bevel((x - 19, y - 17, x + 19, y + 19), (44, 71, 66), (125, 154, 139))
+    y -= round(4 * pressure)
+    fill, edge = ((43, 114, 98), TEAL) if pressure >= .3 else ((44, 71, 66), (125, 154, 139))
+    bevel((x - 19, y - 17, x + 19, y + 19), fill, edge)
     view.centered(x, y + 1, label, 18, INK)
 
 
@@ -63,9 +70,13 @@ def draw_guide(view, game):
     bevel((x - 32, y - 46, x + 32, y - 22), (19, 37, 38), (84, 124, 111))
     view.centered(x, y - 34, "출구", 16, TEAL)
 
-    for x, labels in ((545, ("↑", "←", "↓", "→")), (716, ("W", "A", "S", "D"))):
-        for (dx, y), label in zip(((0, 852), (-43, 810), (0, 810), (43, 810)), labels):
-            draw_keycap(view, x + dx, y, label)
+    now = view.now()
+    keyboard = p.SDL_GetKeyboardState(None)
+    for x, keys in KEY_GROUPS:
+        for (dx, y), (key, label) in zip(((0, 852), (-43, 810), (0, 810), (43, 810)), keys):
+            pressed = float(bool(keyboard[p.SDL_GetScancodeFromKey(key)]))
+            pressure = view.device_progress(view.practice_key_motions, key, pressed, now, KEYCAP_SECONDS)
+            draw_keycap(view, x + dx, y, label, pressure)
     view.text(800, 850, "방향키 / WASD로 한 칸씩 이동", 22, INK)
     view.text(800, 818, "좌클릭 자동 이동 · 우클릭 멈추기", 18, MUTED)
     view.text(800, 782, "준비되면 출구로 가세요.", 18, TEAL)

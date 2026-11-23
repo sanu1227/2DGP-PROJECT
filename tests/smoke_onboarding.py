@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pico2d.pico2d as p
 
-from game import view
+from game import practice_room, view
 from game.blueprint_rooms import blueprint_rooms
 from game.front_end import FrontEnd
 from game.comic import dialogue_bounds, DIALOGUE_SIZE
@@ -81,6 +81,53 @@ def check_tutorial_timing(levels):
         target, (left, bottom, right, top) = display.hit_regions[-1]
         assert target == display.tutorial.target
         assert display.pick_cell(game, (left + right) / 2, (bottom + top) / 2) == target
+    finally:
+        if display:
+            display.close()
+        p.close_canvas()
+
+
+def check_practice_keycaps(capture_dir):
+    p.open_canvas(view.WIDTH, view.HEIGHT, sync=True)
+    display = None
+    try:
+        display = view.View()
+        display.top_down = True
+        game = Game(PRACTICE_ROOM)
+        keyboard = (ctypes.c_uint8 * p.SDL_NUM_SCANCODES)()
+        w = p.SDL_GetScancodeFromKey(p.SDLK_w)
+        right = p.SDL_GetScancodeFromKey(p.SDLK_RIGHT)
+
+        def pressures(now):
+            with patch.object(view, "perf_counter", return_value=now), \
+                    patch.object(practice_room, "draw_keycap", wraps=practice_room.draw_keycap) as keycaps:
+                display.draw(game, 0, 8)
+            return {call.args[3]: call.args[4] for call in keycaps.call_args_list}
+
+        with patch.object(p, "SDL_GetKeyboardState", return_value=keyboard):
+            assert pressures(0) == dict.fromkeys("↑←↓→WASD", 0)
+            keyboard[w] = 1
+            pressures(.1)
+            assert 0 < pressures(.13)["W"] < 1
+            assert pressures(.2)["W"] == 1
+            assert pressures(.8)["W"] == 1
+            if capture_dir:
+                capture(capture_dir / "practice-held-w.png")
+
+            keyboard[right] = 1
+            pressures(.9)
+            held = pressures(1)
+            assert {label for label, amount in held.items() if amount == 1} == {"W", "→"}
+
+            keyboard[w] = 0
+            pressures(1.1)
+            released = pressures(1.14)
+            assert 0 < released["W"] < 1 and released["→"] == 1
+            assert pressures(1.2)["W"] == 0
+            keyboard[right] = 0
+            pressures(1.3)
+            assert pressures(1.4) == dict.fromkeys("↑←↓→WASD", 0)
+        assert game.state.moves == 0
     finally:
         if display:
             display.close()
@@ -351,8 +398,9 @@ def main():
         assert not steps
     assert all(not menu.images for menu in menus)
     check_tutorial_timing(load_levels())
+    check_practice_keycaps(args.capture_dir)
     print("Native onboarding smoke OK: four comic panels, top-down practice, keyboard and click movement, "
-          "pause and restart, Z/Backspace ignored, exit by Space or click, numbered rooms and saved progress.")
+          "keycap press/hold/release, pause and restart, Z/Backspace ignored, room entry and saved progress.")
 
 
 if __name__ == "__main__":

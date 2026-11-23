@@ -230,6 +230,7 @@ class View:
     def reset_player(self):
         self.audio.reset()
         self.receiver_feedback.reset()
+        self.practice_key_motions = {}
         self.mirror_game = None
         self.mirror_motions = {}
         self.facing = "se"
