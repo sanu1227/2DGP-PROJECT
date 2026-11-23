@@ -113,6 +113,8 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
 
 def routing_lesson(level: Level) -> DeviceLesson:
     lines = [f"이 방에서 쓸 수 있는 도선은 합계 {level.wire_limit}칸이에요."]
+    if level.id == "stage_01":
+        lines.insert(0, "B로 도면을 열고 발판에서 문까지 이은 뒤 Enter를 눌러요.")
     if level.wire_slots > 1:
         lines.append("두 발판과 두 문을 따로 연결할 수 있어요. 두 선은 서로 닿으면 안 돼요.")
     elif len(level.paint_gates) > 1:

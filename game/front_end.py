@@ -1,4 +1,4 @@
-"""그림 타이틀, 야근 코미디 프롤로그, 그림과 연결된 복구·조작 안내."""
+"""그림 타이틀과 야근 코미디 화면을 관리한다."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -7,9 +7,8 @@ from time import perf_counter
 import pico2d.pico2d as p
 
 from game.layout import WIDTH, HEIGHT
-from game.story import ENDING, ENDING_DURATIONS, MIDPOINT, MIDPOINT_DURATIONS, STORY, ComicPlayback, REVEAL_SECONDS
+from game.story import ENDING, ENDING_DURATIONS, MIDPOINT, MIDPOINT_DURATIONS, ComicPlayback
 from game.comic import COMIC_PAGES, draw_comic_page
-from game.blueprint_guide import draw_blueprint_guide
 from game.comic_effects import PANEL_BEATS
 from game.comic_motion import MOTION_IMAGES
 from game.story_audio import StoryAudio
@@ -79,7 +78,6 @@ class FrontEnd:
         }
         self.ending_return = "title"
         self.story_clock = None
-        self.guide_page = 0
         self.images = {}
         self.audio = audio if audio is not None else StoryAudio()
         self.title_elapsed = 0.0
@@ -159,7 +157,7 @@ class FrontEnd:
         if self.screen in self.comics:
             comic = self.active_comic
             next_label, back_label = {
-                "story": ("작업 안내", "타이틀로"),
+                "story": ("조작 연습", "타이틀로"),
                 "midpoint": ("5번 방으로", "건너뛰기"),
                 "ending": (self.ending_return_label, self.ending_return_label),
             }[self.screen]
@@ -171,21 +169,10 @@ class FrontEnd:
                        (80, bottom, 340, bottom + 48)),
             ]
             if self.screen == "story":
-                buttons.append(Button("controls", "건너뛰기", (1370, 876, 1540, 924)))
+                buttons.append(Button("practice", "건너뛰기", (1370, 876, 1540, 924)))
             buttons.append(Button("story_play", "다시 보기" if comic.finished else
                                   "자동재생" if comic.paused else "일시정지", (680, bottom + 4, 920, bottom + 46)))
             return tuple(buttons)
-        if self.screen == "controls":
-            next_label = "조작과 복귀"
-            if self.guide_page == 1:
-                next_label = "마력 배선 안내" if self.levels and self.levels[0].paint_plates else "1번 방 시작"
-            return (
-                Button("guide_next", next_label, (1260, 44, 1520, 100)),
-                Button("guide_back", "이전 안내" if self.guide_page else "이야기로", (80, 44, 340, 100)),
-            )
-        if self.screen == "blueprint_guide":
-            return (Button("start", "1번 방 시작", (1260, 44, 1520, 100)),
-                    Button("blueprint_back", "이전 안내", (80, 44, 340, 100)))
         return ()
 
     @property
@@ -210,14 +197,13 @@ class FrontEnd:
         if action == "title":
             self.screen = "title"
             self.comic.reset()
-            self.guide_page = 0
             self.title_elapsed = 0.0
         elif action in self.comics:
             self.screen = action
             self.active_comic.reset()
         elif action == "rooms":
             self.screen = "rooms"
-        elif action == "continue" or action.startswith("room:"):
+        elif action in ("practice", "continue") or action.startswith("room:"):
             self.screen = "playing"
         elif action == "midpoint_continue":
             self.screen = "playing"
@@ -227,7 +213,7 @@ class FrontEnd:
                 if self.screen == "midpoint":
                     self.screen, action = "playing", "midpoint_continue"
                 elif forward and self.screen == "story":
-                    self.screen, self.guide_page = "controls", 0
+                    self.screen, action = "playing", "practice"
                 else:
                     self.screen = comic_return
         elif action == "story_play":
@@ -235,27 +221,6 @@ class FrontEnd:
                 comic.reset()
             else:
                 comic.paused = not comic.paused
-        elif action == "controls":
-            self.screen, self.guide_page = "controls", 0
-        elif action == "guide_next":
-            if self.guide_page == 0:
-                self.guide_page = 1
-            elif self.levels and self.levels[0].paint_plates:
-                self.screen = "blueprint_guide"
-            else:
-                self.screen, action = "playing", "start"
-        elif action == "start":
-            self.screen = "playing"
-        elif action == "blueprint_back":
-            self.screen = "controls"
-        elif action == "guide_back":
-            if self.guide_page:
-                self.guide_page -= 1
-            else:
-                self.screen = "story"
-                self.comic.index = len(STORY) - 1
-                self.comic.elapsed = min(REVEAL_SECONDS, self.comic.duration)
-                self.comic.paused = True
         self.story_clock = perf_counter() if self.screen in self.comics else None
         if self.screen in self.comics:
             comic = self.active_comic
@@ -307,8 +272,6 @@ class FrontEnd:
                     return self.activate("midpoint_continue")
                 if self.screen == "ending":
                     return self.activate(self.ending_return)
-                if self.screen == "blueprint_guide":
-                    return self.activate("blueprint_back")
                 return self.activate("quit" if self.screen == "title" else "title")
             if self.screen in self.comics and event.key in (p.SDLK_LEFT, p.SDLK_RIGHT):
                 return self.activate("story_back" if event.key == p.SDLK_LEFT else "story_next")
@@ -336,10 +299,6 @@ class FrontEnd:
             view.centered(best_x, 841, "내 최고 기록", 16, MUTED)
             if show_minimum:
                 view.centered(1090, 841, "최단 횟수", 16, MUTED)
-        elif self.screen == "blueprint_guide":
-            draw_blueprint_guide(view)
-        else:
-            self.draw_controls(view)
         for index, button in enumerate(self.buttons):
             focused = index == self.selected
             fill = (52, 89, 76) if focused else (27, 43, 43)
@@ -369,74 +328,3 @@ class FrontEnd:
 
     def draw_title(self, view):
         draw_title(self.image, self.title_elapsed)
-
-    def draw_comic(self, page, image_name="story", *, footer_height=238):
-        atlas = self.image(image_name)
-        width, height = atlas.w // 2, atlas.h // 2
-        left = (page % 2) * width
-        bottom = (1 - page // 2) * height
-        # 같은 컷을 어둡게 확장한 배경 위에 원래 비율의 그림을 놓는다.
-        p.SDL_SetTextureColorMod(atlas.texture, 40, 52, 53)
-        try:
-            atlas.clip_draw(left, bottom, width, height, 800, 480, 1600, 1200)
-        finally:
-            p.SDL_SetTextureColorMod(atlas.texture, 255, 255, 255)
-        picture_height = HEIGHT - footer_height - 2
-        picture_width = picture_height * width / height
-        atlas.clip_draw(left, bottom, width, height, WIDTH / 2, HEIGHT - picture_height / 2,
-                        picture_width, picture_height)
-        panel(((WIDTH - picture_width) / 2 - 2, footer_height,
-               (WIDTH + picture_width) / 2 + 2, HEIGHT), (144, 119, 75), False)
-        # 스토리는 버튼 높이만 남겨 그림을 키우고, 작업 안내는 설명 공간을 확보한다.
-        panel((0, 0, WIDTH, footer_height), (14, 25, 28))
-        p.draw_line(80, footer_height - 1, 1520, footer_height - 1, *GOLD)
-
-    @staticmethod
-    def caption(view, title, first, second):
-        view.centered(800, 202, title, 32, GOLD)
-        view.centered(800, 158, first, 22, INK)
-        view.centered(800, 124, second, 22, INK)
-        view.centered(800, 28, "클릭 / Enter 선택     Tab 버튼 이동     Esc 타이틀", 13, MUTED)
-
-    @staticmethod
-    def page_mark(view, label, page, total):
-        panel((685, 918, 915, 952), (20, 35, 37))
-        view.centered(800, 935, f"{label}  ·  {page} / {total}", 16, GOLD)
-
-    @staticmethod
-    def key_hint(view, x, y, key, description):
-        view.centered(x, y, key, 22, TEAL)
-        view.centered(x, y - 34, description, 16, INK)
-
-    def draw_controls(self, view):
-        self.draw_comic(2 + self.guide_page)
-        self.page_mark(view, "작업 안내", self.guide_page + 1, 2)
-        if self.guide_page == 0:
-            self.caption(view, "당신은 던전의 수리공",
-                         "방마다 요구하는 함정과 병사를 모두 복구하세요.",
-                         "부품과 뼈는 하나씩 운반합니다. 같은 칸에서 E / Space로 작업하세요.")
-            view.centered(160, 837, "함정 복구", 32, GOLD)
-            view.item("part", 160, 725, 0.48)
-            view.centered(160, 669, "부품을 운반하고", 18, INK)
-            view.art.draw("trap_installed", 160, 553, 0.65)
-            view.centered(160, 503, "함정에 설치", 18, INK)
-            self.key_hint(view, 160, 414, "E / Space", "빈손으로 레버 가동")
-            view.centered(1440, 837, "병사 복구", 32, GOLD)
-            view.item("bone", 1440, 725, 0.48)
-            view.centered(1440, 669, "뼈 묶음 2개를 작업대로", 18, INK)
-            view.art.draw("soldier_deployed", 1440, 515, 0.46)
-            view.centered(1440, 465, "병사로 조립한 뒤", 18, INK)
-            self.key_hint(view, 1440, 384, "E / Space", "초소에 배치")
-        else:
-            self.caption(view, "돌아올 길까지가 복구입니다",
-                         "가동한 함정과 배치한 병사는 길을 막습니다. 빈손으로 출구에 돌아오세요.",
-                         "길이 막히면 R로 방을 다시 시작하세요.")
-            view.centered(160, 837, "이동과 작업", 32, GOLD)
-            self.key_hint(view, 160, 745, "좌클릭", "목표 칸까지 이동")
-            self.key_hint(view, 160, 636, "WASD / 방향키", "한 칸 이동")
-            self.key_hint(view, 160, 527, "우클릭", "자동 이동 취소")
-            self.key_hint(view, 160, 418, "E / Space", "현재 칸에서 작업")
-            view.centered(1440, 837, "차근차근 복구", 32, GOLD)
-            self.key_hint(view, 1440, 745, "E / Space", "빈 바닥에 내려놓기")
-            self.key_hint(view, 1440, 636, "새 장치", "연속 반사 · 잔해 · 인부")
-            self.key_hint(view, 1440, 527, "R", "현재 방 다시 시작")

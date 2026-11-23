@@ -86,21 +86,21 @@ def palace_actions():
 
 
 class BlueprintGuideTests(unittest.TestCase):
-    def test_onboarding_opens_the_skill_screen_before_room_one(self):
+    def test_opening_reaches_practice_and_room_one_explains_wiring(self):
         front = FrontEnd(audio=Mock())
-        front.levels = blueprint_rooms(load_levels())
-        front.activate("controls")
+        front.activate("story")
         enter = SimpleNamespace(type=p.SDL_KEYDOWN, key=p.SDLK_RETURN)
-        escape = SimpleNamespace(type=p.SDL_KEYDOWN, key=p.SDLK_ESCAPE)
+        while front.comic.advance():
+            pass
+        self.assertEqual(front.buttons[0].label, "조작 연습")
+        self.assertEqual(front.handle(enter), "practice")
+        self.assertEqual(front.screen, "playing")
 
-        front.handle(enter)
-        self.assertEqual(front.buttons[0].label, "마력 배선 안내")
-        self.assertNotEqual(front.handle(enter), "start")
-        self.assertEqual(front.screen, "blueprint_guide")
-        front.handle(escape)
-        self.assertEqual((front.screen, front.guide_page), ("controls", 1))
-        front.handle(enter)
-        self.assertEqual(front.handle(enter), "start")
+        level = blueprint_rooms(load_levels())[0]
+        lesson = next(lesson for lesson in device_introductions([level])[level.id]
+                      if lesson.kind == "routed_wiring")
+        self.assertIn("B로 도면을 열고", lesson.instruction)
+        self.assertIn("Enter", lesson.instruction)
 
     def test_pause_menu_reopens_the_skill_screen_and_returns_to_menu(self):
         menu = PlayMenu()

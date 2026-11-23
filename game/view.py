@@ -28,6 +28,7 @@ from game.tutorial import device_introductions, first_room_hint
 from game.mechanics import fixed_devices, mirror_axis, mirror_cells, trace_magic, wire_obstructions
 from game.optics import TOPDOWN_SOURCE_REACH, trace_display_magic
 from game.play_menu import PlayClock, PlayMenu
+from game.practice_room import BOARD_VIEWPORT, GUIDE_BOUNDS, PRACTICE_ID, PRACTICE_ROOM, START_BUTTON, draw_guide
 from game.stage_feedback import StageFeedback
 from game.receiver_feedback import ReceiverFeedback
 from game.play_audio import PlayAudio
@@ -154,6 +155,8 @@ class View:
 
     def projection(self, level):
         if self.top_down:
+            if level.id == PRACTICE_ID:
+                return TopDownBoard(level.width, level.height, viewport=BOARD_VIEWPORT)
             return TopDownBoard.fit(level.width, level.height, level.walls, tutorial=level.id == "stage_01")
         return IsoBoard(level.width, level.height)
 
@@ -216,6 +219,8 @@ class View:
         return target if instant else amount
 
     def link_glow(self, game, link, highlighted, now):
+        if game.level.id == PRACTICE_ID:
+            return 0.0
         if self.link_glow_game is not game:
             self.link_glow_game = game
             self.link_glow_motions.clear()
@@ -844,6 +849,10 @@ class View:
         """UI는 제외하고 앞에 그려진 물체부터 검사한 뒤 바닥 칸을 고른다."""
         if not BOARD_BOTTOM < y < BOARD_TOP:
             return None
+        if game.level.id == PRACTICE_ID:
+            left, bottom, right, top = GUIDE_BOUNDS
+            if left <= x <= right and bottom <= y <= top:
+                return None
         left, bottom, right, top = TUTORIAL_PANEL
         if self.tutorial_visible and left <= x <= right and bottom <= y <= top:
             return None
@@ -1785,6 +1794,9 @@ class View:
             self.navigation.cancel()
         self.draw_room_backdrop(game)
         self.board(game)
+        if game.level.id == PRACTICE_ID:
+            draw_guide(self, game)
+            return
         if game.state.recording and game.state.replay_workers:
             draw_recording_progress(game, self.projection(game.level), self.echo_motion, self.now())
         self.tutorial_overlay(game)
@@ -1818,10 +1830,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         track_progress = False
         saved_clear = None
 
-        def select_room(new_index, *, replay_intro=False):
-            nonlocal game, index
-            index = new_index
-            game = Game(levels[index], keep_history=False)
+        def enter_level(level, *, replay_intro=False):
+            nonlocal game
+            game = Game(level, keep_history=False)
+            view.top_down = top_down or level.id == PRACTICE_ID
             if replay_intro:
                 play_menu.introduced_rooms.discard(game.level.id)
             view.reset_player()
@@ -1831,7 +1843,15 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             view.mouse_position = None
             view.inspected = None
 
+        def select_room(new_index, *, replay_intro=False):
+            nonlocal index
+            index = new_index
+            enter_level(levels[index], replay_intro=replay_intro)
+
         def next_room():
+            if game.level.id == PRACTICE_ID:
+                select_room(0)
+                return
             if index + 1 == len(levels):
                 front_end.ending_return = "rooms" if feedback.replay else "title"
                 feedback.replay = False
@@ -1878,7 +1898,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     view.audio.play_ui("paper_close")
                 blueprint_editor = None
             if front_end.screen == "playing":
-                play_menu.offer(game, view, intro_pages=introductions[game.level.id])
+                play_menu.offer(game, view, intro_pages=introductions.get(game.level.id, ()))
             screen_changed = False
             for event in p.get_events():
                 if event.type == p.SDL_QUIT:
@@ -1900,9 +1920,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         view.audio.menu(result, selection, front_end.selected)
                     if result == "quit":
                         running = False
-                    elif result == "start":
+                    elif result == "practice":
                         play_menu.introduced_rooms.clear()
-                        select_room(0)
+                        enter_level(PRACTICE_ROOM)
                         track_progress = progress is not None
                         feedback.replay = False
                     elif result == "continue":
@@ -1967,11 +1987,13 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         if view.navigation.active:
                             game.message = "자동 이동을 취소했습니다."
                             view.navigation.cancel()
-                        elif not game.state.cleared:
+                        elif not game.state.cleared and game.level.id != PRACTICE_ID:
                             view.inspect_cell(game, view.pick_cell(game, *view.mouse_position))
                     elif event.button == p.SDL_BUTTON_LEFT:
                         if game.state.cleared:
-                            if feedback.next_button(index, len(levels), replay=feedback.replay).contains(view.mouse_position):
+                            button = (START_BUTTON if game.level.id == PRACTICE_ID else
+                                      feedback.next_button(index, len(levels), replay=feedback.replay))
+                            if button.contains(view.mouse_position):
                                 view.audio.play_ui("ui_confirm")
                                 view.audio.reset()
                                 next_room()
@@ -2028,7 +2050,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             view.audio.play_ui("bump", cooldown=.24)
             # 이미 보간 중인 한 칸이 끝난 뒤에만 다음 자동 이동을 실행한다.
             if front_end.screen == "playing":
-                play_menu.offer(game, view, intro_pages=introductions[game.level.id])
+                play_menu.offer(game, view, intro_pages=introductions.get(game.level.id, ()))
             now = view.now()
             front_end.update(perf_counter())
             if running:
@@ -2050,7 +2072,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             if blueprint_editor is not None:
                 blueprint_editor.draw(view, game)
             elif front_end.screen == "playing":
-                if (track_progress or feedback.replay) and game.state.cleared and saved_clear is not game.state:
+                practice = game.level.id == PRACTICE_ID
+                if (progress is not None and not practice and (track_progress or feedback.replay)
+                        and game.state.cleared and saved_clear is not game.state):
                     progress.complete(game.level.id, game.state.moves)
                     saved_clear = game.state
                 feedback.update(game, now)
@@ -2058,7 +2082,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 view.draw(game, index, len(levels))
                 if play_menu.active:
                     play_menu.draw(view, game)
-                else:
+                elif not practice:
                     if game.level.paint_plates and not (game.failed or game.state.cleared):
                         view.blueprint_status(game)
                     feedback.draw(view, game, index, len(levels))

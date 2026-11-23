@@ -4,16 +4,21 @@ import argparse
 from collections import deque
 import ctypes
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import pico2d.pico2d as p
 
 from game import view
+from game.blueprint_rooms import blueprint_rooms
 from game.front_end import FrontEnd
 from game.comic import dialogue_bounds, DIALOGUE_SIZE
 from game.story import STORY
 from game.levels import load_levels
 from game.model import Game
+from game.practice_room import GUIDE_BOUNDS, PRACTICE_ID, PRACTICE_ROOM, START_BUTTON
+from game.progress import Progress
+from game.tutorial import device_introductions
 from tests.test_game import SOLUTIONS
 
 
@@ -148,21 +153,22 @@ def main():
         ([p.SDLK_SPACE], "story:3", 0, "story-04"),
         ([p.SDLK_LEFT], "story:2", 0, None),
         ([p.SDLK_RIGHT], "story:3", 0, None),
-        ([p.SDLK_RETURN], "controls:0", 0, "repair-guide"),
-        ([p.SDLK_d, p.SDLK_e, p.SDLK_r, p.SDLK_6, p.SDLK_F2], "controls:0", 0, None),
-        ([("left", 1390, 72)], "controls:1", 0, "controls"),
-        ([("left", 210, 72)], "controls:0", 0, None),
-        ([("left", 210, 72)], "story:3", 0, None),
-        ([p.SDLK_ESCAPE], "title", 0, None),
-        ([p.SDLK_TAB, p.SDLK_UP, p.SDLK_RETURN, p.SDLK_RETURN], "story:0", 0, None),
-        ([("left", 1460, 900)], "controls:0", 0, None),
-        ([p.SDLK_ESCAPE], "title", 0, None),
-        ([p.SDLK_SPACE], "story:0", 0, None),
-        ([("left", 210, 72)], "title", 0, None),
-        ([p.SDLK_RETURN], "story:0", 0, None),
-        ([("left", 1460, 900)], "controls:0", 0, None),
-        ([p.SDLK_RETURN], "controls:1", 0, None),
-        ([("left", 1390, 72), p.SDLK_d], "playing:device", 0, None),
+        ([p.SDLK_RETURN, p.SDLK_d], "playing", 0, "practice-topdown", PRACTICE_ID),
+        ([("left", 820, 800), p.SDLK_e], "playing", 0, None, PRACTICE_ID),
+        ([p.SDLK_LEFT], "playing", 1, None, PRACTICE_ID),
+        ([p.SDLK_d], "playing", 2, None, PRACTICE_ID),
+        ([p.SDLK_ESCAPE, p.SDLK_s], "playing:pause", 2, None, PRACTICE_ID),
+        ([p.SDLK_ESCAPE], "playing", 2, None, PRACTICE_ID),
+        ([p.SDLK_r, p.SDLK_s], "playing", 0, None, PRACTICE_ID),
+        (["exit"], "playing", 1, None, PRACTICE_ID),
+        ([("right", 800, 500)], "playing", 1, None, PRACTICE_ID),
+        ([], "playing", 1, None, PRACTICE_ID),
+        ([p.SDLK_r], "playing", 0, None, PRACTICE_ID),
+        (["exit"], "playing", 1, None, PRACTICE_ID),
+        ([p.SDLK_z], "playing", 2, None, PRACTICE_ID),
+        ([p.SDLK_BACKSPACE], "playing", 3, None, PRACTICE_ID),
+        ([], "playing", 3, "practice-exit", PRACTICE_ID),
+        ([p.SDLK_SPACE, p.SDLK_d], "playing:device", 0, None),
         ([p.SDLK_ESCAPE], "playing", 0, None),
         ([], "playing", 0, None),
         ([p.SDLK_d], "playing", 1, None),
@@ -184,17 +190,18 @@ def main():
         (["close"], "playing", 0, None),
     ])
     original_events, original_update = p.get_events, p.update_canvas
-    current = None
+    current, now = None, 0
 
     def skip_logos():
         steps.extend([([p.SDLK_SPACE], "logo", 0, None),
                       ([p.SDLK_RETURN], "title", 0, None)])
 
     def events():
-        nonlocal current
+        nonlocal current, now
         # 창을 다시 열 때 발생하는 실제 마우스 이동이 버튼 포커스를 바꾸지 않게 한다.
         original_events()
         current = steps.popleft()
+        now += .25
         for value in current[0]:
             event = p.SDL_Event()
             window = p.SDL_GetWindowID(p.window)
@@ -205,7 +212,13 @@ def main():
                 event.key.windowID, event.key.state = window, p.SDL_PRESSED
                 event.key.repeat, event.key.keysym.sym = 0, value
             else:
-                kind, x, y = value
+                if value == "exit":
+                    display, game = displays[-1], games[-1]
+                    x, y = map(round, display.projection(game.level).screen(game.level.exit))
+                    assert display.pick_cell(game, x, y) == game.level.exit
+                    kind = "left"
+                else:
+                    kind, x, y = value
                 event.type = p.SDL_MOUSEBUTTONDOWN
                 event.button.windowID, event.button.state = window, p.SDL_PRESSED
                 event.button.button = p.SDL_BUTTON_LEFT if kind == "left" else p.SDL_BUTTON_RIGHT
@@ -222,18 +235,34 @@ def main():
         actual = menu.screen
         if actual == "story":
             actual += f":{menu.story_page}"
-            assert menu.buttons[0].label == ("작업 안내" if menu.story_page == len(STORY) - 1 else "다음 컷")
-        elif actual == "controls":
-            actual += f":{menu.guide_page}"
-        elif actual == "playing" and play_menus[-1].mode == "device":
-            actual += ":device"
+            assert menu.buttons[0].label == ("조작 연습" if menu.story_page == len(STORY) - 1 else "다음 컷")
+        elif actual == "playing" and play_menus[-1].active:
+            actual += f":{play_menus[-1].mode}"
         assert actual == screen, (actual, screen, current[0])
-        assert games[-1].state.moves == moves, (games[-1].state.moves, moves)
-        assert games[-1].level.id == (room[0] if room else "stage_01")
+        game = games[-1]
+        assert game.state.moves == moves, (current[0], game.state.moves, moves)
+        assert game.level.id == (room[0] if room else "stage_01")
+        assert not game.history
+        if menu.progress:
+            assert PRACTICE_ID not in menu.progress.completed
         if menu.screen == "playing":
             display = displays[-1]
             assert display.tutorial_hidden == (actual == "playing:device")
-            if room and room[0] != "stage_01":
+            if game.level.id == PRACTICE_ID:
+                assert display.top_down
+                assert game.level is PRACTICE_ROOM and game.level.action_limit is None
+                assert not (game.state.items or game.state.rubble or game.level.gates or game.level.traps)
+                assert game.state.cleared == (game.state.player == game.level.exit)
+                if moves == 0:
+                    assert game.state.player == PRACTICE_ROOM.start
+                elif current[0] == [p.SDLK_LEFT]:
+                    assert game.state.player == (2, 4)
+                elif current[0] == [p.SDLK_d]:
+                    assert game.state.player == PRACTICE_ROOM.start
+                left, bottom, right, top = GUIDE_BOUNDS
+                assert display.pick_cell(game, (left + right) // 2, (bottom + top) // 2) is None
+                assert display.tutorial is None and display.action_badge_bounds is None
+            elif game.level.id != "stage_01":
                 assert display.tutorial is None
             else:
                 expected_step = 1 + sum(moves >= step for step in (1, pickup, install, activate))
@@ -245,19 +274,20 @@ def main():
                     assert target == display.tutorial.target
                     assert display.pick_cell(games[-1], (left + right) / 2, (bottom + top) / 2) == target
         if args.capture_dir and filename:
-            if screen == "playing":
-                # 기록용 PNG는 걸음 보간이 끝난 위치를 보여 준다.
-                p.SDL_Delay(200)
-                displays[-1].draw(games[-1], 0, len(load_levels()))
             capture(args.capture_dir / f"{filename}.png")
         original_update()
 
-    with patch.object(view, "Game", ObservedGame), patch.object(view, "FrontEnd", ObservedFrontEnd), \
+    with TemporaryDirectory() as folder, \
+            patch.object(view, "Game", ObservedGame), patch.object(view, "FrontEnd", ObservedFrontEnd), \
             patch.object(view, "PlayMenu", ObservedPlayMenu), \
+            patch.object(view, "perf_counter", side_effect=lambda: now), \
             patch.object(view.View, "__init__", initialize), patch.object(p, "get_events", events), \
             patch.object(view.View, "text", checked_text), patch.object(p, "update_canvas", update):
-        view.run(load_levels())
+        levels = load_levels()
+        progress = Progress(Path(folder) / "progress.json", levels)
+        view.run(levels, top_down=True, progress=progress)
         assert not steps
+        assert progress.records == {"stage_01": len(first_route)}
         # 타이틀 종료 버튼과 키보드 시작, 전환 직후 창 닫기도 실제 루프로 검사한다.
         for scenario in (
             [([p.SDLK_DOWN, p.SDLK_RETURN], "title", 0, None)],
@@ -265,20 +295,40 @@ def main():
             [([p.SDLK_ESCAPE], "title", 0, None)],
             [([p.SDLK_RETURN, "close"], "story:0", 0, None)],
             [([p.SDLK_RETURN], "story:0", 0, None), (["close"], "story:0", 0, None)],
-            [([p.SDLK_RETURN], "story:0", 0, None),
-             ([p.SDLK_DOWN, p.SDLK_DOWN, p.SDLK_RETURN], "controls:0", 0, None),
-             ([p.SDLK_RETURN], "controls:1", 0, None), ([p.SDLK_RETURN], "playing:device", 0, None),
-             (["close"], "playing:device", 0, None)],
         ):
             current = None
             skip_logos()
             steps.extend(scenario)
             view.run(load_levels())
             assert not steps
-        for index, level in enumerate(load_levels()):
+        current = None
+        skip_logos()
+        left, bottom, right, top = START_BUTTON.bounds
+        steps.extend([
+            ([p.SDLK_RETURN], "story:0", 0, None),
+            ([("left", 1460, 900), p.SDLK_e], "playing", 0, None, PRACTICE_ID),
+            ([p.SDLK_UP, p.SDLK_UP, p.SDLK_UP, p.SDLK_SPACE], "playing", 3, None, PRACTICE_ID),
+            ([("left", (left + right) // 2, (bottom + top) // 2), p.SDLK_d], "playing:device", 0, None),
+            (["close"], "playing:device", 0, None),
+        ])
+        view.run(blueprint_rooms(levels), top_down=True)
+        assert not steps
+        assert play_menus[-1].room.level.paint_plates
+        assert any(lesson.kind == "routed_wiring" for lesson in play_menus[-1].pages)
+
+        current = None
+        skip_logos()
+        steps.extend([
+            ([p.SDLK_RETURN], "playing:device", 0, None, "stage_02"),
+            (["close"], "playing:device", 0, None, "stage_02"),
+        ])
+        view.run(levels, progress=progress)
+        assert not steps
+        briefings = device_introductions(levels)
+        for index, level in enumerate(levels):
             current = None
             skip_logos()
-            has_guide = level.id != "stage_03"
+            has_guide = bool(briefings[level.id])
             steps.extend([
                 ([p.SDLK_0, p.SDLK_9], "title", 0, None),
                 ([p.SDLK_1 + index, p.SDLK_d, p.SDLK_SPACE],
@@ -287,7 +337,7 @@ def main():
             if has_guide:
                 steps.append(([p.SDLK_ESCAPE], "playing", 0, None, level.id))
             steps.append((["close"], "playing", 0, None, level.id))
-            view.run(load_levels())
+            view.run(levels)
             assert not steps
             assert games[-1].state == Game(level).state and not games[-1].history
         # A shortcut for a room absent from the supplied level list must be ignored.
@@ -297,13 +347,12 @@ def main():
             ([p.SDLK_6], "title", 0, None),
             ([p.SDLK_2, "close"], "playing:device", 0, None, "stage_02"),
         ])
-        view.run(load_levels()[:2])
+        view.run(levels[:2])
         assert not steps
     assert all(not menu.images for menu in menus)
     check_tutorial_timing(load_levels())
-    print("Native onboarding smoke OK: illustrated title, four sequential comic panels, two guides, back/skip/replay, glyphs and balloon bounds, "
-          "input isolation, all five tutorial steps, timer/pause, target picking, "
-          "undo/restart, first clear, next room, title shortcuts 1-8, invalid shortcut isolation, Escape.")
+    print("Native onboarding smoke OK: four comic panels, top-down practice, keyboard and click movement, "
+          "pause and restart, Z/Backspace ignored, exit by Space or click, numbered rooms and saved progress.")
 
 
 if __name__ == "__main__":
