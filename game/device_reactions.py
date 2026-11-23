@@ -71,13 +71,15 @@ class DeviceReactions:
                 gust += sin(age * 21) * falloff
         return max(-1, min(1, gust))
 
-    def draw(self, board, level, now):
+    def draw(self, board, level, now, *, visible=None):
         self.bursts = {(kind, pos): burst for (kind, pos), burst in self.bursts.items()
                        if now - burst.began < REACTIONS[kind][1] + (REACTIONS[kind][2] - 1) * STEP_DELAY}
         if not self.bursts:
             return
         with alpha_blend():
             for (kind, (x, y)), burst in self.bursts.items():
+                if visible is not None and (x, y) not in visible:
+                    continue
                 color, duration, reach = REACTIONS[kind]
                 for dx, dy in burst.directions:
                     if kind in FLOOR_DUST:

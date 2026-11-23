@@ -16,7 +16,7 @@ from game.mechanics import mirror_cells
 from game.play_effects import alpha_blend, beam_contacts, trap_motion
 from game.scenery import draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
-from game.topdown_terrain import Light, draw_section_boundary, draw_shadows, draw_terrain, materials_for
+from game.topdown_terrain import Light, draw_room_shade, draw_shadows, draw_terrain, materials_for
 from game.worker_animation import blueprint_pose
 from game.worker_view import ECHO_COLOR, draw_echo_trail, draw_echo_turn, draw_skeleton_worker, pressed_worker_seals
 
@@ -77,6 +77,13 @@ FEATURE_DEVICES = frozenset({"mirror_base", "recording_plate", "recording_plate_
 def outline_strength(lighting, *, emphasized=False):
     resting = .68 if emphasized else .24
     return resting + (1 - resting) * (lighting.strength if lighting else 0)
+
+
+def gate_angle(walls, pos):
+    x, y = pos
+    across_x = sum(cell in walls for cell in ((x - 1, y), (x + 1, y)))
+    across_y = sum(cell in walls for cell in ((x, y - 1), (x, y + 1)))
+    return 0 if across_x > across_y else pi / 2
 
 
 class TopDownArt:
@@ -283,6 +290,10 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     if section:
         entries = {pos: entry for pos, entry in entries.items() if pos in section.devices}
         mirror_positions = {pos: shown for pos, shown in mirror_positions.items() if pos in section.devices}
+        beam_segments = section.beam_segments(beam_segments)
+        rubble_contacts = [(start, end) for start, end in rubble_contacts
+                           if tuple(map(round, end)) in section.floor]
+        powered = powered & section.devices
     compact_scale = COMPACT_DEVICE_SCALES.get(stage)
     worker_destinations = {seal for station, (seals, _) in level.echo_links.items()
                            if station in level.replay_workers for seal in seals.values()}
@@ -300,11 +311,6 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     sprites = WORKSHOP_SPRITES if workshop else ROOM_SPRITES
     props, prop_lights, recesses = room_props(scene)
     lights = room_lights(level, prop_lights, powered, ready)
-    if section:
-        props = [(sprite, pos, scale) for sprite, pos, scale in props
-                 if tuple(map(round, pos)) in section.walls]
-        recesses = {pos: direction for pos, direction in recesses.items() if pos in section.walls}
-        lights = tuple(light for light in lights if tuple(map(round, light.position)) in section.floor)
     player = view.player_position(state.player, now)
     rubble = {pos: view.rubble_pose(game, pos, now) for pos in sorted(state.rubble)}
     items = state.items
@@ -349,20 +355,17 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
 
     background = room_background(scene)
     materials = materials_for(stage)
-    draw_terrain(art, board, level, materials, lights, background, now, recesses,
-                 visible_floor=section.floor if section else None)
-    view.device_reactions.draw(board, level, now)
+    draw_terrain(art, board, level, materials, lights, background, now, recesses)
+    if not section:
+        view.device_reactions.draw(board, level, now)
     draw_rubble_track(board, level.rubble_track)
-    draw_echo_trail(game, board)
-    gate_angles = {}
+    if not section:
+        draw_echo_trail(game, board)
+    gate_angles = {pos: gate_angle(level.walls, pos) for pos in level.gates if pos not in level.hinged_gates}
     for pos, (sprite, _, _) in entries.items():
         if pos in level.hinged_gates:
             continue
         if pos in level.gates:
-            x, y = pos
-            across_x = sum(cell in level.walls for cell in ((x - 1, y), (x + 1, y)))
-            across_y = sum(cell in level.walls for cell in ((x, y - 1), (x, y + 1)))
-            gate_angles[pos] = 0 if across_x > across_y else pi / 2
             if compact_scale:
                 continue
         elif sprite not in MOUNTED_DEVICES or pos in outlets:
@@ -391,6 +394,14 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         view.room_atmosphere.draw(sprite, x, y, prop_size, now, top_down=True, gust=gust)
 
     view.room_debris.draw(board, now)
+    if section:
+        # 바깥 구역에도 문과 통로의 형태를 남긴다. 장치 표시는 현재 구역에 그린다.
+        for pos in gate_angles.keys() - entries.keys():
+            art.draw_gate(*board.screen(pos), size * .96, gate_openings[pos], gate_angles[pos],
+                          frame_depth=.76, opacity=.64)
+        draw_room_shade(board, player, background)
+        view.device_reactions.draw(board, level, now, visible=section.floor)
+        draw_echo_trail(game, board, visible=section.floor)
     for pos, (sprite, _, color) in entries.items():
         sx, sy = board.screen(mirror_positions.get(pos, pos))
         asset = sprites.get(sprite, sprite)
@@ -541,7 +552,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
 
     view.chute_feedback.draw(board, now, top_down=True)
     view.work_feedback.draw(board, now)
-    draw_echo_turn(game, board, view.echo_motion, now)
+    draw_echo_turn(game, board, view.echo_motion, now, visible=section.floor if section else None)
     for start, end in beam_segments:
         x1, y1 = board.screen(start)
         x2, y2 = board.screen(end)
@@ -560,12 +571,13 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         if progress < 1:
             p.draw_circle(sx, sy, max(2, round(size * (.26 + progress * .16))), *VIOLET, filled=False)
 
-    if not preview and paper is None and level.paint_plates:
-        view.draw_circuits(game, board)
-    if section:
-        draw_section_boundary(board, section, background)
     if preview or paper is not None:
         return paper
+    if level.paint_plates:
+        if section:
+            view.circuit_feedback.draw(game, board, view.field_art, now, visible=section.floor)
+        else:
+            view.draw_circuits(game, board)
     details = {pos: (label, color) for pos, (_, label, color) in entries.items()}
     if level.sources:
         details.update({pos: ("차광 블록", GOLD) for pos in rubble})

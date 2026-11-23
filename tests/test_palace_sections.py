@@ -36,3 +36,15 @@ class PalaceSectionTests(TestCase):
         self.assertNotIn((11, 2), second.floor)
         self.assertNotIn((2, 3), second.floor)
         self.assertIsNone(palace_section(self.levels[-2], self.levels[-2].start))
+
+    def test_work_sections_share_the_same_camera(self):
+        board = palace_section(self.palace, self.palace.start).board
+        for section in set(sections().values()):
+            self.assertIs(section.board, board)
+
+    def test_beams_show_only_the_local_span_without_straightening(self):
+        central = palace_section(self.palace, self.palace.start)
+        self.assertEqual(list(central.beam_segments((((4, 5), (4, 9)),))),
+                         [((4, 5), (4, 7.5))])
+        self.assertEqual(list(central.beam_segments((((3, 5), (6, 8)),))),
+                         [((3, 5), (4.5, 6.5))])

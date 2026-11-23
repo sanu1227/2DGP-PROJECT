@@ -293,7 +293,7 @@ def draw_echo_marks(game, board):
     draw_echo_trail(game, board)
 
 
-def draw_echo_trail(game, board):
+def draw_echo_trail(game, board, *, visible=None):
     state = game.state
     if state.recording:
         pos = state.recording.origin
@@ -302,7 +302,8 @@ def draw_echo_trail(game, board):
             dx, dy = DIRECTIONS[action]
             target = pos[0] + dx, pos[1] + dy
             color = STEP_COLOR if index == len(inputs) - 1 else ECHO_COLOR
-            draw_step_arrow(board, pos, target, color)
+            if visible is None or (pos in visible and target in visible):
+                draw_step_arrow(board, pos, target, color)
             pos = target
 
 
@@ -317,23 +318,25 @@ def draw_step_arrow(board, source, target, color, *, tip_at=.62):
         p.draw_line(x, y, x - (dx + side * dy) * size, y - (dy - side * dx) * size, *color)
 
 
-def draw_echo_turn(game, board, motion, now):
+def draw_echo_turn(game, board, motion, now, *, visible=None):
     echo = game.state.echo
     if echo is None:
         return
     seals, _ = game.level.echo_links[echo.origin]
     for gate, seal in seals.items():
         if game.echo_pressed(gate):
-            if seal not in game.level.plates:
+            if seal not in game.level.plates and (visible is None or seal in visible):
                 x, y = board.screen(seal)
                 ring(x, y, board.half_width * .43, SEAL_COLOR, 230)
+            if visible is not None and gate not in visible:
+                continue
             x, y = board.screen(gate)
             extent = board.half_width * .37
             for side in (-1, 1):
                 edge = x + side * extent
                 p.draw_line(edge, y - 5, edge, y + 5, *SEAL_COLOR)
                 p.draw_line(edge, y + 5, edge - side * 4, y + 5, *SEAL_COLOR)
-    if echo.just_stepped and motion.game is game and motion.motion:
+    if echo.just_stepped and motion.game is game and motion.motion and (visible is None or echo.position in visible):
         dx, dy = DIRECTIONS[motion.direction]
         x, y = echo.position
         draw_step_arrow(board, (x - dx, y - dy), echo.position, STEP_COLOR, tip_at=.8)

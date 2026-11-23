@@ -74,7 +74,7 @@ class CircuitFeedback:
                     new_blocks[pos] = self.blocked_at[pos]
         self.connected_at, self.blocked_at = new_connections, new_blocks
 
-    def draw(self, game, board, art, now):
+    def draw(self, game, board, art, now, *, visible=None):
         level, state = game.level, game.state
         hinges = level.hinged_gates if isinstance(board, TopDownBoard) else {}
 
@@ -94,8 +94,10 @@ class CircuitFeedback:
                 live = game.gate_status(wire.gate, state) == "open"
                 signal = (AMBER, TEAL)[index % 2]
                 color = signal if live else DIM
-                self.draw_wire(wire, point, color, live, obstructions, now)
+                self.draw_wire(wire, point, color, live, obstructions, now, visible=visible)
                 for cell in obstructions:
+                    if visible is not None and cell not in visible:
+                        continue
                     x, y = point(cell)
                     socket(art, (x, y), size, "break", RED)
                     age = now - self.blocked_at.get(cell, now - 1)
@@ -107,13 +109,17 @@ class CircuitFeedback:
                             p.draw_line(px, py, px + cos(angle) * 4, py + sin(angle) * 4,
                                         *RED, round(192 * (1 - age / .40)))
             for cell in level.paint_plates:
+                if visible is not None and cell not in visible:
+                    continue
                 pressed = game.plate_pressed(cell)
                 socket(art, point(cell), size, "plate", TEAL if pressed else AMBER, pressed)
             for cell in level.paint_gates:
+                if visible is not None and cell not in visible:
+                    continue
                 opened = game.gate_status(cell) == "open"
                 socket(art, point(cell), size, "gate", TEAL if opened else AMBER, opened)
 
-    def draw_wire(self, wire, point, color, live, obstructions, now):
+    def draw_wire(self, wire, point, color, live, obstructions, now, *, visible=None):
         began = self.connected_at.get(wire)
         pulse = None
         if live:
@@ -122,6 +128,8 @@ class CircuitFeedback:
         elif began is not None and 0 <= now - began < wire.length / 10 and not obstructions:
             pulse = (now - began) * 10
         for index, (start, end) in enumerate(zip(wire.path, wire.path[1:])):
+            if visible is not None and (start not in visible or end not in visible):
+                continue
             a, b = point(start), point(end)
             left = .22 if start in obstructions else 0
             right = .78 if end in obstructions else 1
