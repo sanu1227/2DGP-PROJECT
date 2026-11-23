@@ -171,6 +171,6 @@ def first_room_hint(game: Game) -> TutorialHint | None:
         if state.player == target:
             return TutorialHint(2, "부품 줍기", "부품 위에서 E를 누르세요.",
                                 target, "E / Space")
-        return TutorialHint(1, "부품까지 이동", "부품 클릭 또는 WASD / 방향키",
+        return TutorialHint(1, "부품까지 이동", "WASD / 방향키로 이동",
                             target, "부품으로 이동")
     return None

@@ -19,7 +19,7 @@ from tests.test_game import SOLUTIONS
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--top-down", action="store_true", help="탑다운 화면과 부품 클릭도 검사")
+    parser.add_argument("--top-down", action="store_true", help="탑다운 화면으로 검사")
     args = parser.parse_args()
     levels = load_levels()
     games = []
@@ -39,7 +39,7 @@ def main():
     def expect_room(stage):
         expect(0, stage=stage)
         display = displays[-1]
-        assert display.motion is None and not display.navigation.active
+        assert display.motion is None
         assert not games[-1].history
         assert games[-1].state.player == levels[stage].start
         assert not display.show_coordinates
@@ -82,7 +82,7 @@ def main():
         (p.SDLK_SPACE, lambda: expect(0)),
         (p.SDLK_F2, lambda: expect_coordinates(True)),
         (p.SDLK_F2, lambda: expect_coordinates(False)),
-        ("click_part" if args.top_down else p.SDLK_d, lambda: expect(1)),
+        (p.SDLK_d, lambda: expect(1)),
         (p.SDLK_e, lambda: expect(2, "part")),
         (p.SDLK_q, lambda: expect(2, "part")),  # Removed key must not drop or consume a turn.
         (p.SDLK_b, lambda: expect(2, "part")),
@@ -133,15 +133,7 @@ def main():
         for queued_key in key if isinstance(key, tuple) else (key,):
             event = p.SDL_Event()
             window_id = p.SDL_GetWindowID(p.window)
-            if queued_key == "click_part":
-                display, game = displays[-1], games[-1]
-                part = next(pos for pos, kind in game.state.items.items() if kind == "part")
-                x, y = display.projection(game.level).screen(part)
-                assert display.pick_cell(game, x, y) == part
-                event.type, event.button.windowID = p.SDL_MOUSEBUTTONDOWN, window_id
-                event.button.button, event.button.state = p.SDL_BUTTON_LEFT, p.SDL_PRESSED
-                event.button.x, event.button.y = round(x), round(view.HEIGHT - 1 - y)
-            elif queued_key == "close":
+            if queued_key == "close":
                 event.type = p.SDL_QUIT
             else:
                 if isinstance(queued_key, str) and queued_key.startswith("push_"):

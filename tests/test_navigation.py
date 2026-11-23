@@ -1,13 +1,13 @@
-"""Click paths remain ordinary, reversible grid actions even when devices change."""
+"""Board picking and path checks use the same grid as keyboard movement."""
 
 from copy import deepcopy
 from dataclasses import replace
 import unittest
 
 from game.layout import BOARD_BOTTOM, BOARD_TOP, TUTORIAL_PANEL, WIDTH
-from game.levels import DIRECTIONS, load_levels, neighbors
+from game.levels import load_levels
 from game.model import Game
-from game.navigation import ClickNavigator, IsoBoard, TopDownBoard, find_path
+from game.navigation import IsoBoard, TopDownBoard, find_path
 from tests.test_devices import load_stage, plate_stage
 from tests.test_game import make_level
 
@@ -82,7 +82,7 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual(game.state, before)
         self.assertEqual(game.history, [])
 
-    def test_solid_devices_block_walking_and_can_be_clicked_to_approach(self):
+    def test_solid_devices_block_walking_and_allow_interaction_from_adjacent_cells(self):
         bench, mirror = (3, 3), (4, 3)
         level = replace(make_level(), mirrors=frozenset({mirror}))
         for target, carrying, change in (
@@ -93,17 +93,13 @@ class NavigationTests(unittest.TestCase):
                 game = Game(level)
                 game.state.carrying = carrying
                 self.assertIsNone(find_path(game, target))
-                navigator = ClickNavigator()
-                self.assertTrue(navigator.start(game, target, now=0))
-                self.assertIn(navigator.target, neighbors(target))
-                self.assertTrue({bench, mirror}.isdisjoint(navigator.path))
-                for now in range(len(navigator.path)):
-                    self.assertIsNotNone(navigator.tick(game, now))
+                route = ["right", "right", "down"]
+                if target == mirror:
+                    route.append("right")
+                for action in route:
+                    self.assertTrue(game.act(action))
                 before = deepcopy(game.state)
-                x, y = before.player
-                step = (target[0] - x, target[1] - y)
-                action = next(action for action, delta in DIRECTIONS.items() if delta == step)
-                self.assertFalse(game.act(action))
+                self.assertFalse(game.act("down"))
                 self.assertEqual(game.state, before)
                 self.assertTrue(game.act("interact"))
                 self.assertEqual(game.state.player, before.player)
@@ -118,81 +114,19 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual(game.gate_status((3, 1)), "held")
         self.assertFalse(game.walkable(game.state.player))
         self.assertEqual(find_path(game, (4, 1)), [(4, 1)])
-        navigation = ClickNavigator()
-        self.assertTrue(navigation.start(game, (4, 1), 0))
-        self.assertEqual(navigation.tick(game, 0), "right")
+        self.assertTrue(game.act("right"))
         self.assertEqual(game.gate_status((3, 1)), "closed")
-        self.assertFalse(navigation.active)
 
-    def test_path_stops_when_leaving_a_plate_closes_the_next_gate(self):
+    def test_path_probe_reflects_gate_closed_by_leaving_the_plate(self):
         game = Game(load_stage(plate_stage()))
         self.assertTrue(game.act("right"))
-        navigation = ClickNavigator()
-        self.assertTrue(navigation.start(game, (5, 1), 0))
-        self.assertEqual(navigation.path, [(3, 1), (4, 1), (5, 1)])
-        self.assertEqual(navigation.tick(game, 0), "right")
+        self.assertEqual(find_path(game, (5, 1)), [(3, 1), (4, 1), (5, 1)])
+        self.assertTrue(game.act("right"))
         self.assertEqual(game.gate_status((4, 1)), "closed")
         stopped, history = deepcopy(game.state), deepcopy(game.history)
-        self.assertIsNone(navigation.tick(game, 0.18))
-        self.assertFalse(navigation.active)
-        self.assertEqual(navigation.path, [])
+        self.assertEqual(find_path(game, (5, 1)), [(3, 2), (4, 2), (5, 2), (5, 1)])
+        self.assertFalse(game.act("right"))
         self.assertEqual(game.state, stopped)
-        self.assertEqual(game.history, history)
-
-    def test_current_cell_cancel_and_invalid_retarget_do_not_consume_turns(self):
-        game = Game(make_level(["########", "#@P.TLE#", "#......#", "#......#", "#......#", "#......#", "#......#", "########"]))
-        initial = deepcopy(game.state)
-        navigation = ClickNavigator()
-        self.assertTrue(navigation.start(game, (4, 1), 0))
-        self.assertTrue(navigation.active)
-        self.assertTrue(navigation.start(game, game.state.player, 0))
-        self.assertFalse(navigation.active)
-        self.assertIsNone(navigation.tick(game, 100))
-        self.assertTrue(navigation.start(game, (4, 1), 0))
-        navigation.cancel()
-        self.assertFalse(navigation.active)
-        self.assertEqual(navigation.path, [])
-        self.assertIsNone(navigation.target)
-        self.assertTrue(navigation.start(game, (4, 1), 0))
-        self.assertFalse(navigation.start(game, (0, 0), 0))
-        self.assertFalse(navigation.active)
-        self.assertEqual(game.state, initial)
-        self.assertEqual(game.history, [])
-
-    def test_ready_time_and_late_frames_never_batch_multiple_actions(self):
-        game = Game(make_level(["########", "#@P.TLE#", "#......#", "#......#", "#......#", "#......#", "#......#", "########"]))
-        navigation = ClickNavigator()
-        self.assertTrue(navigation.start(game, (4, 1), now=1, ready_at=2))
-        self.assertIsNone(navigation.tick(game, 1.99))
-        self.assertEqual(game.state.moves, 0)
-        self.assertEqual(navigation.tick(game, 2), "right")
-        self.assertEqual(game.state.moves, 1)
-        self.assertEqual(navigation.tick(game, 100), "right")
-        self.assertEqual(game.state.moves, 2)
-        self.assertIsNone(navigation.tick(game, 100))
-        self.assertEqual(navigation.tick(game, 100.18), "right")
-        self.assertEqual(game.state.moves, 3)
-        self.assertFalse(navigation.active)
-
-    def test_clear_on_an_intermediate_tile_cancels_the_remaining_path(self):
-        game = Game(make_level([
-            "########", "#@P.TL.#", "######.#", "#...E..#",
-            "#......#", "#......#", "#......#", "########",
-        ]))
-        for action in "right interact right right interact right interact right down down left".split():
-            self.assertTrue(game.act(action), game.message)
-        self.assertEqual(game.state.player, (5, 3))
-        navigation = ClickNavigator()
-        self.assertTrue(navigation.start(game, (3, 3), 0))
-        self.assertEqual(navigation.path, [(4, 3), (3, 3)])
-        self.assertEqual(navigation.tick(game, 0), "left")
-        self.assertTrue(game.state.cleared)
-        self.assertEqual(game.state.player, game.level.exit)
-        cleared, history = deepcopy(game.state), deepcopy(game.history)
-        self.assertFalse(navigation.active)
-        self.assertEqual(navigation.path, [])
-        self.assertIsNone(navigation.tick(game, 10))
-        self.assertEqual(game.state, cleared)
         self.assertEqual(game.history, history)
 
 

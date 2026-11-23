@@ -12,7 +12,7 @@ import pico2d.pico2d as p
 from game.model import DIRECTIONS, INTERACTION_HELP, PUSH_ACTIONS, Game
 from game.art import Art, MAGIC_BEAM_HEIGHT
 from game.scenery import draw_rubble_track, draw_scars, draw_tinted, floor_style, wall_style
-from game.navigation import ClickNavigator, IsoBoard, TopDownBoard, find_path
+from game.navigation import IsoBoard, TopDownBoard, find_path
 from game.palace_sections import palace_section
 from game.themes import boundary_walls, low_wall_sprite, room_background, scene_for, themed_floor
 from game.layout import (
@@ -20,7 +20,7 @@ from game.layout import (
     STATUS_BOTTOM, STATUS_TOP, STATUS_Y, TUTORIAL_PANEL,
 )
 from game.front_end import FrontEnd, bevel
-from game.blueprint_editor import BlueprintEditor
+from game.blueprint_editor import BlueprintEditor, PracticeBlueprintEditor
 from game.circuit_art import CircuitFeedback
 from game.field_art import FieldArt
 from game.device_links import device_links, draw_link_line
@@ -30,7 +30,7 @@ from game.mechanics import fixed_devices, mirror_axis, mirror_cells, trace_magic
 from game.optics import TOPDOWN_SOURCE_REACH, trace_display_magic
 from game.play_menu import PlayClock, PlayMenu
 from game.practice_room import (
-    BOARD_VIEWPORT, GUIDE_BOUNDS, PRACTICE_ID, PRACTICE_ROOM, START_BUTTON, draw_guide, record_click,
+    BOARD_VIEWPORT, GUIDE_BOUNDS, PRACTICE_ID, START_BUTTON, PracticeGame, PracticeStep, draw_guide,
 )
 from game.stage_feedback import StageFeedback
 from game.receiver_feedback import ReceiverFeedback
@@ -123,7 +123,6 @@ class View:
         self.field_art = FieldArt()
         self.topdown_art = None
         self.top_down = False
-        self.navigation = ClickNavigator()
         self.mouse_position = None
         self.inspected = None
         self.exit_route_key = None
@@ -241,7 +240,7 @@ class View:
         self.audio.reset()
         self.receiver_feedback.reset()
         self.practice_key_motions = {}
-        self.practice_click_until = {}
+        self.practice_bone_fall = None
         self.mirror_game = None
         self.mirror_motions = {}
         self.facing = "se"
@@ -277,6 +276,12 @@ class View:
     def animate_devices(self, game, previous):
         """성공한 행동 이벤트에만 연결한다. 연타는 현재 각도에서 이어지며 입력을 막지 않는다."""
         now = self.now()
+        if isinstance(game, PracticeGame):
+            if game.step is PracticeStep.PICK_UP and not previous.items:
+                self.practice_bone_fall = (game.bone_spawn, now)
+                self.audio.cue("bone_drop", now + .30, game.bone_spawn, priority=2)
+            elif game.step is PracticeStep.DROP:
+                self.practice_bone_fall = None
         self.circuit_feedback.changed(game, previous, now)
         optical_delay = PUSH_SECONDS * .78 if (
             previous.rubble != game.state.rubble or previous.movable_mirrors != game.state.movable_mirrors
@@ -670,6 +675,12 @@ class View:
         action = self.current_worker_action(game, now)
         return action and action.kind == "drop" and action.target == pos and action.progress(now) < action.contact
 
+    def practice_bone_lift(self, pos, now):
+        if self.practice_bone_fall is None or pos != self.practice_bone_fall[0]:
+            return 0.0
+        elapsed = max(0, now - self.practice_bone_fall[1])
+        return .85 * (1 - min(1, elapsed / .30) ** 2)
+
     def bench_shows_bones(self, game, pos, now):
         if not self.work_feedback.contacted(pos, "assemble", now):
             return True
@@ -917,37 +928,6 @@ class View:
         mask = (sprite, sx, sy, scale, flip, height_scale, rotation)
         self.hit_masks[region] = (*mask, rows) if rows else mask
 
-    def navigation_overlay(self, game, projection, *, device_details=None, tooltip_avoid=(), visible=None):
-        if game.failed or game.state.cleared:
-            return
-        target, path = self.navigation.target, self.navigation.path
-        color = GOLD
-        hovered = self.pick_cell(game, *self.mouse_position) if self.mouse_position else None
-        if hovered is not None:
-            target = hovered
-            path = find_path(game, target, approach_device=True)
-            if path is not None and target in game.level.solid_devices | game.state.movable_mirrors:
-                target = path[-1] if path else game.state.player
-            color = TEAL if path is not None else RED
-            if path is not None and game.remaining_actions is not None and len(path) > game.remaining_actions:
-                color = RED
-        if target is None:
-            return
-        previous = projection.screen(game.state.player)
-        for pos in path or []:
-            if visible is not None and pos not in visible:
-                break
-            point = projection.screen(pos)
-            line(*previous, *point, color)
-            diamond(*point, 3, 2, color)
-            previous = point
-        if visible is None or target in visible:
-            self.tile_outline(projection, *projection.screen(target), projection.half_width - 5,
-                              int(projection.half_height) - 3, color)
-        if hovered is not None:
-            detail = device_details.get(hovered) if device_details else None
-            self.movement_cost_hint(game, path, color, detail, avoid=tooltip_avoid)
-
     @staticmethod
     def chute_outlet_labels(level):
         return {outlet: f"{level.device_labels[inlet]} 배출구" for inlet, outlet in level.chutes.items()}
@@ -971,30 +951,15 @@ class View:
                     self.tile_outline(board, *board.screen(pos), board.half_width - 3,
                                       int(board.half_height) - 2, TEAL)
 
-    def movement_cost_hint(self, game, path, color, detail=None, *, avoid=()):
-        """마우스를 올린 경로의 예상 행동 비용을 클릭 전에 보여준다."""
-        remaining = game.remaining_actions
-        if path is None:
-            labels = [("이동 불가", 18, color)]
-        elif remaining is None:
-            labels = []
-        elif not path:
-            labels = [("현재 칸 · 차감 0회", 18, color)]
-        else:
-            cost = len(path)
-            labels = [(f"예상 차감 -{cost}회", 18, color)]
-            if cost > remaining:
-                summary = f"남은 행동 {remaining}회 · {cost - remaining}회 부족"
-            else:
-                summary = f"남은 행동 {remaining}회 · 이동 후 {remaining - cost}회 예상"
-            labels.append((summary, 13, RED if color == RED else MUTED))
-        if detail:
-            title, accent = detail
-            labels.insert(0, (title, 18, accent))
-        if not labels:
+    def hover_device_hint(self, game, details, *, avoid=(), visible=None):
+        if not self.mouse_position or game.failed or game.state.cleared or game.level.id == PRACTICE_ID:
             return
-        width = max(self.text_width(label, size) for label, size, _ in labels) + 24
-        height = 34 + 22 * (len(labels) - 1)
+        hovered = self.pick_cell(game, *self.mouse_position)
+        if hovered not in details or (visible is not None and hovered not in visible):
+            return
+        label, color = details[hovered]
+        width = self.text_width(label, 18) + 24
+        height = 34
         x, y = self.mouse_position
 
         def fit(left, bottom):
@@ -1013,9 +978,7 @@ class View:
                                key=overlap)
         box(left, bottom, left + width, bottom + height, (20, 32, 36))
         box(left, bottom, left + width, bottom + height, color, filled=False)
-        for index, (label, size, accent) in enumerate(labels):
-            y = bottom + height - 18 - 22 * index + (2 if size == 13 else 0)
-            self.text(left + 12, y, label, size, accent)
+        self.text(left + 12, bottom + height - 18, label, 18, color)
 
     def interaction_markers(self, game, projection, *, visible=None):
         """작업 대상은 금색 표식, 현재 실행 가능한 행동은 E로 표시한다."""
@@ -1504,7 +1467,6 @@ class View:
         self.interaction_markers(game, projection)
         if self.show_coordinates:
             self.coordinate_overlay(level, projection)
-        self.navigation_overlay(game, projection)
         self.action_badge(game)
 
     def coordinate_overlay(self, level, projection, *, visible=None):
@@ -1545,7 +1507,7 @@ class View:
             for inset in (3, 5):
                 self.tile_outline(projection, sx, sy, projection.half_width - inset,
                                   int(projection.half_height) - inset // 2, color)
-            # 목표 안내도 해당 타일로 이동하는 클릭 영역이다.
+            # 이름표를 가리켜도 같은 목표 칸으로 판정한다.
             label_y = sy - 46
             half_width = self.text_width(hint.target_label, 22) / 2 + 14
             left, right = sx - half_width, sx + half_width
@@ -1581,8 +1543,6 @@ class View:
             return "", MUTED
         if game.state.recording:
             return game.context_action(), GOLD
-        if self.navigation.active:
-            return f"자동 이동 중 · {len(self.navigation.path)}칸 남음", TEAL
         context = game.context_action()
         if game.can_interact():
             if self.tutorial_visible and self.tutorial.target == game.state.player:
@@ -1603,11 +1563,7 @@ class View:
             return self.interaction_hint, GOLD
         if context != INTERACTION_HELP:
             return context, INK
-        quiet = {
-            INTERACTION_HELP, "현재 서 있는 칸입니다.",
-            "선택한 칸으로 이동합니다. 우클릭으로 취소할 수 있습니다.",
-        }
-        if game.message not in quiet and not game.message.startswith("한 칸 이동했습니다."):
+        if game.message != INTERACTION_HELP and not game.message.startswith("한 칸 이동했습니다."):
             return game.message, INK
         return "", MUTED
 
@@ -1828,8 +1784,6 @@ class View:
 
     def draw(self, game, index, total):
         self.update_tutorial(game)
-        if game.failed:
-            self.navigation.cancel()
         self.draw_room_backdrop(game)
         self.board(game)
         if game.level.id == PRACTICE_ID:
@@ -1871,14 +1825,13 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         track_progress = False
         saved_clear = None
 
-        def enter_level(level, *, replay_intro=False):
+        def enter_game(next_game, *, replay_intro=False):
             nonlocal game
-            game = Game(level, keep_history=False)
-            view.top_down = top_down or level.id == PRACTICE_ID
+            game = next_game
+            view.top_down = top_down or game.level.id == PRACTICE_ID
             if replay_intro:
                 play_menu.introduced_rooms.discard(game.level.id)
             view.reset_player()
-            view.navigation.cancel()
             view.hit_regions.clear()
             view.hit_masks.clear()
             view.mouse_position = None
@@ -1887,7 +1840,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         def select_room(new_index, *, replay_intro=False):
             nonlocal index
             index = new_index
-            enter_level(levels[index], replay_intro=replay_intro)
+            enter_game(Game(levels[index], keep_history=False), replay_intro=replay_intro)
 
         def next_room():
             if game.level.id == PRACTICE_ID:
@@ -1911,7 +1864,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             game.restart()
             feedback.enter(game, view.now())
             view.tutorial_phase = None
-            view.navigation.cancel()
             view.reset_player()
             view.reset_gates()
             view.reset_plates()
@@ -1963,7 +1915,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         running = False
                     elif result == "practice":
                         play_menu.introduced_rooms.clear()
-                        enter_level(PRACTICE_ROOM)
+                        enter_game(PracticeGame())
                         track_progress = progress is not None
                         feedback.replay = False
                     elif result == "continue":
@@ -1988,7 +1940,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         if result == "restart":
                             restart_room()
                         elif result == "title":
-                            view.navigation.cancel()
                             view.reset_player()
                             view.reset_gates()
                             view.reset_plates()
@@ -2024,40 +1975,27 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     view.mouse_position = (event.x, HEIGHT - 1 - event.y)
                 elif event.type == p.SDL_MOUSEBUTTONDOWN:
                     view.mouse_position = (event.x, HEIGHT - 1 - event.y)
-                    if game.level.id == PRACTICE_ID and not game.state.cleared:
-                        record_click(view, event.button)
-                    if event.button == p.SDL_BUTTON_RIGHT:
-                        if view.navigation.active:
-                            game.message = "자동 이동을 취소했습니다."
-                            view.navigation.cancel()
-                        elif not game.state.cleared and game.level.id != PRACTICE_ID:
-                            view.inspect_cell(game, view.pick_cell(game, *view.mouse_position))
-                    elif event.button == p.SDL_BUTTON_LEFT:
-                        if game.state.cleared:
-                            button = (START_BUTTON if game.level.id == PRACTICE_ID else
-                                      feedback.next_button(index, len(levels), replay=feedback.replay))
-                            if button.contains(view.mouse_position):
-                                view.audio.play_ui("ui_confirm")
-                                view.audio.reset()
-                                next_room()
-                                screen_changed = True
-                        else:
-                            target = view.pick_cell(game, *view.mouse_position)
-                            if target is not None:
-                                now = view.now()
-                                ready_at = view.motion[2] + view.move_seconds if view.motion else now
-                                if not view.navigation.start(game, target, now, ready_at=ready_at):
-                                    view.audio.play_ui("bump", cooldown=.24)
+                    if event.button == p.SDL_BUTTON_LEFT and game.state.cleared:
+                        button = (START_BUTTON if game.level.id == PRACTICE_ID else
+                                  feedback.next_button(index, len(levels), replay=feedback.replay))
+                        if button.contains(view.mouse_position):
+                            view.audio.play_ui("ui_confirm")
+                            view.audio.reset()
+                            next_room()
+                            screen_changed = True
+                    elif (event.button == p.SDL_BUTTON_RIGHT and not game.state.cleared
+                          and game.level.id != PRACTICE_ID):
+                        view.inspect_cell(game, view.pick_cell(game, *view.mouse_position))
                 elif event.type == p.SDL_KEYDOWN and event.key in play_keys:
                     if event.key == p.SDLK_b and not game.level.paint_plates:
                         continue
-                    view.navigation.cancel()
                     if event.key == p.SDLK_b and game.level.paint_plates:
                         blocker = game.blueprint_blocker()
                         if blocker:
                             game.message = blocker
                         else:
-                            blueprint_editor = BlueprintEditor(game)
+                            editor = PracticeBlueprintEditor if isinstance(game, PracticeGame) else BlueprintEditor
+                            blueprint_editor = editor(game)
                             view.audio.play_ui("paper_open")
                             view.mouse_position = None
                             view.pause()
@@ -2091,7 +2029,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             view.audio.play_ui("ui_error", cooldown=.25)
                         elif not game.state.cleared and not game.failed:
                             view.audio.play_ui("bump", cooldown=.24)
-            # 이미 보간 중인 한 칸이 끝난 뒤에만 다음 자동 이동을 실행한다.
             if front_end.screen == "playing":
                 play_menu.offer(game, view, intro_pages=introductions.get(game.level.id, ()))
             now = view.now()
@@ -2099,17 +2036,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             if running:
                 music.update(front_end.screen, quiet=play_menu.active or blueprint_editor is not None)
                 view.audio.enter(game.level.id if front_end.screen == "playing" else None)
-            if (running and front_end.screen == "playing" and not play_menu.active
-                    and blueprint_editor is None
-                    and (view.motion is None or now >= view.motion[2] + view.move_seconds)):
-                previous = game.state
-                was_walking = view.navigation.active
-                action = view.navigation.tick(game, now)
-                if action is not None:
-                    view.animate_move(game, previous, action)
-                    view.animate_devices(game, previous)
-                elif was_walking and not view.navigation.active and not game.state.cleared and not game.failed:
-                    view.audio.play_ui("bump", cooldown=.24)
             if running and front_end.screen == "playing" and view.audio.pending:
                 view.audio.tick(view.now(), game.state.player, view.play_projection(game).screen)
             if blueprint_editor is not None:

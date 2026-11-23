@@ -2,7 +2,6 @@
 
 import argparse
 from pathlib import Path
-from time import perf_counter
 
 import pico2d.pico2d as p
 
@@ -17,7 +16,6 @@ def main():
     parser.add_argument("stage", type=int)
     parser.add_argument("--steps", type=int, default=0, help="정답의 처음 N개 행동 적용 (-1: 완료)")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--target", type=int, nargs=2, metavar=("X", "Y"), help="선택한 이동 경로도 표시")
     parser.add_argument("--hide-coordinates", action="store_true", help="F2 좌표를 숨긴 게임 화면 저장")
     parser.add_argument("--top-down", action="store_true", help="기본 탑다운 화면으로 저장")
     args = parser.parse_args()
@@ -38,8 +36,6 @@ def main():
         view.top_down = args.top_down
         if args.hide_coordinates:
             view.show_coordinates = False
-        if args.target is not None and not view.navigation.start(game, tuple(args.target), perf_counter()):
-            parser.error("현재 상태에서 목표 칸까지 이동할 수 없습니다.")
         view.draw(game, args.stage - 1, len(levels))
         surface = p.SDL_CreateRGBSurfaceWithFormat(0, WIDTH, HEIGHT, 32, p.SDL_PIXELFORMAT_RGBA32)
         if not surface:

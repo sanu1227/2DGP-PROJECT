@@ -9,7 +9,7 @@ import unittest
 
 from game.levels import load_levels
 from game.model import Game
-from game.navigation import ClickNavigator, find_path
+from game.navigation import find_path
 from tests.test_game import SOLUTIONS
 from tests.solutions import MINIMUM_ACTIONS
 
@@ -83,23 +83,19 @@ class ActionLimitTests(unittest.TestCase):
         self.assertFalse(game.failed)
         self.assertFalse(game.history)
 
-    def test_auto_movement_stops_at_budget_and_can_resume_after_undo(self):
+    def test_movement_stops_at_budget_and_can_resume_after_undo(self):
         game = Game(replace(self.levels[0], action_limit=2))
-        nav = ClickNavigator()
-        self.assertTrue(nav.start(game, (3, 1), 0))
-        self.assertEqual(nav.tick(game, 0), "right")
-        self.assertEqual(nav.tick(game, .2), "right")
+        self.assertEqual(find_path(game, (3, 1)), [(2, 1), (3, 1)])
+        self.assertTrue(game.act("right"))
+        self.assertTrue(game.act("right"))
         self.assertTrue(game.failed)
-        self.assertFalse(nav.active)
         self.assertEqual(game.state.player, (3, 1))
-        message = game.message
-        self.assertIsNone(nav.tick(game, 1))
+        stopped = game.state
+        self.assertFalse(game.act("down"))
         self.assertIsNone(find_path(game, (3, 1)))
-        self.assertFalse(nav.start(game, (3, 1), 1))
-        self.assertEqual(game.message, message)
+        self.assertEqual(game.state, stopped)
         self.assertTrue(game.undo())
-        self.assertTrue(nav.start(game, (3, 1), 2))
-        self.assertEqual(nav.tick(game, 2), "right")
+        self.assertTrue(game.act("right"))
         self.assertTrue(game.failed)
 
     def test_budget_validation(self):

@@ -91,10 +91,10 @@ def input_checks(levels):
     frame = -1
     times = [1, 1.05, 100, 101, 102, 103, 104, 104.01, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115]
     batches = [
-        [], [key(p.SDLK_ESCAPE), key(p.SDLK_d)],
+        [key(p.SDLK_d)], [key(p.SDLK_ESCAPE), key(p.SDLK_d)],
         [key(p.SDLK_e), key(p.SDLK_r), key(p.SDLK_6), click(50, 50)],
         [click(800, 445), key(p.SDLK_d)],
-        [key(p.SDLK_ESCAPE)], [key(p.SDLK_ESCAPE), key(p.SDLK_d)], [],
+        [key(p.SDLK_ESCAPE)], [key(p.SDLK_ESCAPE), key(p.SDLK_d)], [key(p.SDLK_s)],
         [key(p.SDLK_ESCAPE)], [key(p.SDLK_DOWN), key(p.SDLK_RETURN), key(p.SDLK_d)],
         [key(p.SDLK_d)], [key(p.SDLK_ESCAPE)],
         [key(p.SDLK_UP), key(p.SDLK_RETURN), key(p.SDLK_RETURN)],
@@ -127,8 +127,6 @@ def input_checks(levels):
         nonlocal frame
         frame += 1
         assert frame < len(batches), "창 닫기 입력을 처리하지 못함"
-        if frame == 0:
-            assert displays[-1].navigation.start(games[-1], games[-1].level.exit, times[0])
         return batches[frame]
 
     def checked_text(display, x, y, value, size=18, color=view.INK):
@@ -148,7 +146,6 @@ def input_checks(levels):
         game, display, menu = games[-1], displays[-1], menus[-1]
         if frame <= 5:
             assert game.state.moves == 1, (frame, game.state.moves)
-            assert display.navigation.active
         if frame in (1, 2):
             assert menu.mode == "pause"
         if frame == 3:
@@ -160,7 +157,7 @@ def input_checks(levels):
         if frame == 6:
             assert game.state.moves == 2
         if frame == 8:
-            assert game.state.moves == 0 and not display.navigation.active and not menu.active
+            assert game.state.moves == 0 and display.motion is None and not menu.active
         if frame in (9, 10):
             assert game.state.moves == 1
         if frame == 11:
@@ -186,7 +183,7 @@ def main():
     folder = Path("docs/screenshots/gimmicks-v1/play-menu")
     animation_checks(levels, folder)
     input_checks(levels)
-    print("Play menu smoke OK: frozen rendering, gates/plates/player, resume, preserved click path, input isolation, controls, restart, title, close.")
+    print("Play menu smoke OK: frozen rendering, gates/plates/player, resume, input isolation, controls, restart, title, close.")
 
 
 if __name__ == "__main__":

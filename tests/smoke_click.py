@@ -1,11 +1,7 @@
-"""선택 검사: python -m tests.smoke_click (실제 SDL 마우스·View·장치 그림).
-
-SDL 이벤트와 제어된 시계로 클릭 이동을 검사한다. 운영체제의 물리 입력은 제외한다.
-"""
+"""SDL 마우스 입력으로 이동 없이 장치를 확인할 수 있는지 검사한다."""
 
 from collections import deque
 import ctypes
-from math import ceil, floor
 from unittest.mock import patch
 
 import pico2d.pico2d as p
@@ -13,138 +9,84 @@ import pico2d.pico2d as p
 from game import view
 from game.levels import load_levels
 from game.model import Game
-from game.navigation import IsoBoard
 
 
 def main():
-    level = load_levels()[0]
-    board, reference = IsoBoard(level.width, level.height), Game(level)
-    games, views, expected_calls = [], [], []
-    # time, real SDL input, expected model action, remaining navigation
+    levels = load_levels()
+    first, sewer = levels[0], levels[4]
+    part = next(pos for pos, kind in first.initial_items.items() if kind == "part")
+    receiver = min(sewer.receivers)
+    games, displays = [], []
     steps = deque([
-        (0, None, None, False),  # Populate actual object hit regions first.
-        (0.05, ("motion", (3, 2)), None, False),
-        (0.10, ("pixel", (300, view.HEIGHT - 40)), None, False),
-        (0.15, ("pixel", (10, 450)), None, False),
-        (0.20, ("floor", (3, 2)), "down", True),
-        (0.25, ("right", (3, 2)), None, False),
-        (0.40, None, None, False),
-        (0.50, ("floor", (3, 2)), "right", True),
-        (0.55, ("floor", (4, 2)), None, True),  # Retarget before interpolation ends.
-        (0.60, ("key", p.SDLK_z), None, True),
-        (0.65, None, None, True),
-        (0.70, None, "right", True),
-        (0.90, None, "right", False),
-        (1.10, ("object", (2, 2)), "left", True),
-        (1.30, None, "left", False),
-        (1.50, ("object", (2, 2)), None, False),
-        (1.60, ("floor", (3, 2)), "right", False),
-        (1.65, ("floor", (4, 2)), None, True),
-        (1.70, ("key", p.SDLK_a), "left", False),
-        (1.90, None, None, False),
-        (2.00, ("key", p.SDLK_BACKSPACE), None, False),
-        (2.10, ("key", p.SDLK_r), "restart", False),
+        (None, first, first.start, 0, None, None),
+        (("left", (1, 2)), first, first.start, 0, None, None),
+        (None, first, first.start, 0, None, None),
+        (("left", part), first, first.start, 0, None, None),
+        (("right", part), first, first.start, 0, None, None),
+        (("key", p.SDLK_d), first, part, 1, None, None),
+        (("left", part), first, part, 1, None, None),
+        (("key", p.SDLK_e), first, part, 2, "part", None),
+        (("key", p.SDLK_5), sewer, sewer.start, 0, None, None),
+        (("left", receiver), sewer, sewer.start, 0, None, None),
+        (("right", receiver), sewer, sewer.start, 0, None, ("receiver", receiver)),
+        (("right", receiver), sewer, sewer.start, 0, None, None),
+        (("close", None), sewer, sewer.start, 0, None, None),
     ])
-    route = ["down"] + ["right"] * 5 + ["down"] * 4 + ["left"] * 3 + ["down"]
-    for index, action in enumerate(route):
-        steps.append((2.3 + index * 0.2, ("object", (3, 7)) if index == 0 else None,
-                      action, index + 1 < len(route)))
-    steps.extend(((5.3, ("motion", (2, 2)), None, False),
-                  (5.5, ("close", None), None, False)))
-    now, current = 0, None
-    original_init, original_events, original_update = view.View.__init__, p.get_events, p.update_canvas
+    current = None
+    get_events, update_canvas = p.get_events, p.update_canvas
 
     class ObservedGame(Game):
-        def __init__(self, selected, **options):
-            super().__init__(selected, **options)
-            self.calls = []
+        def __init__(self, level, **options):
+            super().__init__(level, **options)
             games.append(self)
 
-        def act(self, action):
-            self.calls.append(action)
-            return super().act(action)
-
-    def initialize(display):
-        original_init(display)
-        views.append(display)
+    class ObservedView(view.View):
+        def __init__(self):
+            super().__init__()
+            displays.append(self)
 
     def events():
-        nonlocal now, current
-        now, command, action, active = steps.popleft()
-        current = active
-        if action == "restart":
-            reference.restart()
-        elif action:
-            assert reference.act(action)
-            expected_calls.append(action)
-        if command is not None:
-            kind, value = command
-            event = p.SDL_Event()
-            window = p.SDL_GetWindowID(p.window)
-            if kind == "close":
-                event.type = p.SDL_QUIT
-            elif kind == "key":
-                event.type, event.key.windowID = p.SDL_KEYDOWN, window
-                event.key.state, event.key.repeat, event.key.keysym.sym = p.SDL_PRESSED, 0, value
-            else:
-                if kind == "pixel":
-                    sx, sy = value
-                elif kind == "object":
-                    display = views[-1]
-                    candidates = []
-                    for region, mask in display.hit_masks.items():
-                        pos, (left, bottom, right, top) = region
-                        if pos != value:
-                            continue
-                        for sy in range(ceil(top) - 1, floor(bottom) - 1, -1):
-                            for sx in range(ceil(left), ceil(right)):
-                                if (display.art.hit_test(*mask[:4], (sx, sy), *mask[4:])
-                                        and display.pick_cell(games[-1], sx, sy) == value
-                                        # The grounded fragment now fits inside its own tile.
-                                        # Use the tall lever to verify picking above another tile.
-                                        and (now != 2.30 or board.pick(sx, sy) != value)):
-                                    candidates.append((sy, sx))
-                    assert candidates, (now, value, "No visible opaque sprite pixel")
-                    sy, sx = max(candidates)
-                else:
-                    sx, sy = board.screen(value)
-                    if kind == "floor":
-                        assert views[-1].pick_cell(games[-1], sx, sy) == value
-                x, y = round(sx), round(view.HEIGHT - 1 - sy)
-                if kind == "motion":
-                    event.type, event.motion.windowID = p.SDL_MOUSEMOTION, window
-                    event.motion.x, event.motion.y = x, y
-                else:
-                    event.type, event.button.windowID = p.SDL_MOUSEBUTTONDOWN, window
-                    event.button.button = p.SDL_BUTTON_RIGHT if kind == "right" else p.SDL_BUTTON_LEFT
-                    event.button.state, event.button.x, event.button.y = p.SDL_PRESSED, x, y
-            assert p.SDL_PushEvent(ctypes.byref(event)) == 1
-        return original_events()
+        nonlocal current
+        get_events()
+        current = steps.popleft()
+        command = current[0]
+        if command is None:
+            return []
+        kind, value = command
+        event = p.SDL_Event()
+        window = p.SDL_GetWindowID(p.window)
+        if kind == "close":
+            event.type = p.SDL_QUIT
+        elif kind == "key":
+            event.type, event.key.windowID = p.SDL_KEYDOWN, window
+            event.key.state, event.key.keysym.sym = p.SDL_PRESSED, value
+        else:
+            display, game = displays[-1], games[-1]
+            x, y = display.projection(game.level).screen(value)
+            assert display.pick_cell(game, x, y) == value
+            event.type, event.button.windowID = p.SDL_MOUSEBUTTONDOWN, window
+            event.button.button = p.SDL_BUTTON_LEFT if kind == "left" else p.SDL_BUTTON_RIGHT
+            event.button.state = p.SDL_PRESSED
+            event.button.x, event.button.y = round(x), view.HEIGHT - 1 - round(y)
+        assert p.SDL_PushEvent(ctypes.byref(event)) == 1
+        return get_events()
 
     def update():
-        original_update()
-        if current is None:
-            return
-        if now == 0:
-            # The transparent corner of the front wall must not steal this floor click.
-            front_floor = level.exit
-            assert views[-1].pick_cell(games[-1], *board.screen(front_floor)) == front_floor
-        assert games[-1].state == reference.state, (now, games[-1].state, reference.state)
-        assert games[-1].history == reference.history
-        assert games[-1].calls == expected_calls, (now, games[-1].calls, expected_calls)
-        assert views[-1].navigation.active == current, (now, views[-1].navigation.path)
-        assert len(games[-1].history) == games[-1].state.moves
+        if current is not None:
+            command, level, position, moves, carrying, inspected = current
+            game = games[-1]
+            assert game.level is level
+            assert game.state.player == position and game.state.moves == moves, (command, game.state)
+            assert game.state.carrying == carrying
+            assert displays[-1].inspected == inspected, command
+        update_canvas()
 
-    # 자동 장치 안내는 smoke_device_guide에서 별도로 검사한다.
-    with patch.object(view.PlayMenu, "offer"), \
-            patch.object(view, "Game", ObservedGame), patch.object(view.View, "__init__", initialize), \
-            patch.object(view, "perf_counter", lambda: now), patch.object(p, "get_events", events), \
+    with patch.object(view.PlayMenu, "offer"), patch.object(view, "Game", ObservedGame), \
+            patch.object(view, "View", ObservedView), patch.object(p, "get_events", events), \
             patch.object(p, "update_canvas", update):
-        view.run([level], show_title=False)
-    assert not steps and len(games) == 1
-    assert games[0].state.carrying is None and not games[0].state.active
-    assert games[0].state.player == (3, 7) and "interact" not in games[0].calls
-    print("Native click smoke OK: alpha-aware floor/object/device picking, preview/UI no-turn, cancel, retarget delay, keyboard/restart, Z/Backspace ignored, no automatic interact.")
+        view.run(levels, show_title=False, top_down=True)
+    assert not steps
+    print("Native click smoke OK: clicks leave position and turns unchanged, keyboard works, right-click toggles inspection.")
 
 
 if __name__ == "__main__":

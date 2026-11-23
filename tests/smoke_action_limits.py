@@ -117,7 +117,7 @@ def main():
         if game.failed:
             assert display.fatigue(game) == 3
             assert any("실패" in label and "재시작" in label for label in labels)
-            assert not display.interaction_regions and not display.navigation.active
+            assert not display.interaction_regions
             if args.capture and "failed" not in snapshots:
                 save_frame(args.capture / "failed.png")
             snapshots.setdefault("failed", deepcopy(game.state))

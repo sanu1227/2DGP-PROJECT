@@ -10,13 +10,14 @@ from unittest.mock import patch
 import pico2d.pico2d as p
 
 from game import practice_room, view
+from game.blueprint_editor import PracticeBlueprintEditor
 from game.blueprint_rooms import blueprint_rooms
 from game.front_end import FrontEnd
 from game.comic import dialogue_bounds, DIALOGUE_SIZE
 from game.story import STORY
 from game.levels import load_levels
 from game.model import Game
-from game.practice_room import GUIDE_BOUNDS, PRACTICE_ID, PRACTICE_ROOM, START_BUTTON
+from game.practice_room import GUIDE_BOUNDS, PRACTICE_ID, PRACTICE_ROOM, START_BUTTON, PracticeGame, PracticeStep
 from game.progress import Progress
 from game.tutorial import device_introductions
 from tests.test_game import SOLUTIONS
@@ -93,23 +94,19 @@ def check_practice_keycaps(capture_dir):
     try:
         display = view.View()
         display.top_down = True
-        game = Game(PRACTICE_ROOM)
+        game = PracticeGame()
         keyboard = (ctypes.c_uint8 * p.SDL_NUM_SCANCODES)()
         w = p.SDL_GetScancodeFromKey(p.SDLK_w)
         right = p.SDL_GetScancodeFromKey(p.SDLK_RIGHT)
-        left_button, right_button = p.SDL_BUTTON_LEFT, p.SDL_BUTTON_RIGHT
-        mouse = 0
-        idle = dict.fromkeys((*"↑←↓→WASD", left_button, right_button), 0)
 
         def pressures(now):
             with patch.object(view, "perf_counter", return_value=now), \
-                    patch.object(practice_room, "draw_keycap", wraps=practice_room.draw_keycap) as keycaps, \
-                    patch.object(practice_room, "draw_mouse_cap", wraps=practice_room.draw_mouse_cap) as mouse_caps:
+                    patch.object(practice_room, "draw_keycap", wraps=practice_room.draw_keycap) as keycaps:
                 display.draw(game, 0, 8)
-            return dict(call.args[-2:] for call in [*keycaps.call_args_list, *mouse_caps.call_args_list])
+            return dict(call.args[-2:] for call in keycaps.call_args_list)
 
-        with patch.object(p, "SDL_GetKeyboardState", return_value=keyboard), \
-                patch.object(p, "SDL_GetMouseState", side_effect=lambda *_: mouse):
+        with patch.object(p, "SDL_GetKeyboardState", return_value=keyboard):
+            idle = dict.fromkeys("↑←↓→WASD", 0)
             assert pressures(0) == idle
             keyboard[w] = 1
             pressures(.1)
@@ -121,41 +118,14 @@ def check_practice_keycaps(capture_dir):
 
             keyboard[right] = 1
             pressures(.9)
-            held = pressures(1)
-            assert {label for label, amount in held.items() if amount == 1} == {"W", "→"}
-
+            assert {label for label, amount in pressures(1).items() if amount == 1} == {"W", "→"}
             keyboard[w] = 0
             pressures(1.1)
             released = pressures(1.14)
             assert 0 < released["W"] < 1 and released["→"] == 1
-            assert pressures(1.2)["W"] == 0
             keyboard[right] = 0
-            pressures(1.3)
-            assert pressures(1.4) == idle
-
-            mouse = p.SDL_BUTTON_LMASK
-            pressures(1.5)
-            assert 0 < pressures(1.54)[left_button] < 1
-            assert pressures(1.7) == {**idle, left_button: 1}
-            if capture_dir:
-                capture(capture_dir / "practice-held-left-click.png")
-
-            mouse |= p.SDL_BUTTON_RMASK
-            pressures(1.8)
-            assert pressures(1.9) == {**idle, left_button: 1, right_button: 1}
-            mouse = p.SDL_BUTTON_RMASK
-            pressures(2)
-            assert pressures(2.1) == {**idle, right_button: 1}
-            mouse = 0
-            pressures(2.2)
-            assert pressures(2.3) == idle
-
-            with patch.object(view, "perf_counter", return_value=2.4):
-                practice_room.record_click(display, right_button)
-            pressures(2.4)
-            assert 0 < pressures(2.44)[right_button] < 1
-            pressures(2.5)
-            assert pressures(2.6) == idle
+            pressures(1.2)
+            assert pressures(1.3) == idle
         assert game.state.moves == 0
     finally:
         if display:
@@ -163,11 +133,42 @@ def check_practice_keycaps(capture_dir):
         p.close_canvas()
 
 
+def practice_sequence(*, capture_frames=False):
+    def frame(inputs, moves, step, name=None):
+        return inputs, "playing", moves, name if capture_frames else None, PRACTICE_ID, step
+
+    moving, pickup, drop, wiring, exit_step = PracticeStep
+    return [
+        frame([("floor", 3, 2), p.SDLK_s, p.SDLK_b, p.SDLK_e], 0, moving),
+        frame([p.SDLK_UP], 1, moving),
+        frame([p.SDLK_w], 2, moving),
+        frame([p.SDLK_w], 2, moving),
+        frame([p.SDLK_LEFT, p.SDLK_DOWN], 4, moving),
+        frame([p.SDLK_d], 5, pickup, "practice-bone-fall"),
+        frame([p.SDLK_e], 5, pickup),
+        frame([], 5, pickup, "practice-pick-up"),
+        frame([p.SDLK_UP, p.SDLK_e], 7, drop, "practice-drop"),
+        frame([p.SDLK_RIGHT, p.SDLK_SPACE], 9, wiring, "practice-b"),
+        frame([p.SDLK_b, p.SDLK_d], 9, "editor", "practice-split"),
+        frame([p.SDLK_RETURN, p.SDLK_TAB], 9, "editor"),
+        frame([p.SDLK_ESCAPE], 9, "editor"),
+        frame([], 9, wiring),
+        frame([p.SDLK_b], 9, "editor"),
+        frame([("room-plate", 2, 3)], 9, "editor"),
+        frame([("draw-down", 2, 3), ("draw-motion", 4, 3), ("draw-up", 4, 3)], 9, "wired", "practice-wired"),
+        frame([p.SDLK_RETURN, p.SDLK_w], 9, "wired"),
+        frame([], 9, exit_step, "practice-open-exit"),
+        frame([("floor", 3, 1)], 9, exit_step),
+        frame([p.SDLK_LEFT, p.SDLK_UP, p.SDLK_SPACE], 11, exit_step),
+        frame([], 11, exit_step, "practice-return"),
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capture-dir", type=Path)
     args = parser.parse_args()
-    games, menus, play_menus, displays = [], [], [], []
+    games, menus, play_menus, displays, editors = [], [], [], [], []
     checked_glyphs = set()
     original_initialize, original_text = view.View.__init__, view.View.text
 
@@ -199,6 +200,16 @@ def main():
         def __init__(self, level, **options):
             super().__init__(level, **options)
             games.append(self)
+
+    class ObservedPracticeGame(PracticeGame):
+        def __init__(self):
+            super().__init__()
+            games.append(self)
+
+    class ObservedPracticeEditor(PracticeBlueprintEditor):
+        def __init__(self, game):
+            super().__init__(game)
+            editors.append(self)
 
     class ObservedFrontEnd(FrontEnd):
         def __init__(self, show_title=True):
@@ -236,14 +247,7 @@ def main():
         ([p.SDLK_ESCAPE, p.SDLK_s], "playing:pause", 2, None, PRACTICE_ID),
         ([p.SDLK_ESCAPE], "playing", 2, None, PRACTICE_ID),
         ([p.SDLK_r, p.SDLK_s], "playing", 0, None, PRACTICE_ID),
-        (["exit"], "playing", 1, None, PRACTICE_ID),
-        ([("right", 800, 500)], "playing", 1, None, PRACTICE_ID),
-        ([], "playing", 1, None, PRACTICE_ID),
-        ([p.SDLK_r], "playing", 0, None, PRACTICE_ID),
-        (["exit"], "playing", 1, None, PRACTICE_ID),
-        ([p.SDLK_z], "playing", 2, None, PRACTICE_ID),
-        ([p.SDLK_BACKSPACE], "playing", 3, None, PRACTICE_ID),
-        ([], "playing", 3, "practice-exit", PRACTICE_ID),
+        *practice_sequence(capture_frames=True),
         ([p.SDLK_SPACE, p.SDLK_d], "playing:device", 0, None),
         ([p.SDLK_ESCAPE], "playing", 0, None),
         ([], "playing", 0, None),
@@ -288,17 +292,24 @@ def main():
                 event.key.windowID, event.key.state = window, p.SDL_PRESSED
                 event.key.repeat, event.key.keysym.sym = 0, value
             else:
-                if value == "exit":
+                kind, x, y = value
+                if kind == "floor":
                     display, game = displays[-1], games[-1]
-                    x, y = map(round, display.projection(game.level).screen(game.level.exit))
-                    assert display.pick_cell(game, x, y) == game.level.exit
-                    kind = "left"
+                    x, y = display.projection(game.level).screen((x, y))
+                elif kind == "room-plate":
+                    x, y = editors[-1].room.screen((x, y))
+                elif kind.startswith("draw-"):
+                    x, y = editors[-1].paper.screen((x, y))
+                mouse_x, mouse_y = round(x), view.HEIGHT - 1 - round(y)
+                if kind == "draw-motion":
+                    event.type, event.motion.windowID = p.SDL_MOUSEMOTION, window
+                    event.motion.x, event.motion.y = mouse_x, mouse_y
                 else:
-                    kind, x, y = value
-                event.type = p.SDL_MOUSEBUTTONDOWN
-                event.button.windowID, event.button.state = window, p.SDL_PRESSED
-                event.button.button = p.SDL_BUTTON_LEFT if kind == "left" else p.SDL_BUTTON_RIGHT
-                event.button.x, event.button.y = x, view.HEIGHT - 1 - y
+                    event.type = p.SDL_MOUSEBUTTONUP if kind == "draw-up" else p.SDL_MOUSEBUTTONDOWN
+                    event.button.windowID = window
+                    event.button.state = p.SDL_RELEASED if kind == "draw-up" else p.SDL_PRESSED
+                    event.button.button = p.SDL_BUTTON_RIGHT if kind == "right" else p.SDL_BUTTON_LEFT
+                    event.button.x, event.button.y = mouse_x, mouse_y
             assert p.SDL_PushEvent(ctypes.byref(event)) == 1
         return original_events()
 
@@ -326,19 +337,42 @@ def main():
             assert display.tutorial_hidden == (actual == "playing:device")
             if game.level.id == PRACTICE_ID:
                 assert display.top_down
-                assert game.level is PRACTICE_ROOM and game.level.action_limit is None
-                assert not (game.state.items or game.state.rubble or game.level.gates or game.level.traps)
+                assert game.level.action_limit is None and not game.level.traps
                 assert game.state.cleared == (game.state.player == game.level.exit)
-                if current[0] == ["exit"]:
-                    assert display.practice_click_until[p.SDL_BUTTON_LEFT] > display.now()
-                elif current[0] == [("right", 800, 500)]:
-                    assert display.practice_click_until[p.SDL_BUTTON_RIGHT] > display.now()
+                assert game.ready_to_exit == (game.step is PracticeStep.EXIT)
+                if len(room) > 1:
+                    expected = room[1]
+                    if expected in ("editor", "wired"):
+                        editor = editors[-1]
+                        assert game.step is PracticeStep.WIRE
+                        assert display.clock.frozen is not None
+                        assert editor.room.screen(game.state.player)[0] < 800 < editor.paper.screen(game.state.player)[0]
+                        assert not editor.viewing_room
+                        assert bool(editor.wires) == (expected == "wired")
+                        if current[0] == [p.SDLK_RETURN, p.SDLK_TAB]:
+                            assert "먼저 이으세요" in editor.notice
+                    else:
+                        assert game.step is expected, (current[0], game.step, expected)
+                        assert display.clock.frozen is not None if screen == "playing:pause" else display.clock.frozen is None
+                if game.step is PracticeStep.MOVE:
+                    assert not game.state.items and not game.level.gates
+                    assert not game.walkable(game.level.exit)
+                    if moves == 2 and current[0] == [p.SDLK_w]:
+                        assert game.moved_directions == {"up"}
+                elif game.step is PracticeStep.PICK_UP:
+                    assert game.state.items == {game.bone_spawn: "bone"}
+                    if filename == "practice-bone-fall":
+                        assert display.practice_bone_lift(game.bone_spawn, display.now()) > 0
+                elif game.step is PracticeStep.DROP:
+                    assert game.state.carrying == "bone" and not game.state.items
+                elif game.step is PracticeStep.WIRE:
+                    assert game.state.items == {(4, 2): "bone"} and not game.state.wires
+                else:
+                    assert len(game.state.wires) == 1
                 if moves == 0:
                     assert game.state.player == PRACTICE_ROOM.start
                 elif current[0] == [p.SDLK_LEFT]:
                     assert game.state.player == (2, 4)
-                elif current[0] == [p.SDLK_d]:
-                    assert game.state.player == PRACTICE_ROOM.start
                 left, bottom, right, top = GUIDE_BOUNDS
                 assert display.pick_cell(game, (left + right) // 2, (bottom + top) // 2) is None
                 assert display.tutorial is None and display.action_badge_bounds is None
@@ -359,6 +393,8 @@ def main():
 
     with TemporaryDirectory() as folder, \
             patch.object(view, "Game", ObservedGame), patch.object(view, "FrontEnd", ObservedFrontEnd), \
+            patch.object(view, "PracticeGame", ObservedPracticeGame), \
+            patch.object(view, "PracticeBlueprintEditor", ObservedPracticeEditor), \
             patch.object(view, "PlayMenu", ObservedPlayMenu), \
             patch.object(view, "perf_counter", side_effect=lambda: now), \
             patch.object(view.View, "__init__", initialize), patch.object(p, "get_events", events), \
@@ -387,7 +423,7 @@ def main():
         steps.extend([
             ([p.SDLK_RETURN], "story:0", 0, None),
             ([("left", 1460, 900), p.SDLK_e], "playing", 0, None, PRACTICE_ID),
-            ([p.SDLK_UP, p.SDLK_UP, p.SDLK_UP, p.SDLK_SPACE], "playing", 3, None, PRACTICE_ID),
+            *practice_sequence(),
             ([("left", (left + right) // 2, (bottom + top) // 2), p.SDLK_d], "playing:device", 0, None),
             (["close"], "playing:device", 0, None),
         ])
@@ -432,8 +468,8 @@ def main():
     assert all(not menu.images for menu in menus)
     check_tutorial_timing(load_levels())
     check_practice_keycaps(args.capture_dir)
-    print("Native onboarding smoke OK: four comic panels, top-down practice, keyboard and click movement, "
-          "keyboard and mouse cap press/hold/release, pause and restart, room entry and saved progress.")
+    print("Native onboarding smoke OK: four comic panels, keyboard movement and bone pickup/drop, "
+          "split-screen wiring, progress isolation, pause and restart, room entry and saved progress.")
 
 
 if __name__ == "__main__":

@@ -60,9 +60,14 @@ class Closing:
 
 
 class BlueprintEditor:
+    paper_bounds = PAPER_BOUNDS
+    grid_viewport = GRID_VIEWPORT
+    buttons = BUTTONS
+    tools = TOOLS
+
     def __init__(self, game):
         level = game.level
-        self.paper = TopDownBoard(level.width, level.height, viewport=GRID_VIEWPORT)
+        self.paper = TopDownBoard(level.width, level.height, viewport=self.grid_viewport)
         self.terminals = level.paint_plates | level.paint_gates
         self.walls = level.wire_walls
         self.wires = game.state.wires
@@ -257,10 +262,10 @@ class BlueprintEditor:
                 if cell is not None:
                     self.opening_skipped = True
                 if event.button == p.SDL_BUTTON_LEFT:
-                    for button in BUTTONS:
+                    for button in self.buttons:
                         if button.contains(point):
                             return self.activate(button.action)
-                    for button in TOOLS:
+                    for button in self.tools:
                         if button.contains(point):
                             self.tool = button.action
                             self.opening_skipped = True
@@ -283,12 +288,14 @@ class BlueprintEditor:
         for row in range(grid.height):
             view.centered(ax - offset, grid.screen((0, row))[1], str(row + 1), 16, color)
 
-    def draw_paper(self, view, level, bounds=PAPER_BOUNDS, *, ink=1):
+    def draw_paper(self, view, level, bounds=None, *, ink=1):
+        if bounds is None:
+            bounds = self.paper_bounds
         view.field_art.paper(*bounds)
         if ink <= 0:
             return
         left, bottom, right, top = bounds
-        base_left, base_bottom, base_right, base_top = PAPER_BOUNDS
+        base_left, base_bottom, base_right, base_top = self.paper_bounds
         sx = (right - left) / (base_right - base_left)
         sy = (top - bottom) / (base_top - base_bottom)
         half_x, half_y = self.paper.half_width * sx, self.paper.half_width * sy
@@ -328,7 +335,7 @@ class BlueprintEditor:
                 self.draw_line(self.stroke, (42, 105, 89, round(93 * ink)), screen, scale)
                 points = tuple(project(point) for point in chain.from_iterable(self.ink))
                 draw_ink(points, (25, 86, 76, round(240 * ink)), max(1, round(2 * scale)))
-        if bounds == PAPER_BOUNDS:
+        if bounds == self.paper_bounds:
             self.draw_axes(view, self.paper, PAPER_INK)
             if (self.closing is None and self.pointer is not None
                     and self.paper.pick(*self.pointer) is not None):
@@ -390,30 +397,28 @@ class BlueprintEditor:
 
     def draw_room_reference(self, view, game):
         box((0, 0, WIDTH - 1, HEIGHT - 1), (13, 22, 25))
-        left, bottom, right, top = PAPER_BOUNDS
-        clip = p.to_sdl_rect(left, bottom, right - left, top - bottom)
-        p.SDL_RenderSetClipRect(p.renderer, byref(clip))
-        try:
-            view.draw_blueprint_room(game, self.paper)
-        finally:
-            p.SDL_RenderSetClipRect(p.renderer, None)
+        self.draw_room_pane(view, game, self.paper, PAPER_BOUNDS)
         self.draw_axes(view, self.paper, MUTED)
         view.text(42, 906, "현재 방", 48, INK)
         view.text(320, 902, game.level.title, 22, MUTED)
         view.text(1041, 902, "Tab을 떼면 도면으로", 22, TEAL)
+
+    @staticmethod
+    def draw_room_pane(view, game, board, bounds):
+        left, bottom, right, top = bounds
+        clip = p.to_sdl_rect(left, bottom, right - left, top - bottom)
+        p.SDL_RenderSetClipRect(p.renderer, byref(clip))
+        try:
+            view.draw_blueprint_room(game, board)
+        finally:
+            p.SDL_RenderSetClipRect(p.renderer, None)
 
     def draw_editor(self, view, game):
         box((0, 0, WIDTH - 1, HEIGHT - 1), (13, 22, 25))
         self.draw_paper(view, game.level)
         view.text(42, 906, "마력 도면", 48, INK)
         view.text(320, 902, game.level.title, 22, MUTED)
-        for button in TOOLS:
-            selected = self.tool == button.action
-            bevel(button.bounds, (81, 62, 38) if selected else (30, 46, 48),
-                  GOLD if selected else (84, 111, 105))
-            left, bottom, right, top = button.bounds
-            draw_tool(button.action, left + 14, bottom + 12)
-            view.centered((left + right + 29) / 2, (bottom + top) / 2, button.label, 22, INK)
+        self.draw_tools(view)
         view.text(1041, 902, "Tab 누르는 동안 방 보기", 18, TEAL)
         used = sum(wire.length for wire in self.wires)
         limit = game.level.wire_limit
@@ -427,8 +432,76 @@ class BlueprintEditor:
             view.text(42, 104, f"그리는 구간 {len(self.stroke) - 1}칸", 22, TEAL)
         view.text(42, 72, "연필을 눌러 발판과 문을 이어요.", 22, INK)
         view.text(42, 38, "기존 선에서 이어 그리면 일부 수정  ·  지우개 또는 우클릭으로 삭제", 18, MUTED)
-        for button in BUTTONS:
+        self.draw_buttons(view)
+
+    def draw_tools(self, view):
+        for button in self.tools:
+            selected = self.tool == button.action
+            bevel(button.bounds, (81, 62, 38) if selected else (30, 46, 48),
+                  GOLD if selected else (84, 111, 105))
+            left, bottom, right, top = button.bounds
+            draw_tool(button.action, left + 14, bottom + 12)
+            view.centered((left + right + 29) / 2, (bottom + top) / 2, button.label, 22, INK)
+
+    def draw_buttons(self, view):
+        for button in self.buttons:
             primary = button.action == "apply"
             bevel(button.bounds, (49, 91, 82) if primary else (30, 46, 48), TEAL if primary else (84, 111, 105))
             left, bottom, right, top = button.bounds
             view.centered((left + right) / 2, (bottom + top) / 2, button.label, 22, INK)
+
+
+class PracticeBlueprintEditor(BlueprintEditor):
+    room_bounds = (38, 202, 780, 847)
+    room_viewport = (64, 235, 754, 813)
+    paper_bounds = (820, 202, 1562, 847)
+    grid_viewport = (866, 235, 1536, 813)
+    tools = (
+        Button("pencil", "연필", (1244, 873, 1381, 929)),
+        Button("eraser", "지우개", (1394, 873, 1542, 929)),
+    )
+    buttons = (
+        Button("cancel", "Esc  닫기", (820, 48, 1012, 106)),
+        Button("undo", "편집 취소", (1027, 48, 1244, 106)),
+        Button("apply", "Enter  적용", (1259, 48, 1562, 106)),
+    )
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.room = TopDownBoard(game.level.width, game.level.height, viewport=self.room_viewport)
+
+    def activate(self, action):
+        if action == "apply" and not self.stroke and not self.wires:
+            self.notice = "발판과 문을 먼저 이으세요."
+            return None
+        return super().activate(action)
+
+    def handle(self, game, event):
+        if event.type in (p.SDL_KEYDOWN, p.SDL_KEYUP) and event.key == p.SDLK_TAB:
+            return None
+        return super().handle(game, event)
+
+    def begin_close(self, action):
+        self.closing = Closing(action, perf_counter(), 0, None)
+
+    def draw(self, view, game):
+        box((0, 0, WIDTH - 1, HEIGHT - 1), (13, 22, 25))
+        self.draw_room_pane(view, game, self.room, self.room_bounds)
+        box(self.room_bounds, (76, 111, 103), filled=False)
+        self.draw_paper(view, game.level)
+        view.text(42, 906, "연습방", 48, INK)
+        view.text(824, 906, "마력 도면", 48, INK)
+        for pos, label in ((next(iter(game.level.paint_plates)), "발판"),
+                           (next(iter(game.level.paint_gates)), "문")):
+            x, y = self.room.screen(pos)
+            view.centered(x, y - self.room.cell_size * .36, label, 18, INK)
+            x, y = self.paper.screen(pos)
+            view.centered(x, y - self.paper.cell_size * .30, label, 18, PAPER_INK)
+        self.draw_tools(view)
+        view.text(824, 169, "도면의 발판에서 문까지 드래그하세요.", 22, INK)
+        if self.notice:
+            view.text(824, 129, self.notice, 18, GOLD)
+        elif self.wires:
+            view.text(824, 129, "연결 완료 · Enter로 적용", 18, TEAL)
+        view.text(42, 169, "같은 위치의 발판과 문이 오른쪽 도면에 표시돼요.", 22, MUTED)
+        self.draw_buttons(view)

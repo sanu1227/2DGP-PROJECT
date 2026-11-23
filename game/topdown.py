@@ -474,7 +474,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         sx, sy = board.screen(pos)
         sprite = ITEMS[kind]
         lift = view.chute_feedback.item_lift(pos, now)
-        bounce = view.work_feedback.drop_lift(pos, now)
+        bounce = view.work_feedback.drop_lift(pos, now) + view.practice_bone_lift(pos, now)
         lateral = size * (-.22 if pos in outlets else .22) if pos in entries else 0
         art.draw(sprites.get(sprite, sprite), sx + lateral * (1 - lift), sy + size * (.04 + .28 * lift + .24 * bounce),
                  size * .54, outline=outline_strength(None, emphasized=pos in (hovered, interaction)))
@@ -583,6 +583,5 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         view.coordinate_overlay(level, board, visible=section.floor if section else None)
     tooltip_avoid = [(x - half, y - half, x + half, y + half)
                      for x, y in (board.screen(pos) for pos in focused_cells)]
-    view.navigation_overlay(game, board, device_details=details, tooltip_avoid=tooltip_avoid,
-                            visible=section.floor if section else None)
+    view.hover_device_hint(game, details, avoid=tooltip_avoid, visible=section.floor if section else None)
     view.action_badge(game)

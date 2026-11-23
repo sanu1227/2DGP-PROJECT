@@ -5,7 +5,6 @@ import unittest
 
 from game.levels import load_levels
 from game.model import Game
-from game.navigation import ClickNavigator
 from game.tutorial import device_introductions, device_lessons, first_room_hint
 from tests.test_game import SOLUTIONS
 
@@ -33,13 +32,9 @@ class TutorialTests(unittest.TestCase):
             self.assertTrue(game.undo())
             self.assertEqual(first_room_hint(game), hint)
 
-    def test_mouse_arrival_waits_for_explicit_pickup_and_drop_tracks_new_location(self):
+    def test_arrival_waits_for_explicit_pickup_and_drop_tracks_new_location(self):
         game = self.game
-        navigation = ClickNavigator()
-        target = first_room_hint(game).target
-        self.assertTrue(navigation.start(game, target, 0))
-        for now in range(10):
-            navigation.tick(game, now)
+        self.assertTrue(game.act("right"))
         self.assertEqual(first_room_hint(game).step, 2)
         self.assertIsNone(game.state.carrying)
         game.act("interact")
@@ -61,10 +56,8 @@ class TutorialTests(unittest.TestCase):
         for action in ("up", "left", "interact", "drop"):
             self.assertFalse(game.act(action))
             self.assertEqual(first_room_hint(game), original)
-        navigation = ClickNavigator()
-        self.assertTrue(navigation.start(game, game.level.exit, 0))
-        for now in range(30):
-            navigation.tick(game, now)
+        for action in ("right", "down", "down", "down", "left"):
+            self.assertTrue(game.act(action))
         self.assertEqual(game.state.player, game.level.exit)
         self.assertFalse(game.state.cleared)
         self.assertEqual(first_room_hint(game).step, 1)
