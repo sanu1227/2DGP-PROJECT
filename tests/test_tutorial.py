@@ -77,7 +77,7 @@ class TutorialTests(unittest.TestCase):
         self.assertEqual([tuple(lesson.kind for lesson in pages) for pages in introductions.values()],
                          [("part", "trap", "trap"), ("bone", "assembly", "assembly"), (), ("plate", "plate", "rubble"),
                           ("chute", "chute", "mirror", "fixed_mirror", "receiver"), ("beam_switch",),
-                          ("soldier", "helper", "helper", "helper"), ()])
+                          ("soldier", "helper", "helper", "helper"), ("worker_door",)])
 
     def test_reopened_guide_points_to_items_on_the_floor(self):
         level = load_levels()[1]

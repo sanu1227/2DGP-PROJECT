@@ -888,7 +888,7 @@ class View:
         if section and tile not in section.floor:
             return None
         for pos, (left, bottom, right, top) in reversed(self.hit_regions):
-            if section and pos not in section.devices:
+            if section and pos not in section.floor:
                 continue
             if left <= x < right and bottom <= y < top:
                 mask = self.hit_masks.get((pos, (left, bottom, right, top)))
@@ -1715,7 +1715,7 @@ class View:
         if section and self.inspected:
             kind, origin = self.inspected
             pos = state.replay_workers.get(origin, origin) if kind == "worker" else origin
-            if pos not in section.devices:
+            if pos not in section.floor:
                 self.inspected = None
         if not self.inspected:
             if level.receivers or state.replay_workers:
@@ -1792,7 +1792,7 @@ class View:
         if game.state.recording and game.state.replay_workers:
             section = self.work_section(game)
             worker = game.state.replay_workers.get(game.state.recording.origin)
-            if not section or worker in section.devices:
+            if not section or worker in section.floor:
                 draw_recording_progress(game, self.play_projection(game), self.echo_motion, self.now())
         self.tutorial_overlay(game)
         self.play_header(game, index, total)

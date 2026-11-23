@@ -8,7 +8,7 @@ MINIMUM_ACTIONS = {
     "stage_05": 56,
     "stage_06": 99,
     "stage_07": 53,
-    "stage_08": 76,
+    "stage_08": 38,
 }
 
 SOLUTIONS = {
@@ -60,12 +60,9 @@ SOLUTIONS = {
         "interact down interact left"
     ).split(),
     "stage_08": (
-        "interact down right right up right right down right right interact "
-        "left left up left left down left left up left interact right interact "
-        "interact left up up up up right right right right left right right "
-        "right down right down right left up down up up right interact left "
-        "left left left interact left left left left down down down down down "
-        "right right right up interact interact right interact right down right "
-        "down right"
+        "right interact right right right right up up right down down right "
+        "right down left left left down down right right right interact down "
+        "down interact left left interact up left left left left down left "
+        "down down"
     ).split(),
 }

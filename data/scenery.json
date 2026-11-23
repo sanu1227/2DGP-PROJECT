@@ -181,10 +181,9 @@
   "stage_08": {
     "name": "마왕의 왕좌실",
     "topdown_finish": {
-      "floor": {"workshop": [[1, 5, 6, 9]], "storage": [[1, 1, 5, 3], [10, 1, 11, 3], [8, 7, 11, 8]],
-                "passage": [[6, 1, 9, 4], [6, 6, 9, 6]]},
-      "partitions": [[1, 4, 5, 4], [5, 3, 7, 4], [9, 1, 9, 2], [5, 5, 9, 5], [1, 7, 7, 7], [7, 7, 7, 9],
-                     [9, 6, 11, 6]]
+      "floor": {"workshop": [[7, 6, 10, 8]], "storage": [[7, 1, 10, 4]],
+                "passage": [[1, 6, 5, 8], [3, 9, 3, 10]]},
+      "partitions": [[6, 0, 6, 11], [0, 5, 11, 5], [9, 2, 9, 2], [1, 9, 5, 10]]
     },
     "packs": ["boss"],
     "wall_pack": "forge",
@@ -196,20 +195,15 @@
     "wall_tint": [190, 155, 150],
     "floors": ["boss_floor_plain", "boss_floor_sigil", "boss_floor_cracked", "boss_floor_runner"],
     "wall_mounts": [
-      {"sprite": "forge_mount_lamp_nw", "cell": [0, 5], "facing": "right"},
-      {"sprite": "forge_mount_lamp_ne", "cell": [2, 0], "facing": "down"},
-      {"sprite": "forge_mount_lamp_nw", "cell": [7, 4], "facing": "right"},
-      {"sprite": "forge_mount_lamp_nw", "cell": [10, 6], "facing": "left"}
+      {"sprite": "forge_mount_lamp_nw", "cell": [0, 3], "facing": "right"},
+      {"sprite": "forge_mount_lamp_ne", "cell": [8, 0], "facing": "down"},
+      {"sprite": "forge_mount_lamp_nw", "cell": [11, 7], "facing": "left"},
+      {"sprite": "forge_mount_lamp_nw", "cell": [0, 7], "facing": "right"}
     ],
     "decorations": [
-      {"sprite": "boss_throne", "cell": [7, 7], "facing": "right", "scale": 0.84},
-      {"sprite": "boss_brazier", "cell": [1, 4], "facing": "down", "scale": 0.59},
-      {"sprite": "boss_brazier", "cell": [9, 5], "facing": "down", "scale": 0.59}
-    ],
-    "campaign_decorations": [
-      {"sprite": "boss_throne", "cell": [9, 1], "facing": "right", "scale": 0.72},
-      {"sprite": "boss_brazier", "cell": [1, 4], "facing": "down", "scale": 0.59},
-      {"sprite": "boss_brazier", "cell": [9, 5], "facing": "down", "scale": 0.59}
+      {"sprite": "boss_throne", "cell": [9, 5], "facing": "down", "scale": 0.78},
+      {"sprite": "boss_brazier", "cell": [6, 2], "facing": "left", "scale": 0.59},
+      {"sprite": "boss_brazier", "cell": [6, 6], "facing": "right", "scale": 0.59}
     ]
   }
 }

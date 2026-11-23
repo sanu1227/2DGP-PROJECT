@@ -290,12 +290,12 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     ready = game.ready_to_exit
     entries = device_entries(game, gate_statuses, powered, ready)
     if section:
-        entries = {pos: entry for pos, entry in entries.items() if pos in section.devices}
-        mirror_positions = {pos: shown for pos, shown in mirror_positions.items() if pos in section.devices}
-        beam_segments = section.beam_segments(beam_segments, section.opening_directions(level.solid_devices))
+        entries = {pos: entry for pos, entry in entries.items() if pos in section.floor}
+        mirror_positions = {pos: shown for pos, shown in mirror_positions.items() if pos in section.floor}
+        beam_segments = section.beam_segments(beam_segments)
         rubble_contacts = [(start, end) for start, end in rubble_contacts
                            if tuple(map(round, end)) in section.floor]
-        powered = powered & section.devices
+        powered = powered & section.floor
     compact_scale = COMPACT_DEVICE_SCALES.get(stage)
     worker_destinations = {seal for station, (seals, _) in level.echo_links.items()
                            if station in level.replay_workers for seal in seals.values()}
@@ -311,7 +311,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     outlets = level.chutes.values()
     workshop = stage == 1
     sprites = WORKSHOP_SPRITES if workshop else ROOM_SPRITES
-    lit_floor = section.floor - section.entrances if section else None
+    lit_floor = section.floor if section else None
     props, prop_lights, recesses = room_props(scene, visible_floor=lit_floor)
     lights = room_lights(level, prop_lights, powered, ready)
     if section:
@@ -321,7 +321,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     items = state.items
     if section:
         rubble = {pos: pose for pos, pose in rubble.items() if pos in section.floor}
-        items = {pos: kind for pos, kind in items.items() if pos in section.devices}
+        items = {pos: kind for pos, kind in items.items() if pos in section.floor}
     links = device_links(level)
     hovered = None
     if view.mouse_position:
@@ -333,7 +333,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             hovered = (view.pick_cell(game, *view.mouse_position) if view.link_glow_game is game
                        else board.pick(*view.mouse_position))
     pinned = view.inspected[1] if view.inspected else None
-    if section and pinned not in section.devices:
+    if section and pinned not in section.floor:
         pinned = None
     focused = {link for link in links if hovered in link.cells or pinned in link.cells}
     lighting = device_lighting(view, game, links, focused, entries, hovered, now)
@@ -462,14 +462,14 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             p.draw_circle(sx, sy, round(size * .42), *TEAL, filled=False)
 
     for origin, pos in state.replay_workers.items():
-        if section and pos not in section.devices:
+        if section and pos not in section.floor:
             continue
         if state.echo is None or state.echo.origin != origin:
             sx, sy = board.screen(pos)
             draw_skeleton_worker(art, game, origin, view.echo_motion, sx, sy + size * .04, size * .75, now)
 
     echo_pose = view.echo_motion.pose(game, now)
-    if echo_pose and (not section or state.echo.position in section.devices):
+    if echo_pose and (not section or state.echo.position in section.floor):
         position, direction = echo_pose
         sx, sy = board.screen(position)
         p.draw_circle(sx, sy, round(size * .33), *ECHO_COLOR)
@@ -587,10 +587,10 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         visible_markers = revealed | {(x + dx, y + dy) for dx in range(-2, 3)
                                        for dy in range(-2, 3) if abs(dx) + abs(dy) <= 2}
     if section:
-        visible_markers &= section.devices
+        visible_markers &= section.floor
     view.interaction_markers(game, board, visible=visible_markers)
     draw_device_links(board, links, focused, hovered, show_resting=not compact_scale,
-                      visible=section.devices if section else None)
+                      visible=section.floor if section else None)
     if view.show_coordinates:
         view.coordinate_overlay(level, board, visible=section.floor if section else None)
     tooltip_avoid = [(x - half, y - half, x + half, y + half)

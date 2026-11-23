@@ -324,7 +324,8 @@ class GimmickTests(unittest.TestCase):
         for field in ('workers','rubble'):
             state=deepcopy(game.state);getattr(state,field).add((1,1))
             self.assertNotEqual(base,key(state))
-        game.state.player = (1, 3)
+        station, = game.level.jobs
+        game.state.player = (station[0] - 1, station[1])
         self.assertTrue(game.act('right'))
         recorded = key(game.state)
         state = deepcopy(game.state)

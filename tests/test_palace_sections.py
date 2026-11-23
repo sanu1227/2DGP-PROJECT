@@ -10,55 +10,45 @@ class PalaceSectionTests(TestCase):
     def setUpClass(cls):
         cls.levels = blueprint_rooms(load_levels())
         cls.palace = cls.levels[-1]
+        cls.rooms = sections(cls.palace.width, cls.palace.height, cls.palace.walls)
 
-    def test_every_palace_floor_and_door_belongs_to_a_section(self):
+    def test_every_floor_has_a_room_and_rooms_share_only_real_doorways(self):
         floor = {(x, y) for y in range(self.palace.height) for x in range(self.palace.width)}
-        self.assertEqual(sections().keys(), floor - self.palace.walls)
-        self.assertEqual(len(set(sections().values())), 7)
-        for pos, section in sections().items():
-            self.assertIn(pos, section.floor)
-            self.assertLessEqual(section.devices, section.floor)
-            for neighbor in neighbors(pos):
-                if neighbor in sections():
-                    self.assertIn(neighbor, section.floor)
-                    if neighbor in self.palace.gates:
-                        self.assertIn(neighbor, section.devices)
+        self.assertEqual(self.rooms.keys(), floor - self.palace.walls)
+        groups = set(self.rooms.values())
+        self.assertEqual(len(groups), 4)
+        shared = {(6, 3), (7, 5), (6, 7)}
+        self.assertEqual({pos for pos in self.rooms if sum(pos in room.floor for room in groups) > 1}, shared)
+        for door in shared:
+            self.assertEqual(sum(pos in self.rooms for pos in neighbors(door)), 2)
 
-    def test_start_and_recording_rooms_show_only_their_work(self):
-        central = palace_section(self.palace, self.palace.start)
-        self.assertEqual(central.name, "중앙 광로")
-        self.assertIn((3, 4), central.devices)
-        self.assertIn((4, 5), central.devices)
-        self.assertTrue(central.devices.isdisjoint(self.palace.jobs | self.palace.traps))
-
-        second = palace_section(self.palace, (8, 3))
-        self.assertLessEqual({(7, 2), (8, 3), (9, 4), (10, 3)}, second.devices)
-        self.assertNotIn((11, 2), second.floor)
-        self.assertNotIn((2, 3), second.floor)
+    def test_each_room_shows_its_own_devices_and_real_walls(self):
+        rooms = {room.name: room for room in self.rooms.values()}
+        devices = (self.palace.mirrors | self.palace.receivers | self.palace.jobs | self.palace.traps
+                   | self.palace.plates | self.palace.levers | set(self.palace.replay_workers.values()))
+        expected = {
+            "광로 전실": {(3, 2), (3, 4)},
+            "인부 기록실": {(7, 1), (8, 1)},
+            "왕좌 수리실": {(8, 8), (10, 8)},
+            "복귀 회랑": {(3, 7)},
+        }
+        for name, visible in expected.items():
+            room = rooms[name]
+            self.assertEqual(room.floor & devices, visible)
+            self.assertLessEqual(room.walls, self.palace.walls)
+            self.assertTrue(room.walls.isdisjoint(room.floor))
         self.assertIsNone(palace_section(self.levels[-2], self.levels[-2].start))
 
-    def test_section_camera_fits_the_existing_walkable_area(self):
-        for section in set(sections().values()):
-            xs, ys = zip(*section.floor)
-            self.assertEqual(section.board.bounds, (min(xs), min(ys), max(xs), max(ys)))
+    def test_section_camera_maintains_the_same_tile_size(self):
+        groups = set(self.rooms.values())
+        self.assertEqual(len({room.board.cell_size for room in groups}), 1)
+        for room in groups:
+            left, top, right, bottom = room.board.bounds
+            self.assertTrue(all(left <= x <= right and top <= y <= bottom for x, y in room.floor))
 
-    def test_entrances_join_the_brick_perimeter_without_covering_puzzle_tiles(self):
-        for section in set(sections().values()):
-            self.assertTrue(section.floor.isdisjoint(section.walls))
-            self.assertTrue(section.devices.isdisjoint(section.entrances))
-            self.assertLessEqual(section.entrances, section.floor)
-            for start, end in section.passages:
-                self.assertIn(start, section.floor)
-                self.assertIn(end, section.floor)
-                self.assertNotIn(end, self.palace.walls)
-
-    def test_beams_show_only_the_local_span_without_straightening(self):
-        central = palace_section(self.palace, self.palace.start)
-        self.assertEqual(list(central.beam_segments((((4, 5), (4, 9)),))),
-                         [((4, 5), (4, 7.5))])
-        self.assertEqual(list(central.beam_segments((((3, 5), (6, 8)),))),
-                         [((3, 5), (4.5, 6.5))])
-        openings = central.opening_directions(self.palace.solid_devices)
-        [(start, end)] = central.beam_segments((((4, 5), (4, 9)),), openings)
-        self.assertEqual(start, (4, 5))
-        self.assertAlmostEqual(end[1], 7.23)
+    def test_beam_ends_at_the_room_wall_and_keeps_its_direction(self):
+        room = self.rooms[self.palace.start]
+        self.assertEqual(list(room.beam_segments((((3, 2), (3, 8)),))),
+                         [((3, 2), (3, 4.5))])
+        self.assertEqual(list(room.beam_segments((((3, 2), (6, 5)),))),
+                         [((3, 2), (5.5, 4.5))])

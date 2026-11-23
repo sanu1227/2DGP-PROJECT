@@ -73,7 +73,7 @@ class InspectionTests(TestCase):
         self.assertEqual(set(bursts), {("worker_step", approach)})
 
     def test_recording_only_wakes_the_linked_worker_and_tracks_accepted_steps(self):
-        game = Game(load_levels()[7])
+        game = Game(load_levels()[6])
         motion, art = EchoMotion(), Mock()
         origin, other = game.state.replay_workers
         draw_skeleton_worker(art, game, origin, motion, 100, 100, 48, 0)

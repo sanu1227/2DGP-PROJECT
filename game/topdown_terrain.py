@@ -8,7 +8,6 @@ from math import cos, hypot, pi, sin
 import pico2d.pico2d as p
 
 from game.layout import BOARD_BOTTOM, BOARD_TOP, HEIGHT
-from game.palace_sections import PASSAGE_WALL_DEPTH
 from game.themes import topdown_finishes
 
 
@@ -153,48 +152,6 @@ def wall_recess(art, board, pos, facing, materials):
     panel(art, materials.cap, left + trim, bottom + height - trim, width - 2 * trim, trim)
 
 
-def wall_passage(art, board, pos, direction, materials):
-    """기존 석축을 양쪽에 이어 붙이고 가운데만 다음 구역으로 열어 둔다."""
-    size = board.cell_size
-    x, y = board.screen(pos)
-    left, bottom = x - size / 2, y - size / 2
-    dx, dy = direction
-    art.draw(materials.face, x, y, size, tint=PARTITION_TINT)
-    inset = .14
-    art.draw(materials.floor, x, y, size, inset=(0, inset) if dx else (inset, 0),
-             tint=(153, 128, 123))
-    trim = size * inset
-    if dx:
-        panel(art, materials.cap, left, bottom, size, trim)
-        panel(art, materials.cap, left, bottom + size - trim, size, trim)
-    else:
-        panel(art, materials.cap, left, bottom, trim, size, vertical=True)
-        panel(art, materials.cap, left + size - trim, bottom, trim, size, vertical=True)
-
-    # 문 안에서 이어지는 바닥은 끝으로 갈수록 어두워진다.
-    vertices = []
-    half = size * (.5 - inset)
-    for forward, side in ((0, -1), (1, -1), (1, 1), (0, -1), (1, 1), (0, 1)):
-        depth = size * (-.30 + .80 * forward)
-        sx = x + dx * depth - dy * side * half
-        sy = HEIGHT - y + dy * depth + dx * side * half
-        vertices.append(p.SDL_Vertex(p.SDL_FPoint(sx, sy),
-                                     p.SDL_Color(12, 8, 12, 224 * forward), p.SDL_FPoint()))
-    mesh = (p.SDL_Vertex * len(vertices))(*vertices)
-    p.SDL_RenderGeometry(p.renderer, None, mesh, len(mesh), None, 0)
-    # 문턱 뒤 단면을 양쪽 석축과 같은 돌로 덮어 바닥 끝이 드러나지 않게 한다.
-    depth = size * PASSAGE_WALL_DEPTH
-    cap = size * .19
-    if dx:
-        edge = left if dx < 0 else left + size - depth
-        panel(art, materials.face, edge, bottom, depth, size, vertical=True)
-        panel(art, materials.cap, edge + (depth - cap if dx < 0 else 0), bottom, cap, size, vertical=True)
-    else:
-        edge = bottom if dy > 0 else bottom + size - depth
-        panel(art, materials.face, left, edge, size, depth)
-        panel(art, materials.cap, left, edge + (depth - cap if dy > 0 else 0), size, cap)
-
-
 def smoothstep(fraction):
     fraction = max(0, min(1, fraction))
     return fraction * fraction * (3 - 2 * fraction)
@@ -322,12 +279,10 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
     if section:
         floors = section.floor
         terrain = floors | section.walls
-        openings = section.opening_directions(level.solid_devices)
     else:
         floors = frozenset((x, y) for y in range(level.height) for x in range(level.width)
                            if (x, y) not in level.walls)
         terrain = None
-        openings = {}
 
     previous = c_int()
     p.SDL_GetRenderDrawBlendMode(p.renderer, byref(previous))
@@ -339,9 +294,7 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
                 if terrain is not None and pos not in terrain:
                     continue
                 center = board.screen(pos)
-                if pos in openings:
-                    wall_passage(art, board, pos, openings[pos], materials)
-                elif pos in floors:
+                if pos in floors:
                     art.draw(materials.floor, *center, size, tint=tints.get(pos, FLOOR_TINT))
                     floor_shadows(center, size, (x, y - 1) not in floors, (x - 1, y) not in floors,
                                   (x + 1, y) not in floors)

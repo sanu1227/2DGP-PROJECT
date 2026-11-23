@@ -16,7 +16,6 @@ from game.mechanics import fixed_devices, trace_magic, wire_obstructions
 from game.model import Game
 from game.navigation import find_path
 from game.play_menu import PlayMenu
-from game.topdown import device_entries
 from game.tutorial import device_introductions, first_room_hint
 from tests.solutions import SOLUTIONS
 from tools.solve_levels import key
@@ -40,13 +39,7 @@ SEWER_ASSEMBLY = ("up right up interact right down right right interact down int
 SEWER_ACTIONS = [*SEWER_SEND, *SEWER_RETURN, *SEWER_PRESS_ENTRY, *SEWER_WEIGHT, *SEWER_ASSEMBLY,
                  *("left left left left left left up up up up left up up interact down down right down "
                    "down down down down left left down").split()]
-PALACE_EXIT = ((2, 8), (3, 8), (4, 8), (4, 7), (4, 6), (5, 6), (6, 6), (7, 6), (8, 6))
-PALACE_STORAGE = ((3, 1), (4, 1), (5, 1), (6, 1), (7, 1), (7, 2), (8, 2))
-PALACE_PREPARE_EXIT = "interact down left down up right right right right right".split()
-PALACE_APPROACH = [*PALACE_PREPARE_EXIT,
-                   *("right right down down right interact left up up left left left left left down down down "
-                     "left left left interact right right up right up up interact interact left up up up left "
-                     "up up right right right left right left right right right right").split()]
+PALACE_EXIT = ((3, 7), (3, 8), (3, 9))
 VAULT_LOCKER = ((2, 4), (3, 4), (4, 4), (4, 5), (4, 6), (3, 6))
 VAULT_EXIT = ((7, 2), (7, 3), (7, 4), (7, 5), (8, 5), (9, 5), (9, 6))
 
@@ -62,8 +55,7 @@ WIRING_TURNS = {
     "stage_05": {len(SEWER_SEND) + len(SEWER_RETURN) + len(SEWER_PRESS_ENTRY) + 1: (SEWER_ENTRY, SEWER_SUPPLIES)},
     "stage_06": {33: (((6, 3), (7, 3), (7, 2), (8, 2), (9, 2)),), 112: (POWER_EXIT,)},
     "stage_07": {18: (VAULT_LOCKER,), 59: (VAULT_LOCKER, VAULT_EXIT)},
-    "stage_08": {len(PALACE_PREPARE_EXIT) + 1: (PALACE_EXIT,),
-                 len(PALACE_APPROACH) + 1: (PALACE_EXIT, PALACE_STORAGE)},
+    "stage_08": {len(SOLUTIONS["stage_08"]) - 1: (PALACE_EXIT,)},
 }
 
 PUSH_TO_PLATE = {
@@ -73,16 +65,6 @@ PUSH_TO_PLATE = {
 }
 
 RELAY_OPENING = ["right", "right", "down", "right", *SOLUTIONS["stage_06"][4:12]]
-
-
-def palace_actions():
-    # 상층 문을 지나 기록실에서 인부를 보내고 오른쪽 보관실 부품을 꺼낸다.
-    storage = ("down down right down right down up left up left right right up right interact left "
-               "down left left up up left left left down interact up").split()
-    # 함정을 복구한 뒤 하층 작업실 레버를 당기고 출구로 돌아간다.
-    finish = ("left left left down down right down down down right interact interact down down down right right "
-              "interact left left up up up right right right right down right").split()
-    return [*PALACE_APPROACH, *storage, *finish]
 
 
 class BlueprintGuideTests(unittest.TestCase):
@@ -430,8 +412,7 @@ class BlueprintTests(unittest.TestCase):
                   (5, (7, 2), (11, 1)), (5, (9, 2), (11, 1)), (5, (8, 7), (9, 8)),
                   (5, (2, 8), (1, 9)),
                   (6, (4, 3), (2, 4)), (6, (3, 6), (3, 8)), (6, (9, 6), (8, 7)),
-                  (7, (3, 4), (11, 2)), (7, (6, 1), (8, 3)), (7, (8, 2), (8, 3)),
-                  (7, (10, 3), (11, 2)), (7, (6, 6), (10, 8)), (7, (8, 6), (10, 8)))
+                  (7, (6, 3), (8, 1)), (7, (7, 5), (10, 6)), (7, (3, 9), (3, 10)))
         for index, gate, goal in checks:
             with self.subTest(room=index + 1, gate=gate, goal=goal):
                 game = Game(self.levels[index])
@@ -445,60 +426,15 @@ class BlueprintTests(unittest.TestCase):
     def test_wall_partitions_leave_work_areas_accessible_through_their_passages(self):
         passages = ((0, (4, 1), (4, 3), (2, 2)), (1, (8, 3), (7, 5), (8, 4)),
                     (3, (3, 6), (4, 7), (3, 7)), (4, (6, 6), (9, 7), (8, 7)),
-                    (6, (6, 6), (6, 8), (6, 7)), (7, (4, 6), (1, 9), (4, 7)))
+                    (6, (6, 6), (6, 8), (6, 7)), (7, (7, 7), (5, 7), (6, 7)))
         for index, start, goal, passage in passages:
             with self.subTest(room=index + 1, passage=passage):
                 game = Game(self.levels[index])
                 game.state.player = start
                 game.state.rubble.clear()
-                # 왕좌실의 작업 구역에는 발판을 누른 뒤 점검 통로로 들어간다.
-                if index == 7:
-                    game.state.rubble.add((2, 8))
                 self.assertIsNotNone(find_path(game, goal))
                 game.level = replace(game.level, walls=game.level.walls | {passage})
                 self.assertIsNone(find_path(game, goal))
-
-    def test_palace_recorded_doors_only_accept_the_linked_worker(self):
-        game = Game(self.levels[7])
-        for station, (seals, _) in game.level.echo_links.items():
-            for gate, seal in seals.items():
-                with self.subTest(gate=gate):
-                    other = next(origin for origin in game.level.replay_workers if origin != station)
-                    state = game.state
-                    for pressure in (
-                            replace(state, player=seal),
-                            replace(state, items=state.items | {seal: "part"}),
-                            replace(state, rubble=state.rubble | {seal}),
-                            replace(state, replay_workers=state.replay_workers | {other: seal})):
-                        self.assertTrue(game.plate_pressed(seal, pressure))
-                        self.assertEqual(game.gate_status(gate, pressure), "closed")
-                        game.state = pressure
-                        self.assertEqual(device_entries(game, {}, set(), False)[seal][0], "plate_down")
-                    linked = replace(state, replay_workers=state.replay_workers | {station: seal})
-                    self.assertEqual(game.gate_status(gate, linked), "open")
-                    game.state = linked
-                    self.assertEqual(device_entries(game, {}, set(), False)[seal][0], "worker_plate_down")
-                    game.state = state
-
-    def test_palace_second_worker_needs_the_upper_wire_to_reach_its_seal(self):
-        game = Game(self.levels[7])
-        for turn, action in enumerate(PALACE_APPROACH, 1):
-            if paths := WIRING_TURNS[game.level.id].get(turn):
-                self.connect(game, *paths)
-            self.assertTrue(game.act(action), game.message)
-
-        station = game.level.gates[(10, 3)]
-        self.assertEqual(game.state.player, (8, 1))
-        self.assertIsNone(find_path(game, station))
-        self.assertFalse(game.act("down"))
-        self.assertIn("B로", game.message)
-        self.connect(game, PALACE_EXIT, PALACE_STORAGE)
-        for action in ("down", "down", "right", "down", "right", "down"):
-            self.assertTrue(game.act(action), game.message)
-        self.assertIn(station, game.state.recorded_stations)
-        self.assertEqual(game.state.echo.remaining, ("right", "down", "right", "down"))
-        self.assertTrue(game.act("up"))
-        self.assertEqual(game.state.replay_workers[station], PALACE_STORAGE[-1])
 
     def test_each_room_requires_a_painted_door_and_can_be_completed(self):
         briefings = device_introductions(self.levels)
@@ -557,8 +493,6 @@ class BlueprintTests(unittest.TestCase):
                                "right", "down", "down", "interact", "up", "up", "left",
                                *actions[42:49], "down", "right", "interact", "down", "right", "interact",
                                "left", "left", "left", "up"]
-                elif level.id == "stage_08":
-                    actions = palace_actions()
                 initial_moves = game.state.moves
                 for turn, action in enumerate(actions, 1):
                     if routes := WIRING_TURNS[level.id].get(turn):

@@ -79,33 +79,34 @@ class LateRoomTests(unittest.TestCase):
         game.restart()
         self.assertFalse(game.state.recorded_stations)
 
-    def test_boss_workers_hold_separate_doors_and_open_the_return_route(self):
+    def test_palace_worker_opens_the_repair_room_after_reaching_its_seal(self):
         level = load_levels()[7]
         game = Game(level)
-        gates = {level.device_labels[pos]: pos for pos in level.gates}
-        stations = [next(pos for pos, (seals, _) in level.echo_links.items() if gates[label] in seals)
-                    for label in ("J1", "J2")]
-        self.assertNotEqual(*stations)
-        saw_second_recording = False
-        for action in SOLUTIONS[level.id]:
-            self.play(game, action)
-            if game.state.recording and game.state.recording.origin == stations[1]:
-                saw_second_recording = True
-                self.assertEqual(game.gate_status(gates["J1"]), "open")
-                self.assertEqual(game.gate_status(gates["J2"]), "closed")
-        self.assertTrue(saw_second_recording)
-        for label, station in zip(("J1", "J2"), stations):
-            self.assertEqual(game.state.replay_workers[station], level.gates[gates[label]])
-            self.assertEqual(game.gate_status(gates[label]), "open")
-        self.assertEqual(game.gate_status(gates["M1"]), "open")
-        self.assertEqual(game.gate_status(gates["M2"]), "closed")
+        station, = level.replay_workers
+        (gate, seal), = level.echo_links[station][0].items()
+        receiver, = level.receivers
+        gate_to_recording = next(gate for gate, control in level.gates.items() if control == receiver)
+        self.assertEqual(game.gate_status(gate_to_recording), "closed")
+        self.assertEqual(game.gate_status(gate), "closed")
+
+        route = SOLUTIONS[level.id]
+        self.play(game, *route[:13])
+        self.assertEqual(game.gate_status(gate_to_recording), "open")
+        self.assertEqual(game.state.echo.remaining, ("down", "down", "right", "right"))
+        self.play(game, *route[13:16])
+        self.assertEqual(game.gate_status(gate), "closed")
+        self.play(game, route[16])
+        self.assertEqual(game.state.replay_workers[station], seal)
+        self.assertEqual(game.gate_status(gate), "open")
+        self.play(game, *route[17:])
         self.assertTrue(game.state.active)
         self.assertTrue(game.state.cleared)
 
     def test_worker_status_shows_recording_order_and_open_doors(self):
         level = load_levels()[7]
         game = Game(level)
-        game.state.player = (1, 3)
+        route = SOLUTIONS[level.id]
+        self.play(game, *route[:9])
 
         def hud():
             view = Mock()
@@ -116,16 +117,16 @@ class LateRoomTests(unittest.TestCase):
             labels = {call.args[2] for calls in (view.text, view.centered) for call in calls.call_args_list}
             return directions, labels
 
-        self.play(game, "right", "up", "up", "right")
+        self.play(game, *route[9:12])
         directions, labels = hud()
-        self.assertEqual(directions, ["up", "up", "right"])
+        self.assertEqual(directions, ["down", "down", "right"])
         self.assertIn("발걸음 기록 3/4", labels)
 
-        self.play(game, "right")
+        self.play(game, route[12])
         directions, labels = hud()
-        self.assertEqual(directions, ["up", "up", "right", "right"])
+        self.assertEqual(directions, ["down", "down", "right", "right"])
         self.assertTrue({"인부 재생 0/4", "J1 닫힘"} <= labels)
-        self.play(game, "right", "left", "right", "right")
+        self.play(game, *route[13:17])
         self.assertTrue({"재생 완료 4/4", "J1 통과"} <= hud()[1])
         self.assertTrue(game.undo())
         self.assertTrue({"인부 재생 3/4", "J1 닫힘"} <= hud()[1])
