@@ -164,7 +164,7 @@ class BlueprintTests(unittest.TestCase):
         self.assertAlmostEqual(draw.call_args.args[2], opened)
         self.assertLess(editor.closing.duration, opened)
 
-    def test_close_after_first_stroke_starts_from_split_and_locks_input(self):
+    def test_close_after_first_stroke_starts_from_full_sheet_and_locks_input(self):
         game = Game(self.levels[0])
         editor = BlueprintEditor(game)
         self.draw(editor, game, WORKSHOP_EXIT)
@@ -177,6 +177,31 @@ class BlueprintTests(unittest.TestCase):
             self.assertIsNone(editor.closing_result())
         with patch("game.blueprint_editor.perf_counter", return_value=closing.began + closing.duration):
             self.assertEqual(editor.closing_result(), "apply")
+
+    def test_tab_shows_the_room_only_while_held_and_keeps_the_draft(self):
+        game = Game(self.levels[4])
+        self.connect(game, SEWER_SUPPLIES)
+        editor = BlueprintEditor(game)
+        self.mouse(editor, game, SEWER_ENTRY[0], p.SDL_MOUSEBUTTONDOWN)
+        self.mouse(editor, game, SEWER_ENTRY[1], p.SDL_MOUSEMOTION)
+        draft = tuple(editor.stroke), tuple(tuple(points) for points in editor.ink), editor.wires
+        editor.handle(game, SimpleNamespace(type=p.SDL_KEYDOWN, key=p.SDLK_TAB))
+        display = Mock()
+        with patch.object(editor, "draw_room_reference") as room, patch.object(editor, "draw_editor") as paper:
+            editor.draw(display, game)
+            room.assert_called_once_with(display, game)
+            paper.assert_not_called()
+            self.mouse(editor, game, SEWER_ENTRY[2], p.SDL_MOUSEMOTION)
+            self.mouse(editor, game, SEWER_ENTRY[-1], p.SDL_MOUSEBUTTONUP)
+            self.mouse(editor, game, SEWER_SUPPLIES[0], p.SDL_MOUSEBUTTONDOWN, p.SDL_BUTTON_RIGHT)
+            self.assertIsNone(editor.handle(game, SimpleNamespace(type=p.SDL_KEYDOWN, key=p.SDLK_RETURN)))
+            editor.handle(game, SimpleNamespace(type=p.SDL_KEYUP, key=p.SDLK_TAB))
+            editor.draw(display, game)
+            paper.assert_called_once_with(display, game)
+        self.assertEqual((tuple(editor.stroke), tuple(tuple(points) for points in editor.ink), editor.wires), draft)
+        self.draw(editor, game, SEWER_ENTRY[1:])
+        self.assertTrue(self.apply(editor, game))
+        self.assertEqual(game.state.wires, (Wire(SEWER_SUPPLIES), Wire(SEWER_ENTRY)))
 
     def test_the_same_pressure_plate_can_switch_doors(self):
         game = Game(self.levels[1])

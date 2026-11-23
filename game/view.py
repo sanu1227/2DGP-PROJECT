@@ -1090,7 +1090,7 @@ class View:
         return self._draw_board(game, self.now(), blueprint_gesture=gesture)
 
     def draw_blueprint_room(self, game, board):
-        """도면 옆에 방을 보여주되 적용된 배선과 차단 표시는 숨긴다."""
+        """도면과 같은 눈금으로 방을 보여주고 배선과 차단 표시는 생략한다."""
         box(0, 0, WIDTH, HEIGHT, room_background(scene_for(game.level)))
         top_down = self.top_down
         self.top_down = True
@@ -1869,7 +1869,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     view.animate_devices(game, previous)
                 else:
                     view.audio.play_ui("paper_close")
-                blueprint_editor.release()
                 blueprint_editor = None
             if front_end.screen == "playing":
                 play_menu.offer(game, view, intro_pages=introductions[game.level.id])
@@ -2070,8 +2069,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             if smoke_frames is not None and frames >= smoke_frames:
                 running = False
     finally:
-        if blueprint_editor:
-            blueprint_editor.release()
         if music:
             music.close()
         if front_end:

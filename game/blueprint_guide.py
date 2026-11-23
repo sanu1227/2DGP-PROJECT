@@ -93,7 +93,7 @@ def draw_blueprint_guide(view):
         rounded((left + 1, 269, right - 1, 753), 13, (26, 43, 45))
 
     keycap(view, "B", 124, 53)
-    view.text(195, 707, "도면 열기", 32, INK)
+    view.text(195, 707, "전체 화면 도면", 32, INK)
     view.text(124, 654, "연필을 눌러 발판에서 문까지 선을 그으세요.", 22, MUTED)
     draw_paper(view)
 
@@ -105,8 +105,9 @@ def draw_blueprint_guide(view):
     view.text(868, 654, "발판이 눌린 동안 배선으로 연결된 문만 열려요.", 22, MUTED)
     draw_result(view)
 
-    rounded((80, 145, 1520, 235), 10, (28, 40, 42))
-    view.text(116, 190, "선 고치기", 22, GOLD)
-    view.text(292, 207, "기존 선에서 드래그해 같은 선에 다시 붙이면 그 구간만 바뀌어요.", 22, INK)
-    view.text(292, 172, "장치에 막힌 칸은 배선을 적용한 뒤 게임 화면에 빨간 X로 표시돼요.", 22, MUTED)
+    rounded((80, 126, 1520, 235), 10, (28, 40, 42))
+    view.text(116, 181, "방 확인과 수정", 22, GOLD)
+    view.text(292, 207, "Tab을 누르는 동안 방을 보고, 떼면 그리던 도면으로 돌아와요.", 22, INK)
+    view.text(292, 176, "기존 선에서 드래그해 같은 선에 다시 붙이면 그 구간만 바뀌어요.", 22, INK)
+    view.text(292, 145, "장치에 막힌 칸은 배선을 적용한 뒤 게임 화면에 빨간 X로 표시돼요.", 22, MUTED)
     view.centered(800, 28, "클릭 / Enter 선택     Esc 돌아가기", 16, MUTED)
