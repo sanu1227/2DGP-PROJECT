@@ -32,7 +32,7 @@ RETURN_SECONDS = .39
 STOW_SECONDS = .29
 REVERSE_SPEED = 1.35
 
-BUTTONS = (Button("undo", "Z  되돌리기", (833, 37, 1020, 99)),
+BUTTONS = (Button("undo", "편집 취소", (833, 37, 1020, 99)),
            Button("cancel", "Esc  닫기", (1041, 37, 1228, 99)),
            Button("apply", "Enter  적용", (1249, 37, 1525, 99)))
 TOOLS = (Button("pencil", "연필", (770, 884, 882, 930)),
@@ -243,7 +243,7 @@ class BlueprintEditor:
         if self.viewing_room:
             return None
         if event.type == p.SDL_KEYDOWN:
-            action = {p.SDLK_ESCAPE: "cancel", p.SDLK_b: "cancel", p.SDLK_z: "undo",
+            action = {p.SDLK_ESCAPE: "cancel", p.SDLK_b: "cancel",
                       p.SDLK_RETURN: "apply", p.SDLK_KP_ENTER: "apply"}.get(event.key)
             if action is not None:
                 return self.activate(action)

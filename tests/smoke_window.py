@@ -51,8 +51,8 @@ def main():
         ]
 
     class ObservedGame(Game):
-        def __init__(self, level):
-            super().__init__(level)
+        def __init__(self, level, **options):
+            super().__init__(level, **options)
             games.append(self)
 
     class ObservedFrontEnd(view.FrontEnd):
@@ -74,9 +74,9 @@ def main():
         assert game.state.moves == moves, (game.state.moves, moves)
         assert game.state.carrying == carrying
         assert game.state.cleared == cleared
-        assert len(game.history) == moves
+        assert not game.history
 
-    # 두 이동 방식, 상호작용, 내려놓기, 두 undo 키, 재시작을 검사한다.
+    # 두 이동 방식, 상호작용, 내려놓기, 제거한 입력과 재시작을 검사한다.
     steps = deque([
         (p.SDLK_e, lambda: expect(0)),
         (p.SDLK_SPACE, lambda: expect(0)),
@@ -87,8 +87,8 @@ def main():
         (p.SDLK_q, lambda: expect(2, "part")),  # Removed key must not drop or consume a turn.
         (p.SDLK_b, lambda: expect(2, "part")),
         (p.SDLK_e, lambda: expect(3)),
-        (p.SDLK_BACKSPACE, lambda: expect(2, "part")),
-        (p.SDLK_z, lambda: expect(1)),
+        (p.SDLK_BACKSPACE, lambda: expect(3)),
+        (p.SDLK_z, lambda: expect(3)),
         (p.SDLK_r, lambda: expect(0)),
     ])
     # A same-room shortcut resets carried items, history, and unfinished walking.
@@ -162,7 +162,7 @@ def main():
         view.run(levels, show_title=False, top_down=args.top_down)
     assert not steps
     assert len(games) == 2 * len(levels) + 1
-    print(f"Native SDL smoke OK: {len(levels)} clears, coordinates/F2, room shortcuts, midpoint comic to room 5, ending, input isolation, undo, restart, window close.")
+    print(f"Native SDL smoke OK: {len(levels)} clears, coordinates/F2, room shortcuts, midpoint comic to room 5, ending, Z/Backspace ignored, restart, window close.")
 
 
 if __name__ == "__main__":

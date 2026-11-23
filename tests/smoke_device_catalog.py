@@ -90,8 +90,8 @@ def input_checks(levels):
     ]
 
     class ObservedGame(Game):
-        def __init__(self, level):
-            super().__init__(level)
+        def __init__(self, level, **options):
+            super().__init__(level, **options)
             games.append(self)
 
     class ObservedMenu(PlayMenu):

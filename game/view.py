@@ -1814,14 +1814,14 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         play_menu = PlayMenu()
         feedback = StageFeedback()
         introductions = device_introductions(levels)
-        game = Game(levels[index])
+        game = Game(levels[index], keep_history=False)
         track_progress = False
         saved_clear = None
 
         def select_room(new_index, *, replay_intro=False):
             nonlocal game, index
             index = new_index
-            game = Game(levels[index])
+            game = Game(levels[index], keep_history=False)
             if replay_intro:
                 play_menu.introduced_rooms.discard(game.level.id)
             view.reset_player()
@@ -1865,6 +1865,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             p.SDLK_1: 0, p.SDLK_2: 1, p.SDLK_3: 2,
             p.SDLK_4: 3, p.SDLK_5: 4, p.SDLK_6: 5, p.SDLK_7: 6, p.SDLK_8: 7,
         }
+        play_keys = actions.keys() | stage_keys.keys() | {p.SDLK_b, p.SDLK_F2, p.SDLK_r}
         running, frames = True, 0
         while running:
             if blueprint_editor is not None and (result := blueprint_editor.closing_result()) is not None:
@@ -1982,8 +1983,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                                 ready_at = view.motion[2] + view.move_seconds if view.motion else now
                                 if not view.navigation.start(game, target, now, ready_at=ready_at):
                                     view.audio.play_ui("bump", cooldown=.24)
-                elif event.type == p.SDL_KEYDOWN:
-                    if event.key == p.SDLK_q or (event.key == p.SDLK_b and not game.level.paint_plates):
+                elif event.type == p.SDL_KEYDOWN and event.key in play_keys:
+                    if event.key == p.SDLK_b and not game.level.paint_plates:
                         continue
                     view.navigation.cancel()
                     if event.key == p.SDLK_b and game.level.paint_plates:
@@ -2002,12 +2003,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         track_progress = False
                         feedback.replay = False
                         screen_changed = True
-                    elif event.key in (p.SDLK_z, p.SDLK_BACKSPACE):
-                        if game.undo():
-                            view.reset_player()
-                            view.gate_motions.clear()
-                            view.reset_plates()
-                            view.audio.play_ui("undo", cooldown=.13)
                     elif event.key == p.SDLK_r:
                         restart_room()
                     elif event.key in (p.SDLK_e, p.SDLK_SPACE) and game.state.cleared:

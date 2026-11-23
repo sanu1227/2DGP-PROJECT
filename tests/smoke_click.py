@@ -31,6 +31,7 @@ def main():
         (0.40, None, None, False),
         (0.50, ("floor", (3, 2)), "right", True),
         (0.55, ("floor", (4, 2)), None, True),  # Retarget before interpolation ends.
+        (0.60, ("key", p.SDLK_z), None, True),
         (0.65, None, None, True),
         (0.70, None, "right", True),
         (0.90, None, "right", False),
@@ -41,7 +42,7 @@ def main():
         (1.65, ("floor", (4, 2)), None, True),
         (1.70, ("key", p.SDLK_a), "left", False),
         (1.90, None, None, False),
-        (2.00, ("key", p.SDLK_z), "undo", False),
+        (2.00, ("key", p.SDLK_BACKSPACE), None, False),
         (2.10, ("key", p.SDLK_r), "restart", False),
     ])
     route = ["down"] + ["right"] * 5 + ["down"] * 4 + ["left"] * 3 + ["down"]
@@ -54,8 +55,8 @@ def main():
     original_init, original_events, original_update = view.View.__init__, p.get_events, p.update_canvas
 
     class ObservedGame(Game):
-        def __init__(self, selected):
-            super().__init__(selected)
+        def __init__(self, selected, **options):
+            super().__init__(selected, **options)
             self.calls = []
             games.append(self)
 
@@ -71,9 +72,7 @@ def main():
         nonlocal now, current
         now, command, action, active = steps.popleft()
         current = active
-        if action == "undo":
-            assert reference.undo()
-        elif action == "restart":
+        if action == "restart":
             reference.restart()
         elif action:
             assert reference.act(action)
@@ -145,7 +144,7 @@ def main():
     assert not steps and len(games) == 1
     assert games[0].state.carrying is None and not games[0].state.active
     assert games[0].state.player == (3, 7) and "interact" not in games[0].calls
-    print("Native click smoke OK: alpha-aware floor/object/device picking, preview/UI no-turn, cancel, retarget delay, keyboard/undo/restart, no automatic interact.")
+    print("Native click smoke OK: alpha-aware floor/object/device picking, preview/UI no-turn, cancel, retarget delay, keyboard/restart, Z/Backspace ignored, no automatic interact.")
 
 
 if __name__ == "__main__":

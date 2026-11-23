@@ -430,7 +430,7 @@ class FrontEnd:
         else:
             self.caption(view, "돌아올 길까지가 복구입니다",
                          "가동한 함정과 배치한 병사는 길을 막습니다. 빈손으로 출구에 돌아오세요.",
-                         "직전 행동은 Z로 되돌릴 수 있습니다.")
+                         "길이 막히면 R로 방을 다시 시작하세요.")
             view.centered(160, 837, "이동과 작업", 32, GOLD)
             self.key_hint(view, 160, 745, "좌클릭", "목표 칸까지 이동")
             self.key_hint(view, 160, 636, "WASD / 방향키", "한 칸 이동")
@@ -439,5 +439,4 @@ class FrontEnd:
             view.centered(1440, 837, "차근차근 복구", 32, GOLD)
             self.key_hint(view, 1440, 745, "E / Space", "빈 바닥에 내려놓기")
             self.key_hint(view, 1440, 636, "새 장치", "연속 반사 · 잔해 · 인부")
-            self.key_hint(view, 1440, 527, "Z / Backspace", "직전 행동 되돌리기")
-            self.key_hint(view, 1440, 418, "R", "현재 방 다시 시작")
+            self.key_hint(view, 1440, 527, "R", "현재 방 다시 시작")

@@ -115,8 +115,8 @@ def main():
         original_text(display, x, y, value, size, color)
 
     class ObservedGame(Game):
-        def __init__(self, level):
-            super().__init__(level)
+        def __init__(self, level, **options):
+            super().__init__(level, **options)
             games.append(self)
 
     class ObservedFrontEnd(FrontEnd):
@@ -175,12 +175,8 @@ def main():
     pickup, install, activate = (step for step, action in enumerate(first_route, 1) if action == "interact")
     for moves, action in enumerate(first_route, 1):
         steps.append(([keys[action]], "playing", moves, None))
-        if action == "interact":
-            steps.append(([p.SDLK_z], "playing", moves - 1, None))
-            steps.append(([keys[action]], "playing", moves, None))
     steps.extend([
-        ([p.SDLK_BACKSPACE], "playing", len(SOLUTIONS["stage_01"]) - 1, None),
-        ([p.SDLK_a], "playing", len(SOLUTIONS["stage_01"]), None),
+        ([p.SDLK_z, p.SDLK_BACKSPACE], "playing", len(first_route), None),
         ([p.SDLK_SPACE], "playing:device", 0, None, "stage_02"),
         ([p.SDLK_ESCAPE], "playing", 0, None, "stage_02"),
         ([p.SDLK_1], "playing:device", 0, None),

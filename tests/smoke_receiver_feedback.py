@@ -41,7 +41,7 @@ def input_checks(level):
         (11.2, p.SDLK_ESCAPE, True, False, 1),
         (11.31, None, True, True, 0), (12.02, None, True, True, 1),
         (12.1, p.SDLK_e, False, True, 1), (12.13, (p.SDLK_e,) * 3, True, True, 1),
-        (12.2, p.SDLK_z, False, False, 1), (12.3, p.SDLK_e, True, False, 1),
+        (12.2, p.SDLK_z, True, True, 1), (12.3, p.SDLK_BACKSPACE, True, True, 1),
         (12.4, p.SDLK_r, False, False, 1), (12.5, p.SDLK_e, True, False, 1),
         (12.6, p.SDLK_1, False, False, 1),
     ]

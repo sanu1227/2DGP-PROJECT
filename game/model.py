@@ -50,8 +50,9 @@ class State:
 
 
 class Game:
-    def __init__(self, level: Level):
+    def __init__(self, level: Level, *, keep_history: bool = True):
         self.level = level
+        self.keep_history = keep_history
         self.restart()
 
     def restart(self) -> None:
@@ -120,7 +121,7 @@ class Game:
             self.message = "복구 완료! 다음 방으로 진행하세요."
             return False
         if self.failed:
-            self.message = "행동 횟수 소진! Z로 되돌리거나 R로 재시작하세요."
+            self.message = "행동 횟수 소진! R로 재시작하세요."
             return False
 
         candidate = deepcopy(self.state)
@@ -139,15 +140,15 @@ class Game:
             candidate.echo = None
             candidate.recording = Recording(candidate.player)
             self.message = "기록 시작. 해골 인부에게 남길 방향으로 이동하세요."
-        # ponytail: 최대 12×12칸에서는 전체 복사가 충분하다. 대형 맵이 필요해지면 행동별 차이를 기록한다.
-        self.history.append(deepcopy(self.state))
+        if self.keep_history:
+            self.history.append(deepcopy(self.state))
         candidate.moves += 1
         candidate.cleared = candidate.player == self.level.exit and not self.exit_requirements(candidate)
         self.state = candidate
         if candidate.cleared:
             self.message = "던전 복구 완료! 출구로 돌아왔습니다."
         elif self.failed:
-            self.message = "행동 횟수 소진! Z로 되돌리거나 R로 재시작하세요."
+            self.message = "행동 횟수 소진! R로 재시작하세요."
         return True
 
     def undo(self) -> bool:
@@ -190,11 +191,12 @@ class Game:
             raise ValueError(f"도선 {length}/{level.wire_limit}칸. 더 짧게 이으세요.")
 
     def apply_wiring(self, wires: tuple[Wire, ...]) -> bool:
-        """도면 변경은 되돌릴 수 있으며 이동 횟수와 인부의 턴을 소비하지 않는다."""
+        """도면 변경은 이동 횟수와 인부의 턴을 소비하지 않는다."""
         if self.blueprint_blocker() or not self.level.paint_plates or wires == self.state.wires:
             return False
         self.validate_wiring(wires)
-        self.history.append(self.state)
+        if self.keep_history:
+            self.history.append(self.state)
         self.state = deepcopy(self.state)
         self.state.wires = wires
         self.state.cleared = self.state.player == self.level.exit and not self.exit_requirements()
@@ -202,7 +204,7 @@ class Game:
 
     def context_action(self) -> str:
         if self.failed:
-            return "실패 — Z / Backspace: 되돌리기 · R: 재시작"
+            return "실패 · R로 재시작"
         if self.state.cleared:
             return "복구 완료! 다음 방으로 진행"
         return self._interaction(self.state)[1]
@@ -317,7 +319,7 @@ class Game:
         if pos in self.level.jobs:
             if pos in state.replay_workers:
                 if pos in state.recorded_stations:
-                    return None, "기록을 마친 발판입니다. Z로 되돌리거나 R로 다시 시작할 수 있습니다."
+                    return None, "기록을 마친 발판입니다. R로 다시 시작할 수 있습니다."
                 return None, "기록 발판을 밟으면 자동으로 기록합니다."
             if pos in self.level.echo_links:
                 if state.carrying:

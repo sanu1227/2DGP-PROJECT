@@ -93,8 +93,8 @@ def main():
     original_draw = view.View.draw
 
     class ObservedGame(Game):
-        def __init__(self, level):
-            super().__init__(level)
+        def __init__(self, level, **options):
+            super().__init__(level, **options)
             games.append(self)
 
     def draw(display, game, index, total):
@@ -128,12 +128,9 @@ def main():
         game = games[-1]
         assert game.level.id == levels[stage].id
         assert game.state.moves == moves and game.failed == failed
-        assert len(game.history) == moves
+        assert not game.history
         if failed:
             assert game.state == snapshots["failed"]
-        if args.capture and moves == budget - 1 and "failed" in snapshots and "recovered" not in snapshots:
-            save_frame(args.capture / "recovered.png")
-            snapshots["recovered"] = True
 
     steps = deque([(p.SDLK_UP, lambda: expect(0))])  # Wall bump is free.
     steps.extend((p.SDLK_RIGHT if index % 2 == 0 else p.SDLK_LEFT, None) for index in range(budget - 1))
@@ -142,9 +139,8 @@ def main():
     for key in (p.SDLK_RIGHT, p.SDLK_e, p.SDLK_q, p.SDLK_b, p.SDLK_RETURN, "click"):
         steps.append((key, lambda: expect(budget, True)))
     steps.extend([
-        (p.SDLK_z, lambda: expect(budget - 1)),
-        (last_key, lambda: expect(budget, True)),
-        (p.SDLK_BACKSPACE, lambda: expect(budget - 1)),
+        (p.SDLK_z, lambda: expect(budget, True)),
+        (p.SDLK_BACKSPACE, lambda: expect(budget, True)),
         (p.SDLK_r, lambda: expect(0)),
         (p.SDLK_RIGHT, lambda: expect(1)),
         (p.SDLK_1, lambda: expect(0, stage=0)),
@@ -182,7 +178,7 @@ def main():
     assert not steps and "failed" in snapshots
     checked = check_feedback(levels, args.capture)
     print(f"Action limit SDL smoke OK: real {budget}-action exhaustion, blocked inputs/click, "
-          f"Z/Backspace recovery, restart, room switch; {checked} feedback states across eight rooms.")
+          f"Z/Backspace ignored, restart, room switch; {checked} feedback states across eight rooms.")
 
 
 if __name__ == "__main__":

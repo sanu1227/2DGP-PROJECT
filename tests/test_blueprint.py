@@ -7,7 +7,7 @@ from dataclasses import replace
 from unittest.mock import Mock, patch
 
 import pico2d.pico2d as p
-from game.blueprint_editor import BlueprintEditor, PAPER_BOUNDS, TAKE_OUT_SECONDS, TOOLS
+from game.blueprint_editor import BUTTONS, BlueprintEditor, PAPER_BOUNDS, TAKE_OUT_SECONDS, TOOLS
 from game.blueprint_rooms import blueprint_rooms
 from game.front_end import FrontEnd
 from game.layout import HEIGHT
@@ -276,6 +276,9 @@ class BlueprintTests(unittest.TestCase):
         self.assertEqual(editor.wires, (Wire(SEWER_SUPPLIES),))
         self.assertEqual(game.state.wires, original)
         editor.handle(game, SimpleNamespace(type=p.SDL_KEYDOWN, key=p.SDLK_z))
+        self.assertEqual(editor.wires, (Wire(SEWER_SUPPLIES),))
+        left, bottom, right, top = next(button.bounds for button in BUTTONS if button.action == "undo")
+        self.pointer_at(editor, game, ((left + right) / 2, (bottom + top) / 2), p.SDL_MOUSEBUTTONDOWN)
         self.assertEqual(editor.wires, original)
 
     def test_wall_and_incomplete_stroke_leave_applied_route_alone(self):

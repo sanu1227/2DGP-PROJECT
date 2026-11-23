@@ -131,8 +131,8 @@ def input_checks(levels):
     ])
 
     class ObservedGame(Game):
-        def __init__(self, level):
-            super().__init__(level)
+        def __init__(self, level, **options):
+            super().__init__(level, **options)
             games.append(self)
 
     class ObservedMenu(PlayMenu):
@@ -184,7 +184,7 @@ def first_room_checks(levels):
         ([key(p.SDLK_RETURN)], "device", 0),
         ([key(p.SDLK_SPACE), key(p.SDLK_d)], None, 0),
         ([key(p.SDLK_d)], None, 1),
-        ([key(p.SDLK_z)], None, 0),
+        ([key(p.SDLK_z)], None, 1),
         ([key(p.SDLK_r)], None, 0),
         ([key(p.SDLK_ESCAPE)], "pause", 0),
         ([click(800, 445)], "controls", 0),
@@ -200,8 +200,8 @@ def first_room_checks(levels):
     batches.append(([SimpleNamespace(type=p.SDL_QUIT)], None, len(SOLUTIONS[levels[0].id])))
 
     class ObservedGame(Game):
-        def __init__(self, level):
-            super().__init__(level)
+        def __init__(self, level, **options):
+            super().__init__(level, **options)
             games.append(self)
 
     class ObservedMenu(PlayMenu):
@@ -250,7 +250,7 @@ def main():
     render_checks(levels, args.capture_dir, top_down=args.top_down)
     input_checks(levels)
     first_room_checks(levels)
-    print("Device guide smoke OK: one spotlight and one-line bubble per step, glyphs, skip/replay, undo/restart, full first-room clear and input isolation.")
+    print("Device guide smoke OK: one spotlight and one-line bubble per step, glyphs, skip/replay, ignored Z, restart, full first-room clear and input isolation.")
 
 
 if __name__ == "__main__":

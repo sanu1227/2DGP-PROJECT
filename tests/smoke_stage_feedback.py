@@ -118,8 +118,8 @@ def input_checks(levels):
         ([], 0, False),
         ([key(p.SDLK_ESCAPE)], 0, False),
         ([key(final_key), key(p.SDLK_SPACE)], 0, True),
-        ([key(p.SDLK_z)], 0, False),
-        ([key(final_key)], 0, True),
+        ([key(p.SDLK_z)], 0, True),
+        ([key(p.SDLK_BACKSPACE)], 0, True),
         ([key(p.SDLK_ESCAPE)], 0, True),
         ([key(p.SDLK_ESCAPE)], 0, True),
         ([click(800, 272), key(p.SDLK_d)], 1, False),
@@ -136,8 +136,8 @@ def input_checks(levels):
     ]
 
     class ObservedGame(Game):
-        def __init__(self, level):
-            super().__init__(level)
+        def __init__(self, level, **options):
+            super().__init__(level, **options)
             actions = SOLUTIONS[level.id] if level.id == levels[7].id else SOLUTIONS[level.id][:-1] if not games else []
             for action in actions:
                 assert self.act(action)
@@ -178,7 +178,7 @@ def main():
     levels = load_levels()
     render_checks(levels)
     input_checks(levels)
-    print("Stage feedback smoke OK: entry timer/pause, clear metrics, undo/restart, next room, final report to four ending panels to title, input isolation, glyphs/layout.")
+    print("Stage feedback smoke OK: entry timer/pause, clear metrics, ignored Z/Backspace, restart, next room, final report to four ending panels to title, input isolation, glyphs/layout.")
 
 
 if __name__ == "__main__":
