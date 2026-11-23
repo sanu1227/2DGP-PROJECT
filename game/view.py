@@ -997,7 +997,7 @@ class View:
             y = bottom + height - 18 - 22 * index + (2 if size == 13 else 0)
             self.text(left + 12, y, label, size, accent)
 
-    def interaction_markers(self, game, projection):
+    def interaction_markers(self, game, projection, *, visible=None):
         """작업 대상은 금색 표식, 현재 실행 가능한 행동은 E로 표시한다."""
         level, state = game.level, game.state
         self.interaction_regions = {}
@@ -1022,6 +1022,8 @@ class View:
         targets.update({pos: ITEM_NAMES[kind] for pos, kind in state.items.items()})
         badge = (self.action_badge_bounds,) if self.action_badge_bounds is not None else ()
         for pos in sorted(targets, key=lambda cell: (sum(cell), cell)):
+            if visible is not None and pos not in visible and pos not in (ready_target, pointed):
+                continue
             # 탑다운 기록 발판의 표시등을 금색 표식으로 가리지 않는다.
             if self.top_down and pos in level.echo_links:
                 continue

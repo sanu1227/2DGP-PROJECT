@@ -13,7 +13,7 @@ from game.layout import HEIGHT
 from game.levels import DIRECTIONS
 from game.magic import mirror_output
 from game.mechanics import mirror_cells
-from game.play_effects import beam_contacts, trap_motion
+from game.play_effects import alpha_blend, beam_contacts, trap_motion
 from game.scenery import draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
 from game.topdown_terrain import Light, draw_shadows, draw_terrain, materials_for
@@ -134,21 +134,23 @@ class TopDownArt:
             if opacity != 1:
                 atlas.opacify(1)
 
-    def draw_gate(self, x, y, size, opening, angle=0, *, lighting=None, frame_depth=1):
+    def draw_gate(self, x, y, size, opening, angle=0, *, lighting=None, frame_depth=1, opacity=1):
         panel_size = size * .61
         if opening == 0:
-            self.draw("depth_gate_panel", x, y, panel_size, angle=angle, height_scale=1.24, lighting=lighting)
+            self.draw("depth_gate_panel", x, y, panel_size, angle=angle,
+                      height_scale=1.24, lighting=lighting, opacity=opacity)
         elif opening < 1:
             # 문짝 양 끝을 문기둥 안에서 잘라내며 가운데 통로를 연다.
             inset = opening / 2
             offset = panel_size * (1 + opening) / 4
             dx, dy = offset * cos(angle), offset * sin(angle)
             self.draw("depth_gate_panel", x - dx, y - dy, panel_size, angle=angle,
-                      height_scale=1.24, section=(inset, .5), lighting=lighting)
+                      height_scale=1.24, section=(inset, .5), lighting=lighting, opacity=opacity)
             self.draw("depth_gate_panel", x + dx, y + dy, panel_size, angle=angle,
-                      height_scale=1.24, section=(.5, 1 - inset), lighting=lighting)
+                      height_scale=1.24, section=(.5, 1 - inset), lighting=lighting, opacity=opacity)
         self.draw("depth_gate_open", x, y, size, angle=angle, height_scale=frame_depth,
-                  outline=outline_strength(lighting, emphasized=opening > 0), lighting=lighting)
+                  outline=outline_strength(lighting, emphasized=opening > 0) * opacity,
+                  lighting=lighting, opacity=opacity)
 
 
 def device_entries(game, gate_statuses, powered, exit_ready):
@@ -210,10 +212,11 @@ def device_entries(game, gate_statuses, powered, exit_ready):
     return entries
 
 
-def draw_mirror(sx, sy, size, rotation, *, span=.41):
+def draw_mirror(sx, sy, size, rotation, *, span=.41, opacity=1):
     """거울 화살표를 광선이 방출되는 방향으로 그린다."""
     nx, ny = mirror_output(rotation)
     tx, ty = ny, -nx
+    alpha = round(255 * opacity)
 
     def point(tangent, normal):
         return (sx + size * (tx * tangent + nx * normal),
@@ -221,11 +224,12 @@ def draw_mirror(sx, sy, size, rotation, *, span=.41):
 
     def fill(triangles, color):
         vertices = [
-            p.SDL_Vertex(p.SDL_FPoint(x, HEIGHT - 1 - y), p.SDL_Color(*color, 255), p.SDL_FPoint())
+            p.SDL_Vertex(p.SDL_FPoint(x, HEIGHT - 1 - y), p.SDL_Color(*color, alpha), p.SDL_FPoint())
             for x, y in (point(t, n) for t, n in triangles)
         ]
         mesh = (p.SDL_Vertex * len(vertices))(*vertices)
-        p.SDL_RenderGeometry(p.renderer, None, mesh, len(mesh), None, 0)
+        with alpha_blend():
+            p.SDL_RenderGeometry(p.renderer, None, mesh, len(mesh), None, 0)
 
     for back, front, color in ((-.034, -.016, (167, 116, 75)),
                                (-.016, .004, (46, 47, 59)),
@@ -305,6 +309,19 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     focused = {link for link in links if hovered in link.cells or pinned in link.cells}
     lighting = device_lighting(view, game, links, focused, entries, hovered, now)
     interaction = game.interaction_target()
+    focused_cells = {pos for link in focused for pos in link.cells}
+    revealed = focused_cells | {hovered, pinned, interaction}
+    device_opacity = {}
+    if compact_scale and not preview:
+        for pos, (sprite, _, _) in entries.items():
+            x, y = mirror_positions.get(pos, pos)
+            distance = abs(x - player[0]) + abs(y - player[1])
+            opacity = min(1, max(.54, 1.42 - .19 * distance))
+            if pos in revealed:
+                opacity = 1
+            elif sprite in ACTIVE_DEVICES or pos == level.exit or pos in level.gates:
+                opacity = max(opacity, .74)
+            device_opacity[pos] = opacity
     view.hit_regions.clear()
     view.hit_masks.clear()
     view.gate_hit_masks.clear()
@@ -335,7 +352,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             continue
         sx, sy = board.screen(mirror_positions.get(pos, pos))
         bracket_scale = device_scales.get(pos, .85) + .13
-        view.field_art.room_bracket(stage, sx, sy, size * bracket_scale, gate_angles.get(pos, 0))
+        view.field_art.room_bracket(stage, sx, sy, size * bracket_scale, gate_angles.get(pos, 0),
+                                    opacity=device_opacity.get(pos, 1))
     raised = [mirror_positions.get(pos, pos) for pos, (sprite, _, _) in entries.items() if sprite in RAISED_DEVICES]
     draw_shadows(board, player, [*raised, *state.items, *(pos for pos, _ in rubble.values())])
 
@@ -358,7 +376,9 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         sx, sy = board.screen(mirror_positions.get(pos, pos))
         asset = sprites.get(sprite, sprite)
         light = lighting.get(pos)
+        opacity = device_opacity.get(pos, 1)
         outline = outline_strength(light, emphasized=pos == interaction or sprite in ACTIVE_DEVICES)
+        style = {"outline": outline * opacity, "lighting": light, "opacity": opacity}
         device_size = size * device_scales.get(pos, .82)
         if pos in level.gates:
             if direction := level.hinged_gates.get(pos):
@@ -366,12 +386,12 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
                 draw_hinged_gate(art, wood, sx, sy, size, gate_openings[pos], direction, materials)
             else:
                 art.draw_gate(sx, sy, size * .96, gate_openings[pos], gate_angles[pos], lighting=light,
-                              frame_depth=.76 if compact_scale else 1)
+                              frame_depth=.76 if compact_scale else 1, opacity=opacity)
             view.draw_gate_dust(board, pos, now)
             if gate_statuses[pos] == "held":
                 p.draw_circle(sx, sy, max(2, round(size * .044)), *GOLD, filled=True)
         elif sprite == "worker_plate_down":
-            art.draw(asset, sx, sy, device_size, outline=outline, lighting=light)
+            art.draw(asset, sx, sy, device_size, **style)
             if pos in level.plates:
                 view.draw_plate_contact(board, pos, now)
         elif pos in level.plates:
@@ -379,26 +399,25 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             sprite = "plate_up" if pressure == 0 else "plate_down"
             if compact_scale and pos in worker_destinations and pressure == 0:
                 sprite = "replay_seal"
-            art.draw(sprites.get(sprite, sprite), sx, sy, device_size, outline=outline, lighting=light)
+            art.draw(sprites.get(sprite, sprite), sx, sy, device_size, **style)
             if 0 < pressure < 1:
                 art.draw(sprites.get("plate_up", "plate_up"), sx, sy - size * .054 * pressure,
-                         device_size, opacity=1 - pressure, inset=(.17, .17), lighting=light)
+                         device_size, opacity=opacity * (1 - pressure), inset=(.17, .17), lighting=light)
             view.draw_plate_contact(board, pos, now)
         elif pos in level.sources:
-            art.draw(asset, sx, sy, device_size, angle=SOURCE_ANGLES[level.sources[pos]], outline=outline, lighting=light)
+            art.draw(asset, sx, sy, device_size, angle=SOURCE_ANGLES[level.sources[pos]], **style)
         elif pos in state.soldiers:
-            art.draw(sprites.get("post_empty", "post_empty"), sx, sy, size * .79, outline=outline, lighting=light)
+            art.draw(sprites.get("post_empty", "post_empty"), sx, sy, size * .79, **style)
             if view.work_feedback.contacted(pos, "deploy", now):
                 art.draw(asset, sx, sy, size * .72, height_scale=view.work_feedback.soldier_height(pos, now),
-                         lighting=light)
+                         lighting=light, opacity=opacity)
         elif sprite == "lever_on":
             progress = view.work_feedback.progress(pos, "lever", now)
             lever = asset if view.work_feedback.contacted(pos, "lever", now) else sprites["lever_off"]
-            art.draw(lever, sx, sy, size * .82, outline=outline, height_scale=1 - .11 * sin(pi * progress),
-                     lighting=light)
+            art.draw(lever, sx, sy, size * .82, height_scale=1 - .11 * sin(pi * progress), **style)
         elif pos in outlets:
             art.draw("depth_chute_outlet", sx + size * .09, sy, size * .70,
-                     angle=-pi / 2, outline=outline, lighting=light)
+                     angle=-pi / 2, **style)
         else:
             if pos in level.benches:
                 asset = sprites["bench_bone" if view.bench_shows_bones(game, pos, now) else "bench_empty"]
@@ -406,7 +425,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
                 asset = sprites["trap_broken"]
             elif sprite == "trap_active" and not view.work_feedback.contacted(pos, "trap", now):
                 asset = sprites["trap_installed"]
-            art.draw(asset, sx, sy, device_size, outline=outline, lighting=light)
+            art.draw(asset, sx, sy, device_size, **style)
         if sprite == "trap_active" and view.work_feedback.contacted(pos, "trap", now):
             trap_motion(sx, sy + size * .35, half, now)
         if sprite == "replay_seal" and color == TEAL:
@@ -511,7 +530,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             p.draw_line(x1 + nx * offset, y1 + ny * offset, x2 + nx * offset, y2 + ny * offset, *color)
     beam_contacts(board, rubble_contacts, now)
     for pos, position in mirror_positions.items():
-        draw_mirror(*board.screen(position), size, rotations[pos], span=.36 if compact_scale else .41)
+        draw_mirror(*board.screen(position), size, rotations[pos], span=.36 if compact_scale else .41,
+                    opacity=device_opacity.get(pos, 1))
         view.draw_mirror_stop(board, pos, board.screen(position), now)
     for pos in powered:
         progress = view.receiver_feedback.progress(game, pos, now)
@@ -526,12 +546,16 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         details.update({pos: ("차광 블록", GOLD) for pos in rubble})
     if level.paint_plates:
         view.draw_circuits(game, board)
-    view.interaction_markers(game, board)
-    draw_device_links(board, links, focused, hovered)
+    visible_markers = None
+    if compact_scale:
+        x, y = state.player
+        visible_markers = revealed | {(x + dx, y + dy) for dx in range(-2, 3)
+                                       for dy in range(-2, 3) if abs(dx) + abs(dy) <= 2}
+    view.interaction_markers(game, board, visible=visible_markers)
+    draw_device_links(board, links, focused, hovered, show_resting=not compact_scale)
     if view.show_coordinates:
         view.coordinate_overlay(level, board)
-    linked_cells = {pos for link in focused for pos in link.cells}
     tooltip_avoid = [(x - half, y - half, x + half, y + half)
-                     for x, y in (board.screen(pos) for pos in linked_cells)]
+                     for x, y in (board.screen(pos) for pos in focused_cells)]
     view.navigation_overlay(game, board, device_details=details, tooltip_avoid=tooltip_avoid)
     view.action_badge(game)

@@ -33,10 +33,16 @@ class FieldArt:
             if opacity != 1:
                 image.opacify(1)
 
-    def room_bracket(self, stage, x, y, size, angle=0):
+    def room_bracket(self, stage, x, y, size, angle=0, *, opacity=1):
         atlas = self.image("fieldwork_v1/room_dressing.png")
-        atlas.clip_composite_draw((stage - 1) * 128, 128, 128, 128,
-                                  angle, "", x, y, size, size)
+        if opacity != 1:
+            atlas.opacify(opacity)
+        try:
+            atlas.clip_composite_draw((stage - 1) * 128, 128, 128, 128,
+                                      angle, "", x, y, size, size)
+        finally:
+            if opacity != 1:
+                atlas.opacify(1)
 
     def room_reliefs(self, stage, gaps, height):
         atlas = self.image("fieldwork_v1/room_dressing.png")

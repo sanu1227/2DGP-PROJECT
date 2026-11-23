@@ -136,11 +136,11 @@ def device_lighting(view, game, links, focused, devices, hovered, now):
     return lighting
 
 
-def draw_device_links(board, links, focused, hovered):
-    if not links:
-        return
+def draw_device_links(board, links, focused, hovered, *, show_resting=True):
     marks = defaultdict(list)
     for link in links:
+        if not show_resting and link not in focused:
+            continue
         for pos in link.cells:
             marks[pos].append(link)
 
