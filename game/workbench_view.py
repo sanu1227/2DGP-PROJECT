@@ -1,7 +1,7 @@
 """수리공 시점의 뼈 받침과 해골 병사 조립."""
 
 from dataclasses import dataclass, field
-from math import cos, pi, sin, tau
+from math import atan2, cos, hypot, pi, sin, tau
 
 import pico2d.pico2d as p
 
@@ -19,6 +19,7 @@ ACTION_BOUNDS = (1095, 48, 1334, 99)
 PLACE_BUTTON = Button("place_bone", "E  뼈 올리기", ACTION_BOUNDS)
 ASSEMBLE_BUTTON = Button("assemble", "E  병사 조합", ACTION_BOUNDS)
 BONE_ART = "workbench_v1/bone_bundle.png"
+LIMB_ART = "workbench_v1/limb_bone.png"
 RIB_ART = "workbench_v1/rib_cage.png"
 SKULL_ART = "workbench_v1/helmeted_skull.png"
 SHIELD_ART = "workbench_v1/round_shield.png"
@@ -27,23 +28,42 @@ HELD_BONE = (WIDTH * .67, 178)
 PAD_BONE_SIZE = 202
 GUARD_FOOT = (WIDTH // 2, 448)
 GUARD_SIZE = 353
-SUMMON_SECONDS = .58
+GUARD_ART_SIZE = (683, 768)
+SUMMON_SECONDS = .86
+
+# 관절 위치는 완성된 병사 스프라이트의 원본 픽셀 좌표다.
+CHEST = (344, 246)
+LIMB_JOINTS = (
+    ((255, 222), (214, 298), .12),  # 화면 왼쪽 위팔
+    ((214, 298), (167, 418), .17),
+    ((430, 207), (462, 296), .16),  # 방패 뒤로 이어지는 위팔
+    ((462, 296), (500, 374), .21),
+    ((310, 409), (245, 537), .21),  # 화면 왼쪽 다리
+    ((245, 537), (178, 705), .26),
+    ((428, 432), (465, 544), .23),  # 화면 오른쪽 다리
+    ((465, 544), (502, 709), .28),
+)
 
 
 @dataclass(frozen=True)
 class AssemblyPart:
     tray: Button
     slot: Button
-    anchor: tuple[int, int]
     art: str
-    fitted_size: int
+    mounted_region: tuple[int, int, int, int]
+
+    @property
+    def anchor(self):
+        left, top, right, bottom = self.mounted_region
+        x, y = guard_point((left + right) / 2, (top + bottom) / 2)
+        return round(x), round(y)
 
 
 PARTS = (
     AssemblyPart(Button("skull", "두개골", (472, 265, 691, 349)),
-                 Button("head", "머리", (739, 711, 866, 818)), (803, 764), SKULL_ART, 74),
+                 Button("head", "목 위", (739, 711, 866, 818)), SKULL_ART, (271, 0, 425, 156)),
     AssemblyPart(Button("shield", "방패", (909, 265, 1128, 349)),
-                 Button("arm", "팔", (843, 544, 970, 678)), (892, 615), SHIELD_ART, 132),
+                 Button("arm", "방패 드는 팔", (835, 529, 976, 690)), SHIELD_ART, (428, 254, 654, 546)),
 )
 
 
@@ -120,7 +140,7 @@ class WorkbenchView:
     def changed(self, state, now):
         if state.carrying == "soldier":
             self.assembled_at = now
-            self.return_at = now + SUMMON_SECONDS + .50
+            self.return_at = now + SUMMON_SECONDS + .36
         else:
             self.placed_at = now
             self.ready_at = now + WORK_SECONDS["deliver"]
@@ -185,6 +205,54 @@ def draw_bone_load(view, index, x, y, size, *, angle=0, opacity=1, skull_on_pad=
                       angle=angle + .14, opacity=opacity)
     else:
         draw_prop(view, BONE_ART, x, y, size, angle=angle, opacity=opacity, flatness=.77)
+
+
+def guard_point(x, y):
+    width, height = GUARD_ART_SIZE
+    scale = GUARD_SIZE / height
+    return GUARD_FOOT[0] + (x - width / 2) * scale, GUARD_FOOT[1] + (height - y) * scale
+
+
+def draw_mounted_part(view, part):
+    image = view.field_art.image(SOLDIER_ART)
+    left, top, right, bottom = part.mounted_region
+    width, height = right - left, bottom - top
+    scale = GUARD_SIZE / GUARD_ART_SIZE[1]
+    x, y = part.anchor
+    image.clip_draw(left, image.h - bottom, width, height, x, y, width * scale, height * scale)
+
+
+def fly_to_joint(source, target, progress, lift):
+    return (source[0] + (target[0] - source[0]) * progress,
+            source[1] + (target[1] - source[1]) * progress + lift * sin(pi * progress))
+
+
+def draw_bone_flight(view, left_pad, right_pad, elapsed):
+    rise = smooth(elapsed / .49)
+    blend = smooth((elapsed - .46) / .22)
+    if blend < 1:
+        x, y = left_pad
+        start = x + PAD_BONE_SIZE * .06, y + 16
+        x, y = fly_to_joint(start, guard_point(*CHEST), rise, 42)
+        draw_prop(view, RIB_ART, x, y, PAD_BONE_SIZE * .85 + (106 - PAD_BONE_SIZE * .85) * rise,
+                  angle=-.09 + 1.39 * rise, opacity=1 - blend, flatness=.83 + .17 * rise)
+
+    for index, (upper, lower, delay) in enumerate(LIMB_JOINTS):
+        age = elapsed - delay
+        opacity = smooth(age / .12) * (1 - smooth((age - .43) / .13))
+        if opacity <= 0:
+            continue
+        progress = smooth(age / .43)
+        ax, ay = guard_point(*upper)
+        bx, by = guard_point(*lower)
+        dx, dy = ax - bx, ay - by
+        angle = (atan2(dy, dx) + pi / 2) % pi - pi / 2
+        target = (ax + bx) / 2, (ay + by) / 2
+        start = right_pad[0] + (index - 3.5) * 14, right_pad[1] + 14 + (index % 2) * 12
+        x, y = fly_to_joint(start, target, progress, 32 + index % 3 * 14)
+        length = hypot(dx, dy)
+        draw_prop(view, LIMB_ART, x, y, 102 + (length - 102) * progress,
+                  angle=.09 + (angle - .09) * progress, opacity=opacity)
 
 
 def draw_tabletop(session, camera):
@@ -257,24 +325,22 @@ def draw_pads(view, game, session, camera, now, stored, fitting):
                 radial_layer(x, y - 3, 96, 21, (18, 16, 12), round(140 * progress))
             draw_bone_load(view, index, bx, by, 178 + (PAD_BONE_SIZE - 178) * progress,
                            angle=.23 * (1 - progress) + .09 * progress * side, skull_on_pad=not fitting)
-        elif elapsed is not None and elapsed < .29:
-            drawn_together = smooth(elapsed / .29)
-            bx = x + (center_x - x) * drawn_together
-            by = y + 16 + 41 * sin(pi * drawn_together)
-            draw_bone_load(view, index, bx, by, PAD_BONE_SIZE - 64 * drawn_together,
-                           angle=side * (.09 + .30 * drawn_together), opacity=1 - drawn_together * .93)
+        elif elapsed is not None and index == 1 and elapsed < .34:
+            draw_bone_load(view, index, x, y + 16, PAD_BONE_SIZE,
+                           angle=.09, opacity=1 - smooth((elapsed - .10) / .24))
         elif elapsed is None:
             view.centered(x, y, str(index + 1), 22, color)
 
     if elapsed is not None:
-        progress = smooth((elapsed - .22) / (SUMMON_SECONDS - .22))
+        progress = smooth((elapsed - .47) / (SUMMON_SECONDS - .47))
         draw_summon_light(session, camera, center_x, center_y, elapsed, progress)
         with alpha_blend():
             radial_layer(center_x + 10, center_y - 10, 119, 27, (12, 23, 20), round(162 * progress))
         draw_prop(view, SOLDIER_ART, *GUARD_FOOT, GUARD_SIZE, opacity=.42 + .58 * progress, stand=True)
         if progress < 1:
+            draw_bone_flight(view, *map(pad_center, bench_pads), elapsed)
             for part in PARTS:
-                draw_prop(view, part.art, *part.anchor, part.fitted_size, opacity=1 - progress)
+                draw_mounted_part(view, part)
     elif game.state.carrying == "bone":
         draw_bone_load(view, stored, *HELD_BONE, 178, angle=.23, skull_on_pad=True)
     if fitting:
@@ -292,7 +358,7 @@ def draw_assembly(view, session, now, first_pad):
         with alpha_blend():
             p.draw_rectangle(left, bottom, right, top, *color, 52 if fitted or snapped else 20, filled=True)
         if fitted or snapped:
-            draw_prop(view, part.art, *part.anchor, part.fitted_size)
+            draw_mounted_part(view, part)
         p.draw_rectangle(left, bottom, right, top, *color)
         p.draw_rectangle(left, bottom, right, bottom + 28, *PANEL, filled=True)
         p.draw_line(left, bottom, right, bottom, *color)
@@ -330,6 +396,7 @@ def draw_workbench_view(view, game, session):
     draw_tabletop(session, camera)
     stored = 2 if session.assembled_at is not None else game.state.bench_bones.get(session.target, 0)
     fitting = stored == 2 and session.assembled_at is None and now >= session.ready_at
+    joining = session.assembled_at is not None and now < session.assembled_at + SUMMON_SECONDS
     draw_pads(view, game, session, camera, now, stored, fitting)
 
     bevel((36, HEIGHT - 116, 363, HEIGHT - 30), PANEL, (124, 105, 75))
@@ -338,13 +405,17 @@ def draw_workbench_view(view, game, session):
     bevel((WIDTH - 220, HEIGHT - 111, WIDTH - 36, HEIGHT - 30), PANEL, (124, 105, 75))
     title = "조합 결과" if session.assembled_at is not None else "뼈 묶음"
     value = "병사 완성" if session.assembled_at is not None else f"{stored} / 2"
-    if fitting:
+    if joining:
+        title, value = "해골 병사", "조립 중"
+    elif fitting:
         title, value = "부품 고정", f"{len(session.fitted)} / {len(PARTS)}"
     view.centered(WIDTH - 128, HEIGHT - 54, title, 18, MUTED)
     view.centered(WIDTH - 128, HEIGHT - 85, value, 26, TEAL if stored == 2 else GOLD)
 
     p.draw_rectangle(36, 28, WIDTH - 37, 119, *PANEL, filled=True)
-    if session.assembled_at is not None:
+    if joining:
+        hint = "갈비뼈와 팔다리 뼈가 제자리에 붙고 있어요."
+    elif session.assembled_at is not None:
         hint = "해골 병사를 조합했어요. 초소까지 운반하세요."
     elif session.return_at is not None:
         hint = "첫 묶음을 올렸어요. 같은 조합대로 뼈를 한 묶음 더 가져오세요."
@@ -354,7 +425,7 @@ def draw_workbench_view(view, game, session):
         part = PARTS[session.selected]
         hint = f"{part.tray.label} 부품은 '{part.slot.label}' 자리에 끼워요."
     elif fitting:
-        hint = "두개골은 머리, 방패는 팔 자리로 끌어다 놓으세요."
+        hint = "두개골은 목 위, 방패는 방패 드는 팔에 끼우세요."
     elif stored == 2:
         hint = "두 번째 뼈 묶음을 올리고 있어요."
     else:

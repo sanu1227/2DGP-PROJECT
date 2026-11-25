@@ -55,6 +55,18 @@
         320,
         320
       ]
+    },
+    "limb_bone.png": {
+      "prompt": "Isolated in-game single long bone sprite for an antique skeleton assembling at a fantasy dungeon workbench. Match the provided bundle's textured aged ivory, rich amber light from upper left and very subtle cool teal from right. Exactly ONE elongated antique ivory limb bone, like a slender femur simplified to work for arms or legs, seen from the side, straight horizontal left to right with narrow shaft and one anatomically rounded joint at each end. Long and narrow approximately 5:1 aspect ratio of visible bone. Natural rough parchment ivory with little cracks and brown pitting, no straps or metal, no visible marrow, no gore. Strong silhouette at small size, entirely in frame, tiny clear margins on all sides. Landscape sprite. Genuine alpha transparent background, no ground plane, cast shadow, text, UI or hands.",
+      "reference_asset": "bone_bundle.png",
+      "source_pixels": [
+        2172,
+        724
+      ],
+      "runtime_pixels": [
+        448,
+        149
+      ]
     }
   }
 }
