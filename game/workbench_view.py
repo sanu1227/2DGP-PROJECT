@@ -27,6 +27,7 @@ ASSEMBLY_BACKDROPS = "workbench_v1/assembly_backdrops"
 SUMMON_SECONDS = .52
 SNAP_SECONDS = .18
 SNAP_MARGIN = 24
+CLUE_SNAP_MARGIN = 16
 GESTURE_SECONDS = .52
 HEAD, CHEST, LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG = range(6)
 GUARD_FOOT = (WIDTH // 2, 248.47)
@@ -47,6 +48,7 @@ class AssemblyPart:
     image_scale: float
     outline: tuple[tuple[tuple[int, int], ...], ...]
     tray_angle: float
+    socket_clues: tuple[tuple[int, int], ...] = ()
 
     @cached_property
     def contours(self):
@@ -67,13 +69,22 @@ class AssemblyPart:
         return tuple(outline_line(loop) for loop in self.contours)
 
     @cached_property
+    def clue_lines(self):
+        return tuple(outline_line(self.contours[0][start:end], closed=False)
+                     for start, end in self.socket_clues)
+
+    @cached_property
     def catch_bounds(self):
         xs, ys = zip(*(point for loop in self.contours for point in loop))
         return min(xs) - SNAP_MARGIN, min(ys) - SNAP_MARGIN, max(xs) + SNAP_MARGIN, max(ys) + SNAP_MARGIN
 
     def distance_to_socket(self, point):
-        left, bottom, right, top = self.catch_bounds
         x, y = point
+        if self.socket_clues:
+            ax, ay = self.anchor
+            distance = (x - ax) ** 2 + (y - ay) ** 2
+            return distance if distance <= CLUE_SNAP_MARGIN ** 2 else float("inf")
+        left, bottom, right, top = self.catch_bounds
         if left <= x <= right and bottom <= y <= top:
             return min(outline_distance_sq(point, loop) for loop in self.contours)
         return float("inf")
@@ -187,6 +198,7 @@ def assembly_design(stage_id):
             Button(key, label, (x, y, x + 216, y + 138)), socket_label, f"{part_dir}/{key}.png",
             screen(part["joint"]), tuple(round(value) for value in screen(part["center"])), scale,
             tuple(tuple(tuple(point) for point in loop) for loop in part["outline"]), angle,
+            tuple(tuple(section) for section in part.get("socket_clues", ())),
         ))
     feet = {key: screen(point) for key, point in layout["feet"].items()}
     eyes = tuple(screen(point) for point in EYES[stage_id])
@@ -225,7 +237,8 @@ def drag_pose(part, point, distance=None):
     x, y = point
     ax, ay = part.anchor
     pull = 0 if distance is None else .48 * (1 - distance / SNAP_MARGIN ** 2)
-    return (x + (ax - x) * pull, y + (ay - y) * pull), part.tray_angle * .12 * (1 - pull)
+    angle = 0 if part.socket_clues else part.tray_angle * .12 * (1 - pull)
+    return (x + (ax - x) * pull, y + (ay - y) * pull), angle
 
 
 @dataclass(frozen=True)
@@ -523,14 +536,16 @@ def draw_bone_pose(view, session, index, now, crouch, helper, reach):
     draw_part(view, part, point, angle=angle)
 
 
-def outline_line(loop):
+def outline_line(loop, *, closed=True):
     points = [p.SDL_Point(round(x), HEIGHT - 1 - round(y)) for x, y in loop]
-    return (p.SDL_Point * (len(points) + 1))(*points, points[0])
+    if closed:
+        points.append(points[0])
+    return (p.SDL_Point * len(points))(*points)
 
 
 def stroke_outline(part, color, alpha, point=None, *, scale=1, angle=0):
     if point is None:
-        lines = part.lines
+        lines = part.clue_lines if part.socket_clues else part.lines
     else:
         x, y = point
         c, s = cos(angle) * scale, sin(angle) * scale
@@ -629,9 +644,12 @@ def draw_assembly(view, session, now):
             draw_fitting_bone(view, session, index, now, crouch, helper, reach)
         else:
             color = TEAL if snapped else GOLD if focused else (163, 184, 178)
-            draw_part(view, part, opacity=.70, tint=(86, 138, 114) if snapped else (36, 47, 53))
+            if not part.socket_clues:
+                draw_part(view, part, opacity=.70, tint=(86, 138, 114) if snapped else (36, 47, 53))
             stroke_outline(part, color, 229 if focused else 126)
-            if held:
+            near_clue = held and hypot(session.pointer[0] - part.anchor[0],
+                                       session.pointer[1] - part.anchor[1]) <= SNAP_MARGIN * 2
+            if held and (not part.socket_clues or near_clue):
                 x, y = part.joint
                 with alpha_blend():
                     radial_layer(x, y, 27, 25, color, 74 if snapped else 32)
@@ -715,10 +733,12 @@ def draw_workbench_view(view, game, session):
         hint = "해골이 몸을 낮춰 발을 디디고 있어요."
     elif session.missed_slot:
         part = design.parts[session.selected]
-        hint = f"{part.tray.label} 부품을 '{part.label}' 윤곽 가까이 놓으세요."
+        hint = ("왼쪽 어깨에 남은 두 윤곽에 뼈를 맞춰 보세요." if part.socket_clues else
+                f"{part.tray.label} 부품을 '{part.label}' 윤곽 가까이 놓으세요.")
     elif session.dragging is not None:
         part = design.parts[session.dragging]
-        hint = f"'{part.label}' 윤곽이 초록색으로 빛나면 놓으세요."
+        hint = ("어깨의 짧은 윤곽 두 곳이 함께 초록색으로 빛나면 놓으세요." if part.socket_clues else
+                f"'{part.label}' 윤곽이 초록색으로 빛나면 놓으세요.")
     else:
         hint = ("왼팔을 먼저 끼워 몸통 자리를 열어 주세요."
                 if design.gesture is not None and design.gesture.blocks is not None and session.gesture_done is None

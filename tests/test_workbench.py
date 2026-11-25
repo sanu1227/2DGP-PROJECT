@@ -9,7 +9,7 @@ from game.model import Game
 from game.play_effects import WorkFeedback
 from game.seals import inspection_rooms
 from game.workbench_view import (
-    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, CHEST, GESTURE_SECONDS, SNAP_MARGIN, SNAP_SECONDS,
+    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, CHEST, GESTURE_SECONDS, LEFT_ARM, SNAP_MARGIN, SNAP_SECONDS,
     WorkbenchView, assembly_design, socket_at,
 )
 
@@ -116,6 +116,21 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
                 self.assertEqual(session.gesture_amount(2 + GESTURE_SECONDS + .01), 1)
                 if room == 4:
                     self.assertTrue(session.grab_part(center(design.parts[CHEST].tray)))
+
+    def test_only_first_assembly_has_a_partial_shoulder_socket(self):
+        levels = inspection_rooms(blueprint_rooms(load_levels()))
+        partial = [(level.id, index) for level in levels if level.first_person_assembly
+                   for index, part in enumerate(assembly_design(level.id).parts) if part.socket_clues]
+        self.assertEqual(partial, [("stage_02", LEFT_ARM)])
+        part = self.design.parts[LEFT_ARM]
+        self.assertEqual(len(part.clue_lines), 2)
+        session = WorkbenchView(self.bench, self.design)
+        x, y = part.anchor
+        self.assertTrue(session.grab_part(center(part.tray)))
+        self.assertFalse(session.drop_part((x - 35, y - 12)))
+        self.assertTrue(session.grab_part(center(part.tray)))
+        self.assertTrue(session.drop_part((x - 8, y + 4)))
+        self.assertEqual(session.fitted, {LEFT_ARM})
 
     def test_only_matching_slot_accepts_a_dragged_part(self):
         parts = self.design.parts
