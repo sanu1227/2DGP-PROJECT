@@ -1,4 +1,4 @@
-"""1인칭 조합대의 두 받침과 탑다운으로 복귀할 때의 상태를 검사한다."""
+"""해골 병사가 바닥 조립으로 바로 이어지는 흐름을 검사한다."""
 
 import unittest
 
@@ -7,7 +7,10 @@ from game.levels import load_levels
 from game.model import Game
 from game.play_effects import WorkFeedback
 from game.seals import inspection_rooms
-from game.workbench_view import ASSEMBLE_BUTTON, PARTS, SNAP_MARGIN, SNAP_SECONDS, WorkbenchView, pads, socket_at
+from game.workbench_view import (
+    ASSEMBLY_CAMERA, ASSEMBLE_BUTTON, PARTS, SNAP_MARGIN, SNAP_SECONDS,
+    WorkbenchView, assembly_faces, socket_at,
+)
 
 
 def center(button):
@@ -47,19 +50,28 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         self.assertTrue(game.undo())
         self.assertEqual((game.state.bench_bones, game.state.carrying), ({self.bench: 2}, None))
 
-    def test_only_the_empty_pad_accepts_a_bone_from_the_view(self):
+    def test_second_delivery_opens_assembly_directly(self):
         game = self.game
-        view = WorkbenchView.open(game.state.player, self.bench)
-        positions = [tuple(sum(points) / len(points) for points in zip(*pad))
-                     for pad in pads(view, view.camera(game.state.player))]
-        self.assertTrue(view.clicked_action(game, positions[0]))
-        self.assertFalse(view.clicked_action(game, positions[1]))
-        game.state.bench_bones[self.bench] = 1
-        self.assertFalse(view.clicked_action(game, positions[0]))
-        self.assertTrue(view.clicked_action(game, positions[1]))
+        self.assertIsNone(WorkbenchView.open(game, (6, 5)))
+        self.assertIsNone(WorkbenchView.open(game, self.bench))
+        self.assertEqual((game.state.bench_bones, game.state.carrying, game.state.moves),
+                         ({self.bench: 1}, None, 1))
+        game.state.carrying = "bone"
+        view = WorkbenchView.open(game, self.bench)
+        self.assertEqual((game.state.bench_bones, game.state.carrying, game.state.moves),
+                         ({self.bench: 2}, None, 2))
+        self.assertTrue(view.can_fit(game, 0))
+        self.assertFalse(view.clicked_action(center(ASSEMBLE_BUTTON)))
+        reopened = WorkbenchView.open(game, self.bench)
+        self.assertTrue(reopened.can_fit(game, 0))
+        self.assertEqual(game.state.moves, 2)
+
+    def test_assembly_view_projects_only_stone_terrain(self):
+        materials = {face.material for face in assembly_faces(ASSEMBLY_CAMERA, self.game)}
+        self.assertEqual(materials, {"floor", "wall"})
 
     def test_only_matching_slot_accepts_a_dragged_part(self):
-        view = WorkbenchView.open(self.game.state.player, self.bench)
+        view = WorkbenchView(self.bench)
         self.assertIsNone(view.drop_part(PARTS[0].anchor))
         for index, part in reversed(tuple(enumerate(PARTS))):
             with self.subTest(part=part.tray.action):
@@ -82,14 +94,11 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         game = self.game
         self.assertTrue(game.act_at_workbench(self.bench))
         game.state.carrying = "bone"
-        self.assertTrue(game.act_at_workbench(self.bench))
-        view = WorkbenchView.open(game.state.player, self.bench)
-        view.changed(game.state, 0)
-        self.assertFalse(view.can_fit(game, 0))
-        self.assertTrue(view.can_fit(game, 1))
+        view = WorkbenchView.open(game, self.bench)
+        self.assertTrue(view.can_fit(game, 0))
 
         button = center(ASSEMBLE_BUTTON)
-        self.assertFalse(view.clicked_action(game, button))
+        self.assertFalse(view.clicked_action(button))
         last_part = len(PARTS) - 1
         view.step_part(-1)
         self.assertEqual(view.selected, last_part)
@@ -99,10 +108,10 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         view.step_part(-1)
         self.assertEqual(view.selected, last_part - 1)
         for _ in range(last_part):
-            self.assertFalse(view.clicked_action(game, button))
+            self.assertFalse(view.clicked_action(button))
             self.assertTrue(view.fit_selected())
         self.assertFalse(view.fit_selected())
-        self.assertTrue(view.clicked_action(game, button))
+        self.assertTrue(view.clicked_action(button))
         self.assertEqual((game.state.moves, game.state.carrying, game.state.bench_bones),
                          (2, None, {self.bench: 2}))
 
@@ -118,7 +127,7 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         game = self.game
         game.state.bench_bones[self.bench] = 2
         game.state.carrying = None
-        view = WorkbenchView.open(game.state.player, self.bench)
+        view = WorkbenchView.open(game, self.bench)
         view.fitted.update(range(1, len(PARTS)))
         self.assertTrue(view.grab_part(center(part.tray)))
         self.assertTrue(view.drop_part(near, 1))

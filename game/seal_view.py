@@ -257,21 +257,25 @@ def gate_material(game):
             yield bounds, .54, color, .46
 
 
+def terrain_faces(camera, tiles, walls):
+    for x, y in tiles:
+        bounds = (x - .5, y - .5, x + .5, y + .5)
+        if (x, y) in walls:
+            yield from masonry(camera, x, y, walls)
+        else:
+            shade = 177 if (x + y) % 2 else 188
+            if face := surface(camera, rectangle(*bounds, 0), (shade, shade, shade), material="floor"):
+                yield face
+            if face := surface(camera, rectangle(*bounds, 2.48), (91, 91, 90), material="floor"):
+                yield face
+
+
 def world_faces(camera, game):
     level, state = game.level, game.state
-    for y in range(level.height):
-        for x in range(level.width):
-            if abs(x - state.player[0]) > 6 or abs(y - state.player[1]) > 6:
-                continue
-            bounds = (x - .5, y - .5, x + .5, y + .5)
-            if (x, y) in level.walls:
-                yield from masonry(camera, x, y, level.walls)
-            else:
-                shade = 177 if (x + y) % 2 else 188
-                if face := surface(camera, rectangle(*bounds, 0), (shade, shade, shade), material="floor"):
-                    yield face
-                if face := surface(camera, rectangle(*bounds, 2.48), (91, 91, 90), material="floor"):
-                    yield face
+    px, py = state.player
+    tiles = ((x, y) for y in range(max(0, py - 6), min(level.height, py + 7))
+             for x in range(max(0, px - 6), min(level.width, px + 7)))
+    yield from terrain_faces(camera, tiles, level.walls)
     furniture = (*material_at(level, state), *gate_material(game))
     for bounds, top, color, *bottom in furniture:
         for points, shade in prism(camera, bounds, top, color, bottom=bottom[0] if bottom else 0):
@@ -401,9 +405,9 @@ def texture_regions(view, stage):
     return regions
 
 
-def draw_surfaces(camera, view, game, ready, *, show_seals):
+def draw_surfaces(camera, view, game, ready, *, show_seals, scene=world_faces):
     regions = texture_regions(view, game.level.id)
-    faces = list(world_faces(camera, game))
+    faces = list(scene(camera, game))
     if show_seals:
         faces.extend(fragment_faces(camera, game, ready))
     with ExitStack() as stack:
@@ -448,24 +452,24 @@ class SealBackdrop:
         self.state = None
         self.pose = None
 
-    def draw(self, camera, view, game, ready, *, show_seals=True):
+    def draw(self, camera, view, game, ready, *, show_seals=True, scene=world_faces):
         if not self.initialized:
             self.initialize()
         if not self.texture:
-            self.paint(camera, view, game, ready, show_seals)
+            self.paint(camera, view, game, ready, show_seals, scene)
             return
-        pose = (game.level.id, camera.position, round(camera.yaw, 4), round(camera.pitch, 4), ready, show_seals)
+        pose = (game.level.id, camera.position, round(camera.yaw, 4), round(camera.pitch, 4), ready, show_seals, scene)
         if self.state is not game.state or self.pose != pose:
             previous = p.SDL_GetRenderTarget(p.renderer)
             sx, sy = c_float(), c_float()
             p.SDL_RenderGetScale(p.renderer, byref(sx), byref(sy))
             if p.SDL_SetRenderTarget(p.renderer, self.texture) < 0:
                 self.close()
-                self.paint(camera, view, game, ready, show_seals)
+                self.paint(camera, view, game, ready, show_seals, scene)
                 return
             try:
                 p.SDL_RenderSetScale(p.renderer, self.scale, self.scale)
-                self.paint(camera, view, game, ready, show_seals)
+                self.paint(camera, view, game, ready, show_seals, scene)
             finally:
                 p.SDL_SetRenderTarget(p.renderer, previous)
                 p.SDL_RenderSetScale(p.renderer, sx.value, sy.value)
@@ -483,11 +487,11 @@ class SealBackdrop:
             p.SDL_SetTextureScaleMode(self.texture, p.SDL_ScaleModeLinear)
 
     @staticmethod
-    def paint(camera, view, game, ready, show_seals):
+    def paint(camera, view, game, ready, show_seals, scene):
         stone = STONE[game.level.id]
         p.draw_rectangle(0, 0, WIDTH - 1, HEIGHT - 1, 18, 27, 31, filled=True)
         p.draw_rectangle(0, 0, WIDTH - 1, HORIZON, *tint(stone, .32), filled=True)
-        draw_surfaces(camera, view, game, ready, show_seals=show_seals)
+        draw_surfaces(camera, view, game, ready, show_seals=show_seals, scene=scene)
         light_scene(game.level.id)
 
 

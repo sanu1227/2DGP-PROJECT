@@ -328,7 +328,8 @@ class Game:
                     if stored == 2 and state.carrying is None:
                         return "workbench", "E: 1인칭으로 해골 병사 조합", target
                     if state.carrying == "bone" and stored < 2:
-                        return "workbench", f"E: 1인칭 조합대 · 뼈 {stored}/2", target
+                        label = "E: 해골 병사 조립 시작" if stored else "E: 첫 뼈 묶음 맡기기"
+                        return "workbench", label, target
                     nearby_hint = nearby_hint or f"조합대에 뼈를 모으세요. ({stored}/2)"
                 elif state.carrying == "bone":
                     return "deliver", "E: 뼈 납품·병사 조립" if stored else "E: 뼈 납품 (1/2)", target

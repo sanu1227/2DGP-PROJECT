@@ -1007,7 +1007,7 @@ class View:
         solid_devices = level.solid_devices | state.movable_mirrors
         targets = {pos: "함정 설치" for pos in level.traps - state.installed}
         targets.update({pos: "병사 배치" for pos in level.posts - state.soldiers})
-        targets.update({pos: "1인칭 조합대" if level.first_person_assembly else "병사 조립" for pos in level.benches})
+        targets.update({pos: "해골 병사 조립" for pos in level.benches})
         targets.update({pos: "뼈 투입구" for pos in level.chutes})
         mirrors = mirror_cells(level, state)
         targets.update({pos: "이동 거울 · 방향키로 밀기" if pos in state.movable_mirrors else "거울 회전"
@@ -1900,10 +1900,16 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
 
         def enter_workbench(target):
             nonlocal workbench
-            workbench = WorkbenchView.open(game.state.player, target)
+            previous = game.state
+            workbench = WorkbenchView.open(game, target)
+            if game.state is not previous:
+                view.animate_devices(game, previous)
+            if workbench is None:
+                return False
             view.mouse_position = None
             view.inspected = None
             view.audio.play_ui("ui_confirm")
+            return True
 
         def leave_workbench():
             nonlocal workbench
@@ -1920,7 +1926,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 return
             previous = game.state
             if game.act_at_workbench(workbench.target):
-                workbench.changed(game.state, view.now())
+                workbench.finish(now)
                 view.animate_devices(game, previous)
 
         def enter_inspection():
@@ -2063,7 +2069,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         if SEAL_RETURN.contains(workbench.pointer):
                             leave_workbench()
                             screen_changed = True
-                        elif workbench.clicked_action(game, workbench.pointer):
+                        elif workbench.clicked_action(workbench.pointer):
                             confirm_workbench()
                         elif workbench.can_fit(game, view.now()) and workbench.grab_part(workbench.pointer):
                             view.audio.play_ui("ui_move")
@@ -2137,8 +2143,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         screen_changed = enter_inspection()
                     elif event.button == p.SDL_BUTTON_LEFT and (target := game.workbench_target()):
                         if view.pick_cell(game, *view.mouse_position) == target:
-                            enter_workbench(target)
-                            screen_changed = True
+                            screen_changed = enter_workbench(target)
                 elif event.type == p.SDL_KEYDOWN and event.key in play_keys:
                     if event.key == p.SDLK_b and not game.level.paint_plates:
                         continue
@@ -2169,8 +2174,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     elif event.key in actions:
                         action = actions[event.key]
                         if action == "interact" and (target := game.workbench_target()):
-                            enter_workbench(target)
-                            screen_changed = True
+                            screen_changed = enter_workbench(target)
                             continue
                         previous = game.state
                         changed = game.act(action)
