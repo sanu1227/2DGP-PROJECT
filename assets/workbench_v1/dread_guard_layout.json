@@ -2,6 +2,7 @@
   "art_size": [910,1024],
   "title": "왕실 수문장",
   "display_height": 503,
+  "solid_silhouette": true,
   "coordinates": "Regions, joint, and center are source pixels. Outlines are game pixels relative to center, y up.",
   "equipment": {"blade_hand":[196,582],"blade_pivot":[0.50,0.136],"shield_center":[713,558]},
   "feet": {"left_leg":[205,1005],"right_leg":[720,1005]},
@@ -36,7 +37,6 @@
       ]
     },
     "left_arm": {
-      "socket_clues": [[108,119],[123,130]],
       "joint": [343,202],
       "center": [244.0,357.5],
       "regions": [
