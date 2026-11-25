@@ -19,7 +19,7 @@ ACTION_BOUNDS = (1095, 48, 1334, 99)
 PLACE_BUTTON = Button("place_bone", "E  뼈 올리기", ACTION_BOUNDS)
 ASSEMBLE_BUTTON = Button("assemble", "E  병사 조합", ACTION_BOUNDS)
 BONE_ART = "workbench_v1/bone_bundle.png"
-LIMB_ART = "workbench_v1/limb_bone.png"
+ARM_BONE_ART = "workbench_v1/limb_bone.png"
 RIB_ART = "workbench_v1/rib_cage.png"
 SKULL_ART = "workbench_v1/helmeted_skull.png"
 SHIELD_ART = "workbench_v1/round_shield.png"
@@ -29,31 +29,31 @@ PAD_BONE_SIZE = 202
 GUARD_FOOT = (WIDTH // 2, 448)
 GUARD_SIZE = 353
 GUARD_ART_SIZE = (683, 768)
-SUMMON_SECONDS = 1.12
-LIMB_TRAVEL = .40
+SUMMON_SECONDS = .94
+ARM_TRAVEL = .40
 JOINT_STAGGER = .04
 
 # 가슴, 관절, 결합 영역은 완성된 병사 스프라이트의 원본 픽셀 좌표다.
 CHEST = (344, 246)
 TORSO_REGION = ((275, 136), (419, 137), (441, 213), (432, 493), (247, 505), (243, 275))
+LEG_REGIONS = (
+    ((255, 394), (325, 419), (315, 484), (230, 764), (112, 764), (123, 698)),
+    ((393, 404), (460, 418), (553, 670), (591, 764), (426, 764)),
+)
 
 
 @dataclass(frozen=True)
-class Limb:
+class Arm:
     joints: tuple[tuple[int, int], tuple[int, int], tuple[int, int]]
     departure: float
     region: tuple[tuple[int, int], ...]
 
 
-LIMBS = (
-    Limb(((255, 222), (214, 298), (167, 418)), .18,
-         ((190, 136), (294, 145), (238, 341), (200, 460), (130, 474), (127, 387))),
-    Limb(((430, 207), (462, 296), (500, 374)), .25,
-         ((409, 162), (457, 167), (528, 337), (526, 427), (444, 410), (416, 272))),
-    Limb(((310, 409), (245, 537), (178, 705)), .33,
-         ((255, 394), (325, 419), (315, 484), (230, 764), (112, 764), (123, 698))),
-    Limb(((428, 432), (465, 544), (502, 709)), .40,
-         ((393, 404), (460, 418), (553, 670), (591, 764), (426, 764))),
+ARMS = (
+    Arm(((255, 222), (214, 298), (167, 418)), .18,
+        ((190, 136), (294, 145), (238, 341), (200, 460), (130, 474), (127, 387))),
+    Arm(((430, 207), (462, 296), (500, 374)), .25,
+        ((409, 162), (457, 167), (528, 337), (526, 427), (444, 410), (416, 272))),
 )
 
 
@@ -248,6 +248,13 @@ def draw_guard_region(view, region, opacity):
     polygon(points, (255, 255, 255), image.texture, uv, alpha=round(255 * opacity))
 
 
+def draw_guard_base(view, opacity):
+    draw_prop(view, SOLDIER_ART, *GUARD_FOOT, GUARD_SIZE, opacity=opacity, stand=True)
+    if opacity < 1:
+        for region in LEG_REGIONS:
+            draw_guard_region(view, region, 1)
+
+
 def draw_bone_flight(view, left_pad, right_pad, elapsed):
     rise = smooth(elapsed / .44)
     blend = smooth((elapsed - .40) / .14)
@@ -260,26 +267,26 @@ def draw_bone_flight(view, left_pad, right_pad, elapsed):
                   angle=-.09 + 1.18 * rise, opacity=1 - blend, flatness=.83 + .17 * rise)
 
     spread = smooth(elapsed / .18)
-    for index, limb in enumerate(LIMBS):
-        age = elapsed - limb.departure
-        blend = smooth((age - LIMB_TRAVEL - JOINT_STAGGER) / .13)
-        draw_guard_region(view, limb.region, blend)
+    for index, arm in enumerate(ARMS):
+        age = elapsed - arm.departure
+        blend = smooth((age - ARM_TRAVEL - JOINT_STAGGER) / .13)
+        draw_guard_region(view, arm.region, blend)
         opacity = spread * (1 - blend)
         if opacity <= 0:
             continue
-        for segment, (upper, lower) in enumerate(zip(limb.joints, limb.joints[1:])):
-            progress = smooth((age - segment * JOINT_STAGGER) / LIMB_TRAVEL)
+        for segment, (upper, lower) in enumerate(zip(arm.joints, arm.joints[1:])):
+            progress = smooth((age - segment * JOINT_STAGGER) / ARM_TRAVEL)
             ax, ay = guard_point(*upper)
             bx, by = guard_point(*lower)
             dx, dy = ax - bx, ay - by
             angle = (atan2(dy, dx) + pi / 2) % pi - pi / 2
             target = (ax + bx) / 2, (ay + by) / 2
-            start = (right_pad[0] + (index - 1.5) * 30 * spread,
+            start = (right_pad[0] + (index - .5) * 46 * spread,
                      right_pad[1] + 16 + (segment * 15 + index % 2 * 7 - 10) * spread)
             x, y = fly_to_joint(start, target, progress, 25 - index * 4)
             length = hypot(dx, dy)
             laid_angle = .09 + (.12 * (index % 2) - .05 * segment) * spread
-            draw_prop(view, LIMB_ART, x, y, 104 + (length - 104) * progress,
+            draw_prop(view, ARM_BONE_ART, x, y, 104 + (length - 104) * progress,
                       angle=laid_angle + (angle - laid_angle) * progress, opacity=opacity)
 
 
@@ -314,7 +321,7 @@ def draw_socket(pad, x, y, focus, assembling):
 
 
 def draw_summon_light(session, camera, x, y, elapsed, progress):
-    flash = max(0, 1 - abs(elapsed - 1.03) / .24)
+    flash = max(0, 1 - abs(elapsed - (SUMMON_SECONDS - .09)) / .24)
     wake = smooth(elapsed / .28)
     with alpha_blend():
         radial_layer(x, y, 190, 65, TEAL, round(26 * wake + 58 * flash))
@@ -361,12 +368,12 @@ def draw_pads(view, game, session, camera, now, stored, fitting):
             view.centered(x, y, str(index + 1), 22, color)
 
     if elapsed is not None:
-        progress = smooth((elapsed - .91) / (SUMMON_SECONDS - .91))
+        progress = smooth((elapsed - .77) / (SUMMON_SECONDS - .77))
         draw_summon_light(session, camera, center_x, center_y, elapsed, progress)
         with alpha_blend():
             radial_layer(center_x + 10, center_y - 10, 119, 27, (12, 23, 20), round(162 * progress))
         guide = .42 - .18 * smooth(elapsed / .18)
-        draw_prop(view, SOLDIER_ART, *GUARD_FOOT, GUARD_SIZE, opacity=guide + (1 - guide) * progress, stand=True)
+        draw_guard_base(view, guide + (1 - guide) * progress)
         if progress < 1:
             draw_bone_flight(view, *map(pad_center, bench_pads), elapsed)
             for part in PARTS:
@@ -378,7 +385,7 @@ def draw_pads(view, game, session, camera, now, stored, fitting):
 
 
 def draw_assembly(view, session, now, first_pad):
-    draw_prop(view, SOLDIER_ART, *GUARD_FOOT, GUARD_SIZE, opacity=.42, stand=True)
+    draw_guard_base(view, .42)
     for index, part in enumerate(PARTS):
         fitted = index in session.fitted
         focused = not fitted and session.selected == index
@@ -448,7 +455,7 @@ def draw_workbench_view(view, game, session):
 
     p.draw_rectangle(36, 28, WIDTH - 37, 119, *PANEL, filled=True)
     if joining:
-        hint = "갈비뼈와 팔다리 뼈가 제자리에 붙고 있어요."
+        hint = "갈비뼈와 팔 뼈가 제자리에 붙고 있어요."
     elif session.assembled_at is not None:
         hint = "해골 병사를 조합했어요. 초소까지 운반하세요."
     elif session.return_at is not None:
