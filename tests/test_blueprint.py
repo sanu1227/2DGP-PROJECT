@@ -25,23 +25,24 @@ from tools.solve_levels import key
 
 WORKSHOP_EXIT = ((5, 3), (4, 3), (3, 3), (2, 3), (2, 4), (2, 5), (3, 5), (4, 5))
 WORKSHOP_BYPASS = ((5, 3), (4, 3), (4, 4), (4, 5))
-WORKSHOP_ACTIVATION = 21
+WORKSHOP_ACTIVATION = 20
 STORAGE = ((2, 2), (2, 3), (3, 3), (4, 3), (5, 3))
 OSSUARY_EXIT = ((2, 2), (2, 3), (2, 4), (2, 5), (2, 6))
 LOWER_SUPPLIES = ((2, 4), (2, 5), (3, 5), (4, 5), (5, 5))
 UPPER_SUPPLIES = ((2, 4), (1, 4), (1, 3), (1, 2), (2, 2), (3, 2), (4, 2), (5, 2))
 LOWER_BYPASS = ((2, 4), (2, 5), (2, 6), (3, 6), (4, 6), (4, 5), (5, 5))
-CRYPT_ACTIVATION = 80
+CRYPT_ACTIVATION = 79
 POWER_EXIT = ((2, 2), (2, 3), (1, 3), (1, 4), (1, 5), (2, 5), (2, 6), (2, 7), (2, 8))
 SEWER_ENTRY = ((1, 5), (2, 5), (3, 5), (3, 6))
 SEWER_SUPPLIES = ((6, 9), (5, 9), (5, 8), (5, 7))
-SEWER_SEND = "interact interact right down down right right up up right interact right down down interact".split()
-SEWER_RETURN = "left left left left left interact interact left left left up interact left right down down".split()
+SEWER_SEND = "interact interact right right right up up right interact down down interact".split()
+SEWER_RETURN = ("left left left left interact interact left left left up interact interact interact "
+                "left right down down").split()
 SEWER_PRESS_ENTRY = ["left", "right"]
 SEWER_WEIGHT = "down down down down right right up".split()
 SEWER_ENTRY_TURN = len(SEWER_SEND) + len(SEWER_RETURN) + len(SEWER_PRESS_ENTRY) + 1
 SEWER_SUPPLIES_TURN = SEWER_ENTRY_TURN + len(SEWER_WEIGHT)
-SEWER_ASSEMBLY = ("up right up interact right right right interact down right down interact "
+SEWER_ASSEMBLY = ("up right right interact right right up interact down right down interact "
                   "up interact").split()
 SEWER_ACTIONS = [*SEWER_SEND, *SEWER_RETURN, *SEWER_PRESS_ENTRY, *SEWER_WEIGHT, *SEWER_ASSEMBLY,
                  *("left left left left left left left up up up up left up up interact down down right down "
@@ -60,7 +61,7 @@ WIRING_TURNS = {
         47: (((1, 6), (2, 6), (3, 6), (3, 5), (4, 5), (5, 5)),),
     },
     "stage_05": {SEWER_ENTRY_TURN: (SEWER_ENTRY,), SEWER_SUPPLIES_TURN: (SEWER_ENTRY, SEWER_SUPPLIES)},
-    "stage_06": {33: (((6, 3), (7, 3), (7, 2), (8, 2), (9, 2)),), 114: (POWER_EXIT,)},
+    "stage_06": {33: (((6, 3), (7, 3), (7, 2), (8, 2), (9, 2)),), 110: (POWER_EXIT,)},
     "stage_07": {18: (VAULT_LOCKER,), 61: (VAULT_LOCKER, VAULT_EXIT)},
     "stage_08": {len(SOLUTIONS["stage_08"]) - 1: (PALACE_EXIT,)},
 }
@@ -79,7 +80,7 @@ def blueprint_actions(room_id):
     if room_id == "stage_01":
         actions = [*PUSH_TO_PLATE[room_id],
                    *("left left up up right right interact left left down down down interact "
-                     "down down interact up right right right right").split()]
+                     "down interact right right right right").split()]
     elif room_id == "stage_02":
         actions = [*PUSH_TO_PLATE[room_id], "left", "down", *actions[3:]]
         actions[16:17] = ["right", "right", "interact", "left", "left"]
@@ -93,13 +94,13 @@ def blueprint_actions(room_id):
                      "left left up up up right right down interact up right "
                      "right right right interact left left left left interact "
                      "right right right right up right interact left down left left left left down interact "
-                     "up left left down interact down down down right right down interact left left").split()]
+                     "up left left down interact down down down right right interact left left down").split()]
     elif room_id == "stage_04":
         actions = ["right", "down", "down", *actions[3:37], "down", "right", "interact", "left", "up",
                    *actions[38:48],
                    *("down right interact left up left left interact right right down right "
                      "interact right interact left left up up right interact left down left down "
-                     "down interact down right right down interact left left").split()]
+                     "down interact down right right interact left left down").split()]
         actions[22:24] = ["left", "down"]
     elif room_id == "stage_05":
         actions = SEWER_ACTIONS
@@ -112,16 +113,16 @@ def blueprint_actions(room_id):
         actions[86:88] = ["down", "left", "left", "up"]
         actions[67:69] = ["down", "left", "left", "up"]
         actions[:12] = RELAY_OPENING
-        actions[96:] = ("left up up up right up up interact left left down down down down right "
-                        "down down down down down").split()
+        actions[96:] = ("left up up up right up interact down left "
+                        "down down down down down down down").split()
     elif room_id == "stage_07":
         actions = [*actions[:9],
                    *("right interact left left left interact right down "
                      "down down down interact up up up interact "
                      "up left interact right down").split(), *actions[24:39],
                    "right", "down", "down", "interact", "up", "up", "left",
-                   *actions[42:49], "down", "right", "interact", "down", "right", "down",
-                   "interact", "left", "left", "left"]
+                   *actions[42:49], "down", "right", "interact", "down", "right",
+                   "interact", "left", "left", "down", "left"]
         actions[19:22] = "down left interact right up".split()
     return actions
 
@@ -492,7 +493,7 @@ class BlueprintTests(unittest.TestCase):
     def test_sewer_chute_delivers_across_the_wall_and_supplies_require_the_lower_plate(self):
         game = self.explored_sewer()
         inlet, outlet = next(iter(game.level.chutes.items()))
-        self.assertEqual((inlet, outlet), ((11, 4), (6, 6)))
+        self.assertEqual((inlet, outlet), ((11, 4), (7, 6)))
         self.assertNotIn(outlet, game.level.plates)
         self.connect(game, SEWER_ENTRY, SEWER_SUPPLIES)
         for action in SEWER_SEND:
@@ -510,7 +511,7 @@ class BlueprintTests(unittest.TestCase):
 
     def test_sewer_paired_doors_trap_a_bone_left_on_the_doorway(self):
         game = Game(self.levels[4])
-        for action in [*SEWER_SEND[:-1], *SEWER_RETURN[:5]]:
+        for action in [*SEWER_SEND[:-1], *SEWER_RETURN[:4]]:
             self.assertTrue(game.act(action), game.message)
         self.assertEqual((game.state.player, game.state.carrying), ((6, 4), "bone"))
         self.assertEqual((game.gate_status((5, 4)), game.gate_status((7, 4))), ("closed", "open"))
@@ -577,7 +578,7 @@ class BlueprintTests(unittest.TestCase):
                   (2, (5, 2), (8, 1)), (2, (5, 5), (7, 7)),
                   (3, (4, 3), (5, 2)), (3, (5, 5), (6, 6)), (3, (8, 5), (11, 6)),
                   (4, (5, 4), (2, 1)), (4, (7, 4), (10, 2)),
-                  (4, (5, 7), (6, 6)), (4, (3, 6), (1, 9)), (4, (2, 8), (1, 9)),
+                  (4, (5, 7), (7, 7)), (4, (3, 6), (1, 9)), (4, (2, 8), (1, 9)),
                   (5, (7, 2), (11, 1)), (5, (9, 2), (11, 1)), (5, (8, 7), (9, 8)),
                   (5, (2, 8), (2, 10)),
                   (6, (4, 3), (2, 4)), (6, (3, 6), (2, 8)), (6, (9, 6), (8, 9)),

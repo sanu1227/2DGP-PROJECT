@@ -87,7 +87,8 @@ class LowerBound:
             for gate, control in level.gates.items():
                 if control not in level.jobs or control in level.echo_links:
                     continue
-                region, queue = {control}, deque([control])
+                region = set(self.device_approaches[control])
+                queue = deque(region)
                 while queue:
                     x, y = queue.popleft()
                     for dx, dy in DIRECTIONS.values():
@@ -102,7 +103,9 @@ class LowerBound:
         for kind in (None, "part", "bone", "soldier"):
             extra = {}
             if kind == "bone":
-                extra = level.chutes
+                for inlet, outlet in level.chutes.items():
+                    for cell in self.device_approaches[inlet]:
+                        extra.setdefault(cell, set()).update(self.device_approaches[outlet])
             table = {}
             for start in self.floor:
                 distances = {start: 0}
@@ -110,8 +113,7 @@ class LowerBound:
                 while queue:
                     pos = queue.popleft()
                     edges = [((pos[0] + dx, pos[1] + dy), 1) for dx, dy in DIRECTIONS.values()]
-                    if pos in extra:
-                        edges.append((extra[pos], 0))
+                    edges.extend((target, 0) for target in extra.get(pos, ()))
                     for target, cost in edges:
                         distance = distances[pos] + cost
                         if target in self.floor and distance < distances.get(target, 10**6):
@@ -121,6 +123,10 @@ class LowerBound:
             self.distances[kind] = table
             self.free_endpoints[kind] = {p: [q for q, cost in distances.items() if cost == 0]
                                          for p, distances in table.items()}
+            for outlet in level.chutes.values():
+                self.free_endpoints[kind][outlet] = {
+                    q for p in self.device_approaches[outlet] for q in self.free_endpoints[kind][p]
+                }
         self.visit_cells = sorted(level.traps | level.posts | level.benches | level.levers
                                   | level.mirrors | level.jobs | level.initial_items.keys())
         self.visit_bits = {pos: 1 << i for i, pos in enumerate(self.visit_cells)}
@@ -143,7 +149,12 @@ class LowerBound:
         self.visit_tail = visit_tail
 
     def distance(self, kind, start, end):
-        return self.distances[kind][start].get(end, 10**6)
+        table = self.distances[kind]
+        if start in table and end in table:
+            return table[start].get(end, 10**6)
+        starts = self.device_approaches.get(start, (start,))
+        ends = self.device_approaches.get(end, (end,))
+        return min((table[p].get(q, 10**6) for p in starts for q in ends), default=10**6)
 
     def __call__(self, state):
         level = self.level

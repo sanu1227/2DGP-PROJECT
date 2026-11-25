@@ -1,6 +1,7 @@
 """스테이지 파일을 읽고 실행 전에 구조와 재료 수를 검사한다."""
 
 from dataclasses import dataclass, field
+from functools import cached_property
 import json
 from pathlib import Path
 import re
@@ -82,6 +83,7 @@ class Level:
     hinged_gates: dict[Pos, str] = field(default_factory=dict)
     seal: "Seal | None" = None
     first_person_assembly: bool = False
+    drop_blocks: frozenset[Pos] = frozenset()  # 좁은 통로에 물건을 놓거나 밀어 넣지 못한다.
 
     @property
     def paint_gates(self) -> frozenset[Pos]:
@@ -91,9 +93,11 @@ class Level:
     def wire_walls(self) -> frozenset[Pos]:
         return (self.walls - self.wall_conduits) | self.wire_blocks
 
-    @property
+    @cached_property
     def solid_devices(self) -> frozenset[Pos]:
-        return self.benches | (self.mirrors - self.movable_mirrors)
+        return (self.benches | (self.mirrors - self.movable_mirrors) | self.sources.keys()
+                | self.receivers | self.levers | self.chutes.keys() | frozenset(self.chutes.values())
+                | (self.jobs - self.echo_links.keys()))
 
 
 def read_directions(raw, field_name, cells, prefix):
@@ -207,7 +211,7 @@ def load_levels(path: Path | str | None = None) -> list[Level]:
 
     levels = []
     identifiers = set()
-    glyphs = "#.@EPBTLASFGCOMNQYRJKU"
+    glyphs = "#.@EPBTLASFGCOMNQYRJKUD"
     for index, raw in enumerate(stages, start=1):
         prefix = f"스테이지 {index}: "
         required = {"id", "title", "hint", "map"}
@@ -311,5 +315,6 @@ def load_levels(path: Path | str | None = None) -> list[Level]:
             mirrors=mirrors, sources=sources, receivers=positions["Y"], movable_mirrors=positions["N"],
             rubble=positions["R"], jobs=positions["J"], echo_links=echo_links, timed_echoes=timed_echoes,
             replay_workers=replay_workers, mirror_directions=mirror_directions, rubble_track=track,
+            drop_blocks=positions["D"],
         ))
     return levels

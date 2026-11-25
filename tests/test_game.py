@@ -111,7 +111,7 @@ class GameTests(unittest.TestCase):
         self.act("interact")
         self.assertEqual(self.game.state.installed, {(4, 1)})
         self.assertFalse(self.game.state.active)
-        self.go((5, 1))
+        self.go((6, 1))
         self.act("interact")
         self.assertTrue(self.game.state.active)
         self.assert_rejected("left")
@@ -161,7 +161,7 @@ class GameTests(unittest.TestCase):
         self.go((4, 1))
         self.act("interact")
         self.assertEqual(game.repair_percent, 20)
-        self.go((5, 1))
+        self.go((5, 2))
         self.act("interact")
         self.assertEqual(game.repair_percent, 40)
         for bone, expected in (((1, 3), 60), ((1, 4), 80)):
@@ -210,10 +210,10 @@ class GameTests(unittest.TestCase):
         self.go((1, 3))
         self.assert_rejected("interact")
         self.assert_rejected("drop")
-        for target in ((4, 1), (5, 1), (6, 1), (5, 3)):
+        for target in ((4, 1), (6, 1), (5, 3)):
             self.go(target)
             self.assert_rejected("drop")
-        self.go((5, 1))
+        self.go((6, 1))
         self.assert_rejected("interact")
 
     def test_restart_discards_partial_assembly_and_preserves_level_data(self):
@@ -239,19 +239,19 @@ class GameTests(unittest.TestCase):
             "########", "#@P.TLE#", "#.P.T..#", "#......#",
             "#......#", "#......#", "#......#", "########",
         ]))
-        self.go((5, 1))
+        self.go((5, 2))
         self.assert_rejected("interact")
         self.go((2, 1))
         self.act("interact")
         self.go((4, 1))
         self.act("interact")
-        self.go((5, 1))
+        self.go((5, 2))
         self.assert_rejected("interact")
         self.go((2, 2))
         self.act("interact")
         self.go((4, 2))
         self.act("interact")
-        self.go((5, 1))
+        self.go((5, 2))
         before = deepcopy(self.game.state)
         self.act("interact")
         self.assertTrue(self.game.state.active)
@@ -283,7 +283,7 @@ class GameTests(unittest.TestCase):
         self.act("interact")
         self.go(next(iter(self.game.level.traps)))
         self.act("interact")
-        self.go(next(iter(self.game.level.levers)))
+        self.go((4, 4))
         self.assertIn(self.game.level.start, self.reachable())
         self.act("interact")
         self.assertNotIn(self.game.level.start, self.reachable())
@@ -298,7 +298,7 @@ class GameTests(unittest.TestCase):
             self.act("interact")
             self.go(trap)
             self.act("interact")
-        self.go((3, 6))
+        self.go((2, 6))
         before = deepcopy(self.game.state)
         self.act("interact")
         self.assertTrue(self.game.state.active)
@@ -331,7 +331,8 @@ class GameTests(unittest.TestCase):
         self.assertIn(self.game.level.exit, reachable)
         for bench in self.game.level.benches:
             self.assertTrue(reachable.intersection(neighbors(bench)))
-        self.assertEqual(self.game.level.levers & reachable, {(3, 6)})
+        accessible = {lever for lever in self.game.level.levers if reachable.intersection(neighbors(lever))}
+        self.assertEqual(accessible, {(3, 6)})
 
     def test_archive_sealing_from_the_inner_lever_cuts_off_the_exit(self):
         self.game = Game(load_levels()[2])
@@ -340,7 +341,7 @@ class GameTests(unittest.TestCase):
             self.act("interact")
             self.go(trap)
             self.act("interact")
-        self.go((5, 3))
+        self.go((5, 2))
         self.assertIn(self.game.level.exit, self.reachable())
         self.act("interact")
         self.assertNotIn(self.game.level.exit, self.reachable())

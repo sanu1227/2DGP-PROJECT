@@ -107,13 +107,13 @@
       {"sprite": "sewer_mount_lamp_nw", "cell": [0, 3], "facing": "right"},
       {"sprite": "sewer_mount_pipes_ne", "cell": [7, 0], "facing": "down"},
       {"sprite": "sewer_mount_lamp_nw", "cell": [6, 1], "facing": "right"},
-      {"sprite": "sewer_mount_lamp_ne", "cell": [6, 5], "facing": "down"}
+      {"sprite": "sewer_mount_lamp_ne", "cell": [5, 5], "facing": "down"}
     ],
     "campaign_wall_mounts": [
       {"sprite": "sewer_mount_lamp_nw", "cell": [0, 3], "facing": "right"},
-      {"sprite": "sewer_mount_lamp_ne", "cell": [6, 1], "facing": "down"},
+      {"sprite": "sewer_mount_lamp_ne", "cell": [6, 2], "facing": "down"},
       {"sprite": "sewer_mount_lamp_ne", "cell": [10, 0], "facing": "down"},
-      {"sprite": "sewer_mount_lamp_ne", "cell": [6, 5], "facing": "down"}
+      {"sprite": "sewer_mount_lamp_ne", "cell": [5, 5], "facing": "down"}
     ],
     "decorations": [
       {"sprite": "sewer_hand_pump", "cell": [4, 1], "facing": "left", "scale": 0.66},

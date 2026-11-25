@@ -1,7 +1,6 @@
 """Device changes belong to the same reversible action as the player's input."""
 
 from copy import deepcopy
-from dataclasses import replace
 import json
 from pathlib import Path
 import tempfile
@@ -51,7 +50,6 @@ class ContextDropTests(unittest.TestCase):
             (plate_stage(), (3, 2), "part", (3, 2)),
             (plate_stage(), (2, 1), "part", (2, 1)),
             (plate_stage(), (4, 1), "part", (4, 1)),
-            (chute_stage(), (5, 1), "bone", (5, 1)),
         )
         for stage, position, kind, destination in cases:
             with self.subTest(position=position, stage=stage["id"]):
@@ -251,7 +249,8 @@ class ChuteTests(unittest.TestCase):
         stage["map"][4] = "#...GF.#"
         stage["plate_links"] = [{"id": "P1", "plate": [5, 4], "gate": [4, 4]}]
         self.game = Game(load_stage(stage))
-        self.act("down", "interact", "up", "right")
+        self.act("down", "interact", "up")
+        self.rejected("right")
         before = deepcopy(self.game.state)
         self.assertEqual(self.game.gate_status((4, 4)), "closed")
         self.act("interact")
@@ -264,24 +263,20 @@ class ChuteTests(unittest.TestCase):
         self.assertEqual(self.game.state, before)
         self.assertEqual(self.game.gate_status((4, 4)), "closed")
 
-    def test_inlet_rejects_empty_hands_parts_soldiers_and_ordinary_drop(self):
-        self.act("right")
+    def test_inlet_accepts_only_bones(self):
         self.rejected("interact")
-        self.act("down", "interact", "up")  # Pick up the part below the inlet.
-        self.assertEqual(self.game.state.carrying, "part")
-        self.rejected("interact")
-        self.rejected("drop")
-
-        self.game.restart()
-        self.act("down", "interact", "right", "right", "interact",
-                 "left", "down", "left", "interact", "right", "interact",
-                 "up", "up")
-        self.assertEqual(self.game.state.carrying, "soldier")
-        self.rejected("interact")
+        for kind in ("part", "soldier"):
+            with self.subTest(kind=kind):
+                self.game.restart()
+                self.game.state.carrying = kind
+                self.assertNotEqual(self.game.interaction_target(), (2, 1))
+                self.act("interact")
+                self.assertNotIn((5, 1), self.game.state.items)
+                self.assertEqual(self.game.state.items[(1, 1)], kind)
 
     def test_occupied_outlet_never_consumes_or_overwrites_the_bone(self):
-        self.act("down", "interact", "up", "right", "interact")
-        self.act("down", "down", "left", "interact", "up", "up", "right")
+        self.act("down", "interact", "up", "interact")
+        self.act("down", "down", "interact", "up", "up")
         self.assertEqual(self.game.state.carrying, "bone")
         self.rejected("interact")
         self.assertEqual(self.game.state.items[(5, 1)], "bone")
@@ -291,13 +286,16 @@ class ChuteTests(unittest.TestCase):
         self.game.state.soldiers.add((5, 1))
         self.rejected("interact")
         self.game.state.soldiers.clear()
-        self.game.level = replace(self.game.level, chutes={(2, 1): (2, 1)})
+        self.game.state.rubble.add((5, 1))
         self.rejected("interact")
 
-    def test_outlet_allows_retrieval_and_manual_drop(self):
-        self.act("down", "interact", "up", "right", "interact", "right", "right", "right",
-                 "interact", "drop")
-        self.assertEqual(self.game.state.items[(5, 1)], "bone")
+    def test_outlet_allows_retrieval_from_adjacent_floor(self):
+        self.act("down", "interact", "up", "interact", "down", "right", "right", "up", "right")
+        self.rejected("right")
+        self.assertEqual(self.game.interaction_target(), (5, 1))
+        self.act("interact", "drop")
+        self.assertNotIn((5, 1), self.game.state.items)
+        self.assertEqual(self.game.state.items[(4, 1)], "bone")
         self.assertIsNone(self.game.state.carrying)
 
 

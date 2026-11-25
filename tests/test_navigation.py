@@ -117,6 +117,28 @@ class NavigationTests(unittest.TestCase):
         self.assertTrue(game.act("right"))
         self.assertEqual(game.gate_status((3, 1)), "closed")
 
+    def test_protruding_devices_block_movement_and_pathfinding(self):
+        target = (3, 2)
+        level = replace(make_level(), start=(2, 2))
+        for device in (
+            {"sources": {target: "right"}},
+            {"receivers": frozenset({target})},
+            {"levers": frozenset({target})},
+            {"chutes": {target: (6, 4)}},
+            {"chutes": {(6, 4): target}},
+            {"jobs": frozenset({target})},
+        ):
+            with self.subTest(device=device):
+                game = Game(replace(level, **device))
+                before = deepcopy(game.state)
+                self.assertIsNone(find_path(game, target))
+                path = find_path(game, (4, 2))
+                self.assertIsNotNone(path)
+                self.assertNotIn(target, path)
+                self.assertFalse(game.act("right"))
+                self.assertEqual(game.state, before)
+                self.assertFalse(game.history)
+
     def test_path_probe_reflects_gate_closed_by_leaving_the_plate(self):
         game = Game(load_stage(plate_stage()))
         self.assertTrue(game.act("right"))

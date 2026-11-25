@@ -18,7 +18,7 @@ class MovableMirrorTests(unittest.TestCase):
         base = load_levels()[4]
         self.level = replace(base, start=(1, 2), walls=frozenset(), posts=frozenset(),
                              mirrors=frozenset({self.origin}), movable_mirrors=frozenset({self.origin}),
-                             mirror_directions={self.origin: "down"}, sources={(1, 2): "right"},
+                             mirror_directions={self.origin: "down"}, sources={(0, 2): "right"},
                              receivers=frozenset({self.receiver}), gates={self.gate: self.receiver},
                              plates=frozenset(), initial_items={}, rubble=frozenset({(3, 3)}))
 

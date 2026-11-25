@@ -12,7 +12,7 @@ from game.seals import drain_repair_blocker, inspection_status
 
 ITEM_NAMES = {"part": "함정 부품", "bone": "뼈 묶음", "soldier": "해골 병사"}
 PUSH_ACTIONS = {f"push_{direction}": direction for direction in DIRECTIONS}
-INTERACTION_HELP = "물건은 위에서, 작업대와 거울은 옆에서 E를 누르세요."
+INTERACTION_HELP = "바닥의 물건은 위에서, 돌출 장치는 옆에서 E를 누르세요."
 
 
 @dataclass(frozen=True)
@@ -362,7 +362,6 @@ class Game:
         if standing is not None and (standing[0] or state.recording):
             return *standing, pos
         nearby_hint = None
-        solid_devices = self.level.solid_devices
         for target in neighbors(pos):
             if target in self.level.benches:
                 stored = state.bench_bones.get(target, 0)
@@ -377,10 +376,19 @@ class Game:
                     return "deliver", "E: 뼈 납품·병사 조립" if stored else "E: 뼈 납품 (1/2)", target
                 else:
                     nearby_hint = nearby_hint or f"뼈 묶음을 가져오세요. ({stored}/2)"
-            elif target in solid_devices or target in state.movable_mirrors:
+            elif target in (self.level.mirrors - self.level.movable_mirrors) or target in state.movable_mirrors:
                 if state.carrying is None:
                     return "rotate", "E / Space: 거울 90도 회전 · 화살표 방향으로 빛 방출", target
                 nearby_hint = nearby_hint or "거울은 빈손으로 돌리세요."
+            elif target in self.level.solid_devices:
+                result = self._device_interaction(target, state)
+                if result:
+                    operation, hint = result
+                    if operation:
+                        return operation, hint, target
+                    if state.carrying == "bone" and target in self.level.chutes:
+                        return None, hint, target
+                    nearby_hint = nearby_hint or hint
         if standing is not None:
             return *standing, pos
         if state.carrying is not None:
@@ -412,31 +420,15 @@ class Game:
             return "pickup", f"E: {ITEM_NAMES[state.items[pos]]} 줍기"
         if pos in state.movable_mirrors:
             return (None, "거울은 빈손으로 돌리세요.") if state.carrying else ("rotate", "E / Space: 거울 90도 회전 · 화살표 방향으로 빛 방출")
-        if pos in self.level.jobs:
+        if pos in self.level.echo_links:
             if pos in state.replay_workers:
                 if pos in state.recorded_stations:
                     return None, "기록을 마친 발판입니다. R로 다시 시작할 수 있습니다."
                 return None, "기록 발판을 밟으면 자동으로 기록합니다."
-            if pos in self.level.echo_links:
-                if state.carrying:
-                    return None, "발걸음을 기록하려면 손을 비우세요."
-                _, steps = self.level.echo_links[pos]
-                return "record", f"E / Space: 발걸음 {steps}칸 기록"
-            if pos in state.workers:
-                return (None, "인부를 회수하려면 손을 비우세요.") if state.carrying else ("recall", "E / Space: 해골 인부 회수")
-            if state.carrying != "soldier":
-                return None, "조립된 해골을 데려와 작업을 맡기세요."
-            return "assign", "E / Space: 해골 인부 배치"
-        if pos in self.level.chutes:
-            outlet = self.level.chutes[pos]
-            if state.carrying != "bone":
-                return None, "투입구에는 뼈 묶음만 넣을 수 있습니다."
-            if blocker := self._seal_lock("send_bone", pos, state):
-                return None, blocker
-            if (outlet == state.player or outlet in state.items or outlet in state.soldiers
-                    or outlet in state.rubble):
-                return None, "배출구가 막혔습니다. 물건이나 병사를 치우세요."
-            return "send_bone", "E: 연결된 배출구로 뼈 보내기"
+            if state.carrying:
+                return None, "발걸음을 기록하려면 손을 비우세요."
+            _, steps = self.level.echo_links[pos]
+            return "record", f"E / Space: 발걸음 {steps}칸 기록"
         if pos in self.level.traps:
             if pos in state.installed:
                 return None, "이미 설치했습니다. 레버로 가동하세요."
@@ -449,6 +441,30 @@ class Game:
             if state.carrying != "soldier":
                 return None, "조립한 병사를 가져오세요."
             return "deploy", "E: 해골 병사 배치"
+        if pos == self.level.exit:
+            return None, "복구를 마친 뒤 빈손으로 돌아오세요."
+        return None
+
+    def _device_interaction(self, pos: Pos, state: State) -> tuple[str | None, str] | None:
+        if pos in self.level.jobs:
+            if pos in state.workers:
+                return (None, "인부를 회수하려면 손을 비우세요.") if state.carrying else ("recall", "E / Space: 해골 인부 회수")
+            if state.carrying != "soldier":
+                return None, "조립된 해골을 데려와 작업을 맡기세요."
+            return "assign", "E / Space: 해골 인부 배치"
+        if pos in self.level.chutes:
+            outlet = self.level.chutes[pos]
+            if state.carrying != "bone":
+                return None, "투입구에는 뼈 묶음만 넣을 수 있습니다."
+            if blocker := self._seal_lock("send_bone", pos, state):
+                return None, blocker
+            if outlet in state.items or outlet in state.soldiers or outlet in state.rubble:
+                return None, "배출구가 막혔습니다. 물건이나 병사를 치우세요."
+            return "send_bone", "E: 연결된 배출구로 뼈 보내기"
+        if pos in self.level.chutes.values() and pos in state.items:
+            if state.carrying:
+                return None, "손이 찼습니다. 먼저 내려놓으세요."
+            return "pickup", f"E: {ITEM_NAMES[state.items[pos]]} 줍기"
         if pos in self.level.levers:
             if state.carrying is not None:
                 return None, "레버는 빈손으로 가동하세요."
@@ -465,8 +481,6 @@ class Game:
                 if not any(self.gate_status(gate, activated) == "open" for gate in self.level.paint_gates):
                     return None, "B로 청록색 통로를 배선해 출구 문을 먼저 여세요."
             return "activate", "E: 모든 함정 가동"
-        if pos == self.level.exit:
-            return None, "복구를 마친 뒤 빈손으로 돌아오세요."
         return None
 
     def _drop_interaction(self, state: State) -> tuple[str | None, str]:
@@ -474,7 +488,7 @@ class Game:
         if state.carrying is None:
             return None, "들고 있는 물건이 없습니다."
         devices = fixed_devices(self.level, state)
-        if state.player in devices or state.player in state.items:
+        if state.player in devices or state.player in self.level.drop_blocks or state.player in state.items:
             return None, "빈 일반 바닥에만 내려놓을 수 있습니다."
         return "drop", f"E / Space: {ITEM_NAMES[state.carrying]} 내려놓기"
 
@@ -488,7 +502,7 @@ class Game:
             return False, "기록을 마치고 손을 비운 뒤 거울을 미세요."
         level = self.level
         forbidden = (fixed_devices(level, state) | level.plates | level.gates.keys()
-                     | set(level.chutes.values()) | state.items.keys() | set(state.replay_workers.values()))
+                     | level.drop_blocks | state.items.keys() | set(state.replay_workers.values()))
         if not self.walkable(target, state) or target in forbidden:
             return False, "거울은 비어 있는 바닥으로만 밀 수 있습니다."
         state.movable_mirrors.remove(source)
@@ -515,7 +529,7 @@ class Game:
                 if destination in self.level.rubble_track and target not in self.level.rubble_track:
                     name = "차수판" if self.level.seal and self.level.seal.drain_repair else "차광 블록"
                     return False, f"{name}은 바닥 레일을 따라 두 자리 사이에서만 움직입니다."
-                forbidden = fixed_devices(self.level, state) | self.level.gates.keys()
+                forbidden = fixed_devices(self.level, state) | self.level.gates.keys() | self.level.drop_blocks
                 if (state.carrying or not self.walkable(target, state) or target in forbidden
                         or target in state.items or target in state.workers):
                     return False, "잔해는 빈손으로, 비어 있는 바닥·발판 쪽으로만 밀 수 있습니다."
@@ -539,7 +553,7 @@ class Game:
                     return False, "지정된 해골 인부가 발판에 도착해야 문이 열립니다."
                 return False, "닫힌 문입니다. 연결 장치의 상태를 확인하세요."
             if destination in self.level.solid_devices:
-                return False, "장치가 길을 막고 있습니다. 옆 칸에서 E로 조작하세요."
+                return False, "장치가 길을 막고 있습니다."
             if state.active and destination in self.level.traps:
                 return False, "가동된 함정은 지나갈 수 없습니다."
             if destination in state.soldiers:

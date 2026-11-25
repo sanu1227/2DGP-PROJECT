@@ -55,7 +55,7 @@ SEALS = {
                                   Sightline((2, 5), "up", (.54, 1.24))), "activate"),
     "stage_04": Seal("무기고", (Sightline((4, 5), "right", (1.61, 4.39)),),
                      "pickup", (11, 6), doors=((5, 5), (8, 5)), glyph_scale=.49),
-    "stage_05": Seal("배수구", (Sightline((11, 4), "up", ()),),
+    "stage_05": Seal("배수구", (Sightline((10, 4), "right", ()),),
                      "send_bone", (11, 4), lit=(7, 3), slab=(11, 3), drain_repair=True),
     "stage_06": Seal("마력 수신기", (Sightline((5, 4), "right", (.66, 3.72)),),
                      "gate", (7, 2), lit=(9, 4), dark=(4, 5)),
@@ -90,7 +90,8 @@ def inspection_rooms(levels: list["Level"]) -> list["Level"]:
 
 
 def _validate(level: "Level", seal: Seal) -> None:
-    if any(not 0 <= x < level.width or not 0 <= y < level.height or (x, y) in level.walls
+    if any(not 0 <= x < level.width or not 0 <= y < level.height
+           or (x, y) in level.walls or (x, y) in level.solid_devices
            for x, y in seal.marks):
         raise ValueError(f"{level.id} 인장의 작업 표시가 바닥에 있어야 합니다.")
     targets = {"gate": level.gates, "pickup": level.initial_items, "send_bone": level.chutes}

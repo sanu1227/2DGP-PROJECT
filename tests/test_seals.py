@@ -36,7 +36,7 @@ class SealTests(unittest.TestCase):
         self.assertTrue(game.undo())
         self.assertFalse(game.state.seal_restored)
         self.assertEqual(game.state.moves, 0)
-        game.state.player = (2, 6)
+        game.state.player = (2, 5)
         self.assertFalse(game.act("interact"))
         self.assertIn("인장을 먼저", game.message)
 
@@ -110,18 +110,11 @@ class SealTests(unittest.TestCase):
                         wires = tuple(Wire(path) for path in routes)
                         if wires != game.state.wires:
                             self.assertTrue(game.apply_wiring(wires), (turn, game.message))
-                    if level.id == "stage_05" and turn == 9:
+                    if level.id == "stage_05" and turn == 7:
                         self.assertEqual(game.state.player, (9, 3))
                         self.assertTrue(game.act("right"), game.message)
                         self.assertIn((11, 3), game.state.rubble)
                         self.assertTrue(game.act("left"), game.message)
-                    if level.id == "stage_05" and turn == 13:
-                        self.assertEqual(game.state.player, (11, 2))
-                        for step in ("left", "down", "down", "right"):
-                            self.assertTrue(game.act(step), game.message)
-                        continue
-                    if level.id == "stage_05" and turn == 14:
-                        continue
                     if level.seal.drain_repair and drain_repair_blocker(game) is None:
                         self.assertFalse(game.restore_seal("up"))
                         repair = DrainRepair(flow_reduced=True)

@@ -40,7 +40,7 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
             lessons.append(DeviceLesson(kind, ITEM_NAMES[kind], instruction, target))
     if level.traps and level.levers:
         lessons.append(DeviceLesson("trap", "함정", "부품을 들고 함정 칸에서 설치해요.", min(level.traps)))
-        lever_hint = "함정을 모두 설치한 뒤 레버 칸에서\n빈손으로 레버를 당겨요."
+        lever_hint = "함정을 모두 설치한 뒤 레버 옆에서\n빈손으로 레버를 당겨요."
         lessons.append(DeviceLesson("trap", "가동 레버", lever_hint, min(level.levers)))
     if level.benches and level.posts:
         assembly_hint = ("뼈를 두 번 가져와 조합대 옆에서 각각 E를 눌러요.\n"
@@ -111,7 +111,7 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
         lessons.append(DeviceLesson("helper", title, effect, seal))
     winches = level.jobs - level.echo_links.keys()
     if winches:
-        lessons.append(DeviceLesson("winch", "작업 윈치", "병사를 들고 윈치 칸에서 배치해요.\n"
+        lessons.append(DeviceLesson("winch", "작업 윈치", "병사를 들고 윈치 옆에서 배치해요.\n"
                                     "배치한 인부가 연결문을 열어 둬요.", min(winches)))
     if level.paint_plates:
         lessons.append(routing_lesson(level))
@@ -188,8 +188,8 @@ def first_room_hint(game: Game) -> TutorialHint | None:
             return TutorialHint(4, "발판과 문 연결", "B로 도면 열기\n청록색 통로로 발판과 문 잇기",
                                 None, persistent=True)
         instruction = ("E로 가동. 가동하면 통과 불가."
-                       if state.player in level.levers else
-                       "함정을 건너 레버에서 E를 누르세요.")
+                       if game.interaction_target() == target else
+                       "함정을 건너 레버 옆에서 E를 누르세요.")
         return TutorialHint(4, "건너편에서 레버 가동", instruction, target, "레버 가동")
     if state.carrying == "part":
         target = min(level.traps - state.installed)

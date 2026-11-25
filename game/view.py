@@ -321,13 +321,14 @@ class View:
                 if kind == "lever":
                     for trap in game.level.traps:
                         self.device_reactions.start("trap", trap, contact)
-        outlet = self.chute_feedback.transferred(game, previous, now)
-        if outlet is not None:
-            self.start_worker_action(game, previous, "send_bone", previous.player, now)
+        transfer = self.chute_feedback.transferred(game, previous, now)
+        if transfer is not None:
+            inlet, outlet = transfer
+            self.start_worker_action(game, previous, "send_bone", inlet, now)
             contact = now + WORK_SECONDS["send_bone"] * GESTURES["send_bone"].contact
-            self.device_reactions.start("air", previous.player, contact)
+            self.device_reactions.start("air", inlet, contact)
             self.device_reactions.start("air", outlet, now + self.chute_feedback.arrival)
-            self.audio.cue("chute_in", contact, previous.player, priority=2)
+            self.audio.cue("chute_in", contact, inlet, priority=2)
             self.audio.cue("chute_out", now + self.chute_feedback.arrival + .12, outlet, priority=2)
         for pos in game.state.workers - previous.workers:
             self.device_reactions.start("work", pos, now)
@@ -1190,9 +1191,7 @@ class View:
         decor_draws = {}
         decoration_cells = {tuple(entry["cell"]) for entry in scene["decorations"]} if scene else set()
         worker_seals = pressed_worker_seals(game)
-        device_floor = (level.traps | level.posts | level.plates | level.gates.keys()
-                        | fixed_devices(level, state) | set(level.chutes.values())
-                        | level.benches | level.levers | worker_seals | {level.exit})
+        device_floor = level.plates | level.gates.keys() | fixed_devices(level, state) | worker_seals
         for depth in range(level.width + level.height - 1):
             for y in range(level.height):
                 x = depth - y

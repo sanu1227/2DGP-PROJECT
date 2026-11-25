@@ -60,5 +60,4 @@ def trace_magic(level, state):
 
 
 def fixed_devices(level, state):
-    return (level.traps | level.posts | level.benches | level.levers | level.chutes.keys()
-            | mirror_cells(level, state) | level.sources.keys() | level.receivers | level.jobs | {level.exit})
+    return level.traps | level.posts | level.solid_devices | state.movable_mirrors | level.jobs | {level.exit}

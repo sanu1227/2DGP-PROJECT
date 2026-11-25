@@ -47,21 +47,22 @@ class GimmickTests(unittest.TestCase):
 
     def test_sewer_rubble_needs_to_be_pushed_off_the_beam(self):
         game = Game(self.levels[4])
-        for action in ("down", "right"):
-            self.assertTrue(game.act(action), game.message)
+        game.state.player = (2, 4)
+        self.assertTrue(game.act("up"), game.message)
+        game.state.rubble.add((2, 4))
         gate = next(gate for gate in game.level.gates if game.level.device_labels[gate] == "M3")
         self.assertTrue(game.act('interact'))
         self.assertEqual(game.gate_status(gate), 'closed')
-        self.assertTrue(game.act('down'))  # Along the beam; the receiver stays blocked.
-        self.assertEqual(game.gate_status(gate), 'closed')
-        before=deepcopy(game.state)
-        self.assertTrue(game.act('right'))  # Park the rubble in the side recess.
+        game.state.player = (1, 4)
+        before = deepcopy(game.state)
+        self.assertTrue(game.act('right'))
         self.assertEqual(game.gate_status(gate), 'open')
         self.assertIn(game.level.gates[gate], trace_magic(game.level, game.state)[1])
         self.assertNotEqual(key(before), key(game.state))
         game.undo(); self.assertEqual(game.state,before)
-        game.state.player=(3,2)
-        game.state.carrying='part'; self.assert_rejected(game,'interact')
+        game.state.player = (3, 2)
+        game.state.carrying = 'part'
+        self.assertNotEqual(game.interaction_target(), (2, 2))
 
     def test_mirror_emits_same_selected_direction_for_each_incident_direction(self):
         center = (3, 3)
@@ -97,14 +98,15 @@ class GimmickTests(unittest.TestCase):
         self.assertEqual(game.state.mirror_rotations, Game(game.level).state.mirror_rotations)
 
     def test_beam_blockers_and_closed_gate_do_not_create_feedback(self):
-        game=Game(self.levels[4]); game.state.mirror_rotations[(3,2)] = 1
-        game.state.movable_mirrors = {(3, 2)}
+        game = Game(self.levels[4])
+        game.state.mirror_rotations[(2, 2)] = 1
+        game.state.movable_mirrors = {(2, 2)}
         for field in ('rubble','soldiers'):
-            getattr(game.state,field).add((3,3))
-            self.assertNotIn((3, 5), trace_magic(game.level,game.state)[1])
+            getattr(game.state,field).add((2,3))
+            self.assertNotIn((2, 5), trace_magic(game.level,game.state)[1])
             getattr(game.state,field).clear()
-        game.state.player=(3,3);game.state.items[(3,3)]='bone'
-        self.assertIn((3, 5), trace_magic(game.level, game.state)[1])
+        game.state.player=(2,3);game.state.items[(2,3)]='bone'
+        self.assertIn((2, 5), trace_magic(game.level, game.state)[1])
 
     def test_closed_mirror_loop_terminates(self):
         level=replace(self.levels[4],walls=frozenset(),receivers=frozenset(),rubble=frozenset(),
@@ -119,7 +121,7 @@ class GimmickTests(unittest.TestCase):
             count = len(expected)
             level = replace(self.levels[index], rubble=frozenset())
             if level.movable_mirrors:
-                level = replace(level, mirrors=frozenset({(3, 2)}), movable_mirrors=frozenset(),
+                level = replace(level, mirrors=frozenset({(2, 2)}), movable_mirrors=frozenset(),
                                 sources={(1, 2): level.sources[(1, 2)]}, mirror_directions={})
             receiver = next(control for gate, control in level.gates.items()
                             if level.device_labels[gate] == gate_id)
@@ -138,7 +140,7 @@ class GimmickTests(unittest.TestCase):
             self.assertEqual(winning, [expected], level.id)
             game = Game(level)
             for mirror, rotation in zip(mirrors, expected):
-                game.state.player = (mirror[0] - 1, mirror[1])
+                game.state.player = (mirror[0], mirror[1] + 1)
                 turns = (rotation - game.state.mirror_rotations.get(mirror, 0)) % 4
                 for _ in range(turns):
                     before = deepcopy(game.state)

@@ -7,6 +7,7 @@ from math import cos, hypot, pi, sin
 import pico2d.pico2d as p
 
 from game.worker_animation import GESTURES
+from game.levels import neighbors
 
 DUST = (192, 168, 138)
 TEAL = (112, 216, 190)
@@ -66,22 +67,22 @@ class ChuteFeedback:
         self.events = {}
 
     def transferred(self, game, previous, now):
-        inlet = previous.player
-        outlet = game.level.chutes.get(inlet)
-        if (outlet is not None and previous.carrying == "bone"
-                and outlet not in previous.items and game.state.items.get(outlet) == "bone"):
-            self.events[inlet] = (outlet, now, False)
-            return outlet
+        if previous.carrying == "bone" and game.state.carrying is None:
+            for inlet in neighbors(previous.player):
+                outlet = game.level.chutes.get(inlet)
+                if outlet is not None and outlet not in previous.items and game.state.items.get(outlet) == "bone":
+                    self.events[inlet] = (outlet, now, False)
+                    return inlet, outlet
         return None
 
     def blocked(self, game, now):
         state = game.state
-        inlet = state.player
-        outlet = game.level.chutes.get(inlet)
-        if (outlet is not None and state.carrying == "bone" and inlet not in state.items
-                and not (game.failed or state.recording or state.cleared)
-                and (outlet == inlet or outlet in state.items or outlet in state.soldiers or outlet in state.rubble)):
-            self.events[inlet] = (outlet, now, True)
+        if state.carrying != "bone" or game.failed or state.recording or state.cleared:
+            return
+        for inlet in neighbors(state.player):
+            outlet = game.level.chutes.get(inlet)
+            if outlet is not None and (outlet in state.items or outlet in state.soldiers or outlet in state.rubble):
+                self.events[inlet] = (outlet, now, True)
 
     def item_lift(self, pos, now):
         return max((sin(pi * (now - began - .06) / .24)
@@ -159,7 +160,8 @@ class WorkFeedback:
         state, level = game.state, game.level
         pos = before.player
         kind = None
-        if before.carrying is None and pos in before.items and pos not in state.items and state.carrying:
+        if before.carrying is None and state.carrying and (picked := before.items.keys() - state.items.keys()):
+            pos, = picked
             kind = "pickup"
         elif before.carrying and state.carrying is None and pos in state.items and pos not in before.items:
             kind = "drop"
@@ -177,6 +179,7 @@ class WorkFeedback:
                 kind = "deliver"
         elif state.active and not before.active:
             kind = "lever"
+            pos = next(cell for cell in neighbors(pos) if cell in level.levers)
             self.events.update(((trap, "trap"), now) for trap in level.traps)
         if kind:
             self.events[pos, kind] = now
