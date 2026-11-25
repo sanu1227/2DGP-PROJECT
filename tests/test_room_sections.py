@@ -3,7 +3,7 @@ from unittest import TestCase
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import load_levels, neighbors
 from game.model import Game
-from game.room_sections import explored_room, room_section, sections
+from game.room_sections import CAMERA_SECONDS, REVEAL_SECONDS, RoomCamera, explored_room, room_section, sections
 from game.topdown_terrain import doorway_shadow
 
 
@@ -108,6 +108,38 @@ class RoomSectionTests(TestCase):
         self.assertTrue(all(left <= x <= right and top <= y <= bottom for x, y in explored.floor))
         game.restart()
         self.assertIs(explored_room(game), entrance)
+
+    def test_camera_eases_to_the_new_frame_and_continues_through_a_second_reveal(self):
+        game = Game(self.levels[3])
+        camera = RoomCamera()
+        start, reveals = camera.update(game, explored_room(game), 0.0)
+        self.assertEqual(reveals, ())
+        game.visited_cells.add((5, 3))
+        second = explored_room(game)
+        entered, reveals = camera.update(game, second, 1.0)
+        self.assertEqual(entered.origin, start.origin)
+        self.assertEqual(entered.cell_size, start.cell_size)
+        self.assertEqual(reveals[0][2], 1)
+        elapsed = REVEAL_SECONDS / 2
+        mid, reveals = camera.update(game, second, 1 + elapsed)
+        self.assertNotEqual(mid.origin, entered.origin)
+        self.assertAlmostEqual(reveals[0][2], .5)
+        for cell in second.floor:
+            self.assertEqual(mid.pick(*mid.screen(cell)), cell)
+
+        game.visited_cells.add((3, 5))
+        third = explored_room(game)
+        interrupted, reveals = camera.update(game, third, 1 + elapsed)
+        self.assertEqual((interrupted.origin, interrupted.cell_size), (mid.origin, mid.cell_size))
+        self.assertEqual(len(reveals), 2)
+        final, reveals = camera.update(game, third, 1 + elapsed + CAMERA_SECONDS + .01)
+        self.assertIs(final, third.board)
+        self.assertEqual(reveals, ())
+
+        game.restart()
+        reset, reveals = camera.update(game, explored_room(game), 2.0)
+        self.assertIs(reset, start)
+        self.assertEqual(reveals, ())
 
     def test_return_doorway_extends_terrain_through_the_tile_edge(self):
         room = self.rooms[(5, 7)]

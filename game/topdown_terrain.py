@@ -3,7 +3,7 @@
 from ctypes import byref, c_int
 from dataclasses import dataclass
 from functools import lru_cache
-from math import cos, hypot, pi, sin
+from math import ceil, cos, hypot, pi, sin
 
 import pico2d.pico2d as p
 
@@ -157,6 +157,28 @@ def smoothstep(fraction):
     return fraction * fraction * (3 - 2 * fraction)
 
 
+@lru_cache(maxsize=64)
+def floor_sample_weights(floors, samples_per_cell, fade_start, fade_length):
+    """각 표본에 가장 가까운 바닥의 밝기를 기록한다."""
+    radius = ceil((.5 + fade_start + fade_length) * samples_per_cell)
+    offsets = []
+    for dy in range(-radius, radius + 1):
+        for dx in range(-radius, radius + 1):
+            distance = hypot(max(0, abs(dx) / samples_per_cell - .5),
+                             max(0, abs(dy) / samples_per_cell - .5))
+            weight = 1 - smoothstep((distance - fade_start) / fade_length)
+            if weight:
+                offsets.append((dx, dy, weight))
+    samples = {}
+    for x, y in floors:
+        sx, sy = x * samples_per_cell, y * samples_per_cell
+        for dx, dy, weight in offsets:
+            cell = sx + dx, sy + dy
+            if weight > samples.get(cell, 0):
+                samples[cell] = weight
+    return samples
+
+
 def light_samples(x, y, lights, visibility, exterior):
     samples = []
     for index, light in enumerate(lights):
@@ -251,42 +273,101 @@ def lighting_mesh(board, floors, lights, background, exterior_strength=EXTERIOR_
     horizontal = lighting_axis(board.width, padding, padding)
     vertical = lighting_axis(board.height, above, below)
     columns = len(horizontal)
-    vertices = []
+    vertices = (p.SDL_Vertex * (columns * len(vertical)))()
     indices = []
     animated = []
     lit_or_terrain = []
     base_scales = ((1.0, 1.0),) * len(lights)
+    floor_weights = floor_sample_weights(floors, LIGHT_SAMPLES_PER_CELL, .32, .93)
+    center = LIGHT_SAMPLES_PER_CELL // 2
     for row, row_sample in enumerate(vertical):
         y = row_sample / LIGHT_SAMPLES_PER_CELL - .5
         sy = board.screen((0, y))[1]
         hud_gap = min(sy - BOARD_BOTTOM, BOARD_TOP - sy)
         exterior_fade = smoothstep((hud_gap - sample_step) / (sample_step * 2))
         for column, column_sample in enumerate(horizontal):
+            current = row * columns + column
             x = column_sample / LIGHT_SAMPLES_PER_CELL - .5
             edge = min(x + .5, y + .5, board.width - .5 - x, board.height - .5 - y)
-            visibility = 0.0
-            if edge > 0:
-                rock_depth = min((hypot(max(abs(x - fx) - .5, 0), max(abs(y - fy) - .5, 0))
-                                  for fx, fy in floors), default=2)
-                # 통로에서 멀어질수록 돌을 감춰 방 윤곽이 격자 외곽선으로 끊기지 않게 한다.
-                visibility = smoothstep(edge / .58) * (1 - smoothstep((rock_depth - .32) / .93))
+            # 통로와 지도 경계에서 멀어지는 돌은 어둠에 섞는다.
+            visibility = smoothstep(edge / .58) * floor_weights.get((column_sample - center, row_sample - center), 0)
             shadow = doorway_shadow(x, y, doorways) if doorways else 0
             visibility *= 1 - shadow
             exterior = exterior_strength * (1 - visibility) * exterior_fade * (1 - shadow)
             sx = board.screen((x, y))[0]
             samples = light_samples(x, y, lights, visibility, exterior) if visibility or exterior else ()
-            tint = light_tint(samples, background, visibility, exterior, base_scales)
             if any(light.range_variation for _, light, _ in samples):
-                animated.append((len(vertices), visibility, exterior, samples))
+                animated.append((current, visibility, exterior, samples))
             lit_or_terrain.append(edge >= 0 or bool(samples))
             # 소프트웨어 렌더러에서 삼각형 경계 사이에 암석이 비치지 않게 맞춘다.
-            vertices.append(p.SDL_Vertex(p.SDL_FPoint(round(sx), round(HEIGHT - sy)), tint, p.SDL_FPoint()))
+            vertex = vertices[current]
+            vertex.position.x = round(sx)
+            vertex.position.y = round(HEIGHT - sy)
+            vertex.color = light_tint(samples, background, visibility, exterior, base_scales)
             if row and column:
-                current = row * columns + column
                 corner = current - columns - 1
                 if any(lit_or_terrain[i] for i in (corner, current - columns, current - 1, current)):
                     indices.extend((corner, current - columns, current, corner, current, current - 1))
-    return (p.SDL_Vertex * len(vertices))(*vertices), (c_int * len(indices))(*indices), animated
+    return vertices, (c_int * len(indices))(*indices), animated
+
+
+def position_lighting(mesh, reference, board):
+    """카메라 이동 중에도 조명 표본을 다시 계산하지 않는다."""
+    scale = board.cell_size / reference.cell_size
+    rx, ry = reference.origin
+    bx, by = board.origin
+    tx, ty = bx - rx * scale, HEIGHT - by - (HEIGHT - ry) * scale
+    moved = type(mesh).from_buffer_copy(mesh)
+    for vertex in moved:
+        vertex.position.x = round(vertex.position.x * scale + tx)
+        vertex.position.y = round(vertex.position.y * scale + ty)
+    return moved
+
+
+@lru_cache(maxsize=32)
+def reveal_mesh(old_floor, new_floor):
+    """새 구역 안쪽은 어둡게 덮고 기존 바닥과 맞닿는 가장자리는 흐리게 섞는다."""
+    xs, ys = zip(*new_floor)
+    left, right = (min(xs) - 2) * 3, (max(xs) + 2) * 3
+    top, bottom = (min(ys) - 2) * 3, (max(ys) + 2) * 3
+    columns = right - left + 1
+    vertices, indices = [], []
+    old_edge = floor_sample_weights(old_floor, 3, 0, .75)
+    new_edge = floor_sample_weights(new_floor, 3, .46, .95)
+    for row in range(top, bottom + 1):
+        y = row / 3
+        for column in range(left, right + 1):
+            x = column / 3
+            sample = column, row
+            alpha = round(255 * new_edge.get(sample, 0) * (1 - old_edge.get(sample, 0)))
+            vertices.append((x, y, alpha))
+            if row > top and column > left:
+                end = len(vertices) - 1
+                corner = end - columns - 1
+                quad = (corner, end - columns, end, end - 1)
+                if any(vertices[index][2] for index in quad):
+                    indices.extend((corner, end - columns, end, corner, end, end - 1))
+    return vertices, (c_int * len(indices))(*indices)
+
+
+def draw_room_reveals(board, background, reveals, player):
+    previous = c_int()
+    p.SDL_GetRenderDrawBlendMode(p.renderer, byref(previous))
+    p.SDL_SetRenderDrawBlendMode(p.renderer, p.SDL_BLENDMODE_BLEND)
+    try:
+        for before, after, opacity in reveals:
+            points, indices = reveal_mesh(before.floor, after.floor - before.floor)
+            mesh = (p.SDL_Vertex * len(points))()
+            for vertex, (x, y, alpha) in zip(mesh, points):
+                sx, sy = board.screen((x, y))
+                # 문턱을 넘는 수리공은 새 구역이 어두운 동안에도 보인다.
+                away = smoothstep((hypot(x - player[0], y - player[1]) - .48) / .60)
+                vertex.position.x = round(sx)
+                vertex.position.y = round(HEIGHT - sy)
+                vertex.color = p.SDL_Color(*background, round(alpha * opacity * away))
+            p.SDL_RenderGeometry(p.renderer, None, mesh, len(mesh), indices, len(indices))
+    finally:
+        p.SDL_SetRenderDrawBlendMode(p.renderer, previous.value)
 
 
 def draw_terrain(art, board, level, materials, lights, background, now, recesses, *, section=None):
@@ -334,7 +415,10 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
                     if pos in recesses:
                         wall_recess(art, board, pos, recesses[pos], materials)
         spill = .18 if section else EXTERIOR_LIGHT_STRENGTH
-        mesh, triangles, animated = lighting_mesh(board, floors, lights, background, spill, doorways)
+        reference = section.board if board.camera_pose is not None else board
+        mesh, triangles, animated = lighting_mesh(reference, floors, lights, background, spill, doorways)
+        if reference is not board:
+            mesh = position_lighting(mesh, reference, board)
         scales = []
         for light in lights:
             x, y = light.position

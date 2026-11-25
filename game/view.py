@@ -13,7 +13,7 @@ from game.model import DIRECTIONS, INTERACTION_HELP, PUSH_ACTIONS, Game
 from game.art import Art, MAGIC_BEAM_HEIGHT
 from game.scenery import draw_rubble_track, draw_scars, draw_tinted, floor_style, wall_style
 from game.navigation import IsoBoard, TopDownBoard, find_path
-from game.room_sections import explored_room, room_section
+from game.room_sections import RoomCamera, explored_room, room_section
 from game.drain_repair import DrainRepair
 from game.seal_controls import SealLook
 from game.seals import drain_repair_blocker, inspection_prompt
@@ -177,6 +177,8 @@ class View:
 
     def play_projection(self, game):
         section = self.work_section(game)
+        if section and self.room_camera.game is game:
+            return self.room_camera.board
         return section.board if section else self.projection(game.level)
 
     @staticmethod
@@ -248,6 +250,7 @@ class View:
         return self.device_progress(self.link_glow_motions, link, float(highlighted), now, LINK_GLOW_SECONDS)
 
     def reset_player(self):
+        self.room_camera = RoomCamera()
         self.audio.reset()
         self.receiver_feedback.reset()
         self.practice_key_motions = {}
@@ -902,6 +905,8 @@ class View:
             if left <= x <= right and bottom - 9 <= y <= top:
                 return None
         section = self.work_section(game)
+        if section and self.room_camera.game is game:
+            section = self.room_camera.section
         tile = self.play_projection(game).pick(x, y)
         if section and tile not in section.floor:
             return None
@@ -1158,11 +1163,17 @@ class View:
             if self.topdown_art is None:
                 self.topdown_art = TopDownArt()
             section = self.work_section(game) if preview is None else preview_section
-            board = preview if preview is not None else section.board if section else self.projection(level)
+            reveals = ()
+            if preview is not None:
+                board = preview
+            elif section:
+                board, reveals = self.room_camera.update(game, section, now)
+            else:
+                board = self.projection(level)
             return draw_topdown_board(
                 self, game, board, now, beam_segments, powered_receivers,
                 mirror_rotations, mirror_positions, gate_statuses, gate_openings, rubble_contacts,
-                preview=preview is not None, blueprint_gesture=blueprint_gesture, section=section)
+                preview=preview is not None, blueprint_gesture=blueprint_gesture, section=section, reveals=reveals)
         rubble_draws = {}
         mirror_draws = {}
         if level.gates:

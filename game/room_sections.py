@@ -1,11 +1,16 @@
 """석벽과 문턱에 맞춘 본편 후반 방의 탑다운 시야."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property, lru_cache
 
 from game.levels import Pos, neighbors
 from game.navigation import TopDownBoard
 from game.optics import box_hit
+from game.worker_animation import smooth
+
+
+CAMERA_SECONDS = .46
+REVEAL_SECONDS = .37
 
 
 # 각 구역의 기준 바닥과 구역 사이에서 양쪽에 보이는 문턱.
@@ -165,3 +170,43 @@ def explored_room(game) -> RoomSection | None:
     rooms = {by_cell[cell] for cell in game.visited_cells if cell in by_cell}
     rooms.add(current)
     return _merge_sections(frozenset(rooms))
+
+
+class RoomCamera:
+    """탐험 범위가 커질 때 현재 화면 좌표에서 새 구도로 이동한다."""
+
+    def __init__(self):
+        self.game = None
+        self.section = None
+        self.board = None
+        self.start = None
+        self.began = 0.0
+        self.reveals = []
+
+    def _projection(self, now):
+        target = self.section.board
+        if self.start is None:
+            return target
+        t = smooth((now - self.began) / CAMERA_SECONDS)
+        if t == 1:
+            self.start = None
+            return target
+        start_pose = (*self.start.origin, self.start.cell_size)
+        target_pose = (*target.origin, target.cell_size)
+        pose = tuple(start + (end - start) * t for start, end in zip(start_pose, target_pose))
+        return replace(target, camera_pose=pose)
+
+    def update(self, game, section, now):
+        if game is not self.game or self.section is None or not self.section.floor <= section.floor:
+            self.game = game
+            self.start = None
+            self.reveals.clear()
+        elif self.section.floor < section.floor:
+            self.start = self._projection(now)
+            self.began = now
+            self.reveals.append((self.section, section, now))
+        self.section = section
+        self.board = self._projection(now)
+        self.reveals = [entry for entry in self.reveals if now - entry[2] < REVEAL_SECONDS]
+        return self.board, tuple((before, after, 1 - smooth((now - began) / REVEAL_SECONDS))
+                                 for before, after, began in self.reveals)

@@ -16,7 +16,7 @@ from game.mechanics import mirror_cells
 from game.play_effects import alpha_blend, beam_contacts, trap_motion
 from game.scenery import draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
-from game.topdown_terrain import Light, doorway_shadow, draw_shadows, draw_terrain, materials_for
+from game.topdown_terrain import Light, doorway_shadow, draw_room_reveals, draw_shadows, draw_terrain, materials_for
 from game.worker_animation import blueprint_pose
 from game.worker_view import ECHO_COLOR, draw_echo_trail, draw_echo_turn, draw_skeleton_worker, pressed_worker_seals
 
@@ -324,7 +324,8 @@ def draw_beams(board, segments, doorways=()):
 
 
 def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror_positions,
-               gate_statuses, gate_openings, rubble_contacts, *, preview=False, blueprint_gesture=None, section=None):
+               gate_statuses, gate_openings, rubble_contacts, *, preview=False, blueprint_gesture=None, section=None,
+               reveals=()):
     level, state = game.level, game.state
     art = view.topdown_art
     size, half = board.cell_size, board.half_width
@@ -591,14 +592,16 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         if progress < 1:
             p.draw_circle(sx, sy, max(2, round(size * (.26 + progress * .16))), *VIOLET, filled=False)
 
-    if preview or paper is not None:
-        return paper
-    if level.paint_plates:
+    if not preview and paper is None and level.paint_plates:
         if section:
             visible_wires = section.floor | (section.walls & game.known_conduits)
             view.circuit_feedback.draw(game, board, view.field_art, now, visible=visible_wires)
         else:
             view.draw_circuits(game, board)
+    if reveals:
+        draw_room_reveals(board, background, reveals, player)
+    if preview or paper is not None:
+        return paper
     details = {pos: (label, color) for pos, (_, label, color) in entries.items()}
     if level.sources:
         details.update({pos: ("차광 블록", GOLD) for pos in rubble})
@@ -609,6 +612,9 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
                                        for dy in range(-2, 3) if abs(dx) + abs(dy) <= 2}
         if visible is not None:
             visible_markers &= visible
+    for before, after, opacity in reveals:
+        if opacity > .60:
+            visible_markers -= after.floor - before.floor
     view.interaction_markers(game, board, visible=visible_markers)
     draw_device_links(board, links, focused, hovered, show_resting=not late_room,
                       visible=section.floor if section else None)

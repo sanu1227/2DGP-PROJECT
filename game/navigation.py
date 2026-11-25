@@ -59,6 +59,7 @@ class TopDownBoard:
     tutorial: bool = False
     floor_bounds: tuple[int, int, int, int] | None = None
     viewport: tuple[int, int, int, int] | None = None
+    camera_pose: tuple[float, float, float] | None = None
 
     @classmethod
     @lru_cache(maxsize=32)
@@ -82,7 +83,9 @@ class TopDownBoard:
         return right - left + 1 + 1.2, bottom - top + 1 + 1.2
 
     @cached_property
-    def cell_size(self) -> int:
+    def cell_size(self) -> float:
+        if self.camera_pose is not None:
+            return self.camera_pose[2]
         if self.viewport is not None:
             left, bottom, right, top = self.viewport
             return min((right - left) // self.width, (top - bottom) // self.height)
@@ -100,6 +103,8 @@ class TopDownBoard:
 
     @cached_property
     def origin(self) -> tuple[float, float]:
+        if self.camera_pose is not None:
+            return self.camera_pose[:2]
         size = self.cell_size
         if self.viewport is not None:
             left, bottom, right, top = self.viewport
