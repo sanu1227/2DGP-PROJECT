@@ -114,7 +114,7 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
     if level.seal:
         lessons.append(DeviceLesson("inspection_seal", "1인칭 인장 점검",
                                     "바닥 작업 표시에 서서 F를 눌러요.\n"
-                                    "방향키로 고개를 돌려 문양이 이어지면 E로 복구해요.",
+                                    "방향키나 마우스 드래그로 둘러보고 문양이 이어지면 E로 복구해요.",
                                     level.seal.sightlines[0].cell))
     return tuple(lessons)
 

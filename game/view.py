@@ -14,7 +14,12 @@ from game.art import Art, MAGIC_BEAM_HEIGHT
 from game.scenery import draw_rubble_track, draw_scars, draw_tinted, floor_style, wall_style
 from game.navigation import IsoBoard, TopDownBoard, find_path
 from game.room_sections import room_section
-from game.seal_view import draw_marks as draw_seal_marks, draw_seal_view
+from game.seal_controls import SealLook
+from game.seals import inspection_status
+from game.seal_view import (
+    ENTER_BUTTON as SEAL_ENTER, RESTORE_BUTTON as SEAL_RESTORE, RETURN_BUTTON as SEAL_RETURN,
+    draw_button as draw_seal_button, draw_marks as draw_seal_marks, draw_seal_view,
+)
 from game.themes import boundary_walls, low_wall_sprite, room_background, scene_for, themed_floor
 from game.layout import (
     WIDTH, HEIGHT, BOARD_BOTTOM, BOARD_TOP, ACTION_BADGE_BOTTOM_MAX,
@@ -1651,8 +1656,10 @@ class View:
             self.play_status_panel(78 + self.text_width(context, 18), color)
             self.text(58, STATUS_Y, context, 18, color)
         if (seal := game.level.seal) and not game.state.cleared:
-            label = f"{seal.name} 인장 완료" if game.state.seal_restored else "F  1인칭 점검"
-            self.centered(WIDTH / 2, 27, label, 16, TEAL if game.state.seal_restored else GOLD)
+            if game.state.seal_restored:
+                self.centered(WIDTH / 2, 27, f"{seal.name} 인장 완료", 16, TEAL)
+            else:
+                draw_seal_button(self, SEAL_ENTER, self.mouse_position, active=not game.failed)
         self.text(WIDTH - 32 - self.text_width("Esc  메뉴", 16), 27, "Esc  메뉴", 16, MUTED)
         if self.show_coordinates:
             axes = "x 오른쪽 / y 아래" if self.top_down else "x 오른쪽 아래 / y 왼쪽 아래"
@@ -1820,7 +1827,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
     front_end = None
     music = None
     blueprint_editor = None
-    seal_direction = None
+    seal_look = None
     try:
         if not p.window or not p.renderer:
             raise RuntimeError("SDL 게임 창 또는 렌더러를 만들 수 없습니다.")
@@ -1838,9 +1845,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         saved_clear = None
 
         def enter_game(next_game, *, replay_intro=False):
-            nonlocal game, seal_direction
+            nonlocal game, seal_look
             game = next_game
-            seal_direction = None
+            seal_look = None
             view.top_down = top_down or game.level.id == PRACTICE_ID
             if replay_intro:
                 play_menu.introduced_rooms.discard(game.level.id)
@@ -1874,8 +1881,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             select_room(index + 1)
 
         def restart_room():
-            nonlocal seal_direction
-            seal_direction = None
+            nonlocal seal_look
+            seal_look = None
             game.restart()
             feedback.enter(game, view.now())
             view.tutorial_phase = None
@@ -1883,6 +1890,36 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             view.reset_gates()
             view.reset_plates()
             view.audio.play_ui("restart", cooldown=.30)
+
+        def enter_inspection():
+            nonlocal seal_look
+            if not game.level.seal or game.state.cleared or game.failed:
+                return False
+            seal_look = SealLook(FACING_DIRECTION[view.facing], view.now())
+            view.mouse_position = None
+            view.inspected = None
+            view.audio.play_ui("ui_confirm")
+            return True
+
+        def leave_inspection():
+            nonlocal seal_look
+            seal_look = None
+            view.audio.play_ui("ui_back")
+
+        def confirm_inspection(*, buffer=True):
+            nonlocal seal_look
+            if (buffer and seal_look.direction != seal_look.target_direction
+                    and inspection_status(game, seal_look.target_direction)[0]):
+                seal_look.buffer_restore(view.now())
+                return False
+            previous = game.state
+            if not game.restore_seal(seal_look.direction):
+                view.audio.play_ui("ui_error", cooldown=.25)
+                return False
+            view.animate_devices(game, previous)
+            view.audio.play_ui("ui_confirm")
+            seal_look = None
+            return True
 
         actions = {
             p.SDLK_UP: "up", p.SDLK_w: "up", p.SDLK_DOWN: "down", p.SDLK_s: "down",
@@ -1907,6 +1944,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 blueprint_editor = None
             if front_end.screen == "playing":
                 play_menu.offer(game, view, intro_pages=introductions.get(game.level.id, ()))
+            if seal_look is not None:
+                seal_look.advance(view.now())
             screen_changed = False
             for event in p.get_events():
                 if event.type == p.SDL_QUIT:
@@ -1982,34 +2021,33 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     if result is not None:
                         blueprint_editor.begin_close(result)
                         screen_changed = True
-                elif seal_direction is not None:
-                    if event.type != p.SDL_KEYDOWN or getattr(event, "repeat", False):
-                        continue
-                    if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
-                        seal_direction = None
-                        view.audio.play_ui("ui_back")
-                        screen_changed = True
-                    elif event.key == p.SDLK_r:
-                        restart_room()
-                        screen_changed = True
-                    elif (direction := actions.get(event.key)) in DIRECTIONS:
-                        seal_direction = direction
-                    elif event.key in (p.SDLK_e, p.SDLK_SPACE):
-                        previous = game.state
-                        if game.restore_seal(seal_direction):
-                            view.animate_devices(game, previous)
-                            view.audio.play_ui("ui_confirm")
-                            seal_direction = None
+                elif seal_look is not None:
+                    if event.type == p.SDL_MOUSEMOTION:
+                        seal_look.move_pointer((event.x, HEIGHT - 1 - event.y))
+                    elif event.type == p.SDL_MOUSEBUTTONUP and event.button == p.SDL_BUTTON_LEFT:
+                        seal_look.end_drag((event.x, HEIGHT - 1 - event.y))
+                    elif event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT:
+                        point = event.x, HEIGHT - 1 - event.y
+                        if SEAL_RETURN.contains(point):
+                            leave_inspection()
                             screen_changed = True
+                        elif SEAL_RESTORE.contains(point):
+                            screen_changed = confirm_inspection()
                         else:
-                            view.audio.play_ui("ui_error", cooldown=.25)
-                elif (event.type == p.SDL_KEYDOWN and event.key == p.SDLK_f and game.level.seal
-                      and not game.state.cleared and not game.failed and not getattr(event, "repeat", False)):
-                    seal_direction = FACING_DIRECTION[view.facing]
-                    view.mouse_position = None
-                    view.inspected = None
-                    view.audio.play_ui("ui_confirm")
-                    screen_changed = True
+                            seal_look.begin_drag(point)
+                    elif event.type == p.SDL_KEYDOWN:
+                        if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
+                            leave_inspection()
+                            screen_changed = True
+                        elif event.key == p.SDLK_r:
+                            restart_room()
+                            screen_changed = True
+                        elif (direction := actions.get(event.key)) in DIRECTIONS:
+                            seal_look.face(direction)
+                        elif event.key in (p.SDLK_e, p.SDLK_SPACE):
+                            screen_changed = confirm_inspection()
+                elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_f:
+                    screen_changed = enter_inspection()
                 elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_ESCAPE:
                     play_menu.open(view)
                     view.audio.play_ui("ui_back")
@@ -2029,6 +2067,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     elif (event.button == p.SDL_BUTTON_RIGHT and not game.state.cleared
                           and game.level.id != PRACTICE_ID):
                         view.inspect_cell(game, view.pick_cell(game, *view.mouse_position))
+                    elif (event.button == p.SDL_BUTTON_LEFT and not game.state.seal_restored
+                          and SEAL_ENTER.contains(view.mouse_position)):
+                        screen_changed = enter_inspection()
                 elif event.type == p.SDL_KEYDOWN and event.key in play_keys:
                     if event.key == p.SDLK_b and not game.level.paint_plates:
                         continue
@@ -2072,20 +2113,23 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             view.audio.play_ui("ui_error", cooldown=.25)
                         elif not game.state.cleared and not game.failed:
                             view.audio.play_ui("bump", cooldown=.24)
+            if (seal_look is not None and seal_look.pending_until is not None
+                    and inspection_status(game, seal_look.direction)[0]):
+                confirm_inspection(buffer=False)
             if front_end.screen == "playing":
                 play_menu.offer(game, view, intro_pages=introductions.get(game.level.id, ()))
             now = view.now()
             front_end.update(perf_counter())
             if running:
                 music.update(front_end.screen, quiet=play_menu.active or blueprint_editor is not None
-                             or seal_direction is not None)
+                             or seal_look is not None)
                 view.audio.enter(game.level.id if front_end.screen == "playing" else None)
             if running and front_end.screen == "playing" and view.audio.pending:
                 view.audio.tick(view.now(), game.state.player, view.play_projection(game).screen)
             if blueprint_editor is not None:
                 blueprint_editor.draw(view, game)
-            elif seal_direction is not None:
-                draw_seal_view(view, game, seal_direction)
+            elif seal_look is not None:
+                draw_seal_view(view, game, seal_look)
             elif front_end.screen == "playing":
                 practice = game.level.id == PRACTICE_ID
                 if (progress is not None and not practice and (track_progress or feedback.replay)

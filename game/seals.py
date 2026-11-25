@@ -121,7 +121,7 @@ def scene_condition(game: "Game", line: Sightline) -> str | None:
     return None
 
 
-def inspection_status(game: "Game", direction: str) -> tuple[bool, str]:
+def inspection_status(game: "Game", direction: str | None) -> tuple[bool, str]:
     seal, state = game.level.seal, game.state
     if not seal:
         return False, "이 방에는 점검할 인장이 없어요."
@@ -135,7 +135,7 @@ def inspection_status(game: "Game", direction: str) -> tuple[bool, str]:
             return False, "두 조각이 어긋나요. 탑다운으로 돌아가 관측 위치를 바꿔 보세요."
         return False, "탑다운의 작업 표시에서 인장을 점검하세요."
     if direction not in DIRECTIONS or direction != line.direction:
-        return False, "방향키나 WASD로 고개를 돌려 인장 조각을 찾으세요."
+        return False, "방향키나 마우스로 인장 조각이 보이는 방향을 살펴보세요."
     if problem := scene_condition(game, line):
         return False, problem
     return True, "문양이 맞물렸어요. E로 인장을 복구하세요."

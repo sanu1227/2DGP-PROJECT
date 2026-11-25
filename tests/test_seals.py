@@ -5,6 +5,7 @@ import unittest
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import Wire, load_levels
 from game.model import Game
+from game.seal_controls import HEADINGS, MAX_PITCH, SealLook, angle_delta
 from game.seal_view import Camera, anchor
 from game.seals import inspection_rooms, inspection_status
 from tests.test_blueprint import WIRING_TURNS, blueprint_actions
@@ -41,11 +42,41 @@ class SealTests(unittest.TestCase):
     def test_fragments_meet_from_found_view_and_separate_from_the_alternative(self):
         line = self.levels[1].seal.sightlines[0]
         first, second = [anchor(line, depth, 0, .21) for depth in line.depths]
-        correct = Camera(line.cell, line.direction)
-        wrong = Camera((8, 3), "up")
+        correct = Camera(line.cell, HEADINGS[line.direction])
+        wrong = Camera((8, 3), HEADINGS["up"])
         self.assertAlmostEqual(correct.screen(correct.space(first))[0], correct.screen(correct.space(second))[0])
         self.assertAlmostEqual(correct.screen(correct.space(first))[1], correct.screen(correct.space(second))[1])
         self.assertGreater(abs(wrong.screen(wrong.space(first))[0] - wrong.screen(wrong.space(second))[0]), 150)
+
+    def test_smooth_turn_and_buffer_use_time_not_frame_count(self):
+        steady = SealLook("up", 0)
+        quick = SealLook("up", 0)
+        for look in (steady, quick):
+            look.face("right")
+            look.buffer_restore(0)
+        for time in (.02, .04, .06, .08, .10):
+            steady.advance(time)
+        quick.advance(.10)
+        self.assertAlmostEqual(steady.yaw, quick.yaw)
+        self.assertEqual(quick.direction, "right")
+        self.assertIsNotNone(quick.pending_until)
+        quick.advance(.25)
+        self.assertIsNone(quick.pending_until)
+
+    def test_mouse_drag_turns_only_while_held_and_keyboard_recenters(self):
+        look = SealLook("up", 0)
+        look.begin_drag((300, 300))
+        look.move_pointer((380, 550))
+        self.assertEqual(look.target_pitch, MAX_PITCH)
+        self.assertGreater(angle_delta(look.target_yaw, 0), 0)
+        look.end_drag((380, 550))
+        target_yaw = look.target_yaw
+        look.move_pointer((880, 330))
+        self.assertEqual(look.target_yaw, target_yaw)
+        look.face("left")
+        look.advance(.40)
+        self.assertEqual(look.direction, "left")
+        self.assertAlmostEqual(look.pitch, 0, places=3)
 
     def test_library_has_a_reachable_alternate_after_deployment(self):
         game = Game(self.levels[2])

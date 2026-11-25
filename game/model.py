@@ -156,7 +156,7 @@ class Game:
             self.message = "행동 횟수 소진! R로 재시작하세요."
         return True
 
-    def restore_seal(self, direction: str) -> bool:
+    def restore_seal(self, direction: str | None) -> bool:
         """고정 시점의 인장을 복구한다. 점검 중 인부의 남은 걸음은 유지한다."""
         if self.state.cleared or self.failed:
             return False

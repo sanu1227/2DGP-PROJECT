@@ -1,11 +1,15 @@
 """수리공이 선 칸에서 돌을 바라보는 원근 투영과 인장 점검 화면."""
 
 from dataclasses import dataclass
+from functools import cached_property
+from math import cos, sin
 
 import pico2d.pico2d as p
 
+from game.front_end import Button, bevel
 from game.layout import HEIGHT, WIDTH
 from game.levels import DIRECTIONS
+from game.seal_controls import nearest_heading
 from game.seals import inspection_status, scene_condition
 
 
@@ -29,6 +33,9 @@ STONE = {
     "stage_08": (125, 86, 84),
 }
 LOOK_NAMES = {"up": "북", "down": "남", "left": "서", "right": "동"}
+ENTER_BUTTON = Button("inspect", "F  1인칭 점검", (679, 5, 921, 45))
+RESTORE_BUTTON = Button("restore", "E  인장 복구", (1140, 48, 1334, 99))
+RETURN_BUTTON = Button("return", "F  탑다운", (1350, 48, 1538, 99))
 TWO_PARTS = (
     ((0, .21), (-.154, .111), (-.163, -.068), (0, -.21)),
     ((0, .21), (.154, .111), (.163, -.068), (0, -.21)),
@@ -43,14 +50,22 @@ THREE_PARTS = (
 @dataclass(frozen=True)
 class Camera:
     position: tuple[int, int]
-    direction: str
+    yaw: float
+    pitch: float = 0
+
+    @cached_property
+    def basis(self):
+        return cos(self.yaw), sin(self.yaw), cos(self.pitch), sin(self.pitch)
 
     def space(self, point):
         x, y, h = point
         x -= self.position[0]
         y -= self.position[1]
-        dx, dy = DIRECTIONS[self.direction]
-        return -dy * x + dx * y, h - EYE, dx * x + dy * y
+        yaw_cos, yaw_sin, pitch_cos, pitch_sin = self.basis
+        lateral, forward = yaw_cos * x + yaw_sin * y, yaw_sin * x - yaw_cos * y
+        eye_height = h - EYE
+        return (lateral, pitch_cos * eye_height - pitch_sin * forward,
+                pitch_sin * eye_height + pitch_cos * forward)
 
     @staticmethod
     def screen(point):
@@ -262,9 +277,27 @@ def draw_marks(view, game):
             view.centered(x, y, "F", 16, TEAL)
 
 
-def draw_seal_view(view, game, direction):
-    camera = Camera(game.state.player, direction)
-    ready, notice = inspection_status(game, direction)
+def draw_button(view, button, pointer, *, active=True):
+    hovered = active and pointer is not None and button.contains(pointer)
+    fill = (52, 83, 75) if hovered else (33, 51, 53)
+    edge = TEAL if active else (62, 77, 76)
+    bevel(button.bounds, fill if active else PANEL, edge)
+    left, bottom, right, top = button.bounds
+    view.centered((left + right) / 2, (bottom + top) / 2, button.label, 18, INK if active else MUTED)
+
+
+def draw_ready_frame(camera, sightline, scale):
+    rectangle = ((-.213, -.24), (-.213, .24), (.213, .24), (.213, -.24))
+    corners = [camera.screen(camera.space(anchor(sightline, sightline.depths[0], u * scale, v * scale)))
+               for u, v in rectangle]
+    for index, (x, y) in enumerate(corners):
+        for neighbor in (corners[index - 1], corners[(index + 1) % len(corners)]):
+            p.draw_line(x, y, x + (neighbor[0] - x) * .10, y + (neighbor[1] - y) * .10, *TEAL)
+
+
+def draw_seal_view(view, game, look):
+    camera = Camera(game.state.player, look.yaw, look.pitch)
+    ready, notice = inspection_status(game, look.direction)
     stone = STONE[game.level.id]
     p.draw_rectangle(0, 0, WIDTH - 1, HEIGHT - 1, 18, 27, 31, filled=True)
     p.draw_rectangle(0, 0, WIDTH - 1, HORIZON, *tint(stone, .32), filled=True)
@@ -280,14 +313,14 @@ def draw_seal_view(view, game, direction):
             draw_piece(camera, *piece)
 
     p.draw_rectangle(36, HEIGHT - 105, 435, HEIGHT - 30, *PANEL, filled=True)
-    view.text(56, HEIGHT - 51, f"1인칭 점검   ·   {LOOK_NAMES[direction]}쪽", 18, GOLD)
+    view.text(56, HEIGHT - 51, f"1인칭 점검   ·   {LOOK_NAMES[nearest_heading(look.yaw)]}쪽", 18, GOLD)
     view.text(56, HEIGHT - 82, f"{game.level.seal.name} 인장", 26, INK)
     p.draw_rectangle(36, 28, WIDTH - 37, 119, *PANEL, filled=True)
-    view.text(56, 87, "방향키 / WASD  둘러보기       E  인장 복구       F / Esc  탑다운", 18, MUTED)
-    view.text(56, 51, notice, 22, TEAL if ready else INK)
+    view.text(56, 87, "마우스 드래그 / 방향키 / WASD  둘러보기      Esc  탑다운", 18, MUTED)
+    view.text(56, 51, "시선이 맞으면 복구할게요." if look.pending_until is not None else notice,
+              22, TEAL if ready else INK)
+    draw_button(view, RESTORE_BUTTON, look.pointer, active=ready)
+    draw_button(view, RETURN_BUTTON, look.pointer)
     if ready:
-        scale = game.level.seal.glyph_scale
-        for x, y, dx, dy in ((-1, -1, 1, 1), (1, -1, -1, 1), (-1, 1, 1, -1), (1, 1, -1, -1)):
-            sx, sy = WIDTH / 2 + x * 167 * scale, HORIZON + y * 188 * scale
-            p.draw_line(sx, sy, sx + dx * 25, sy, *TEAL)
-            p.draw_line(sx, sy, sx, sy + dy * 25, *TEAL)
+        sightline = next(line for line in game.level.seal.sightlines if line.cell == game.state.player)
+        draw_ready_frame(camera, sightline, game.level.seal.glyph_scale)
