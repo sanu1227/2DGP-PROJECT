@@ -8,13 +8,14 @@ from time import perf_counter
 import pico2d.pico2d as p
 
 from game.blueprint_ink import crossings, draw_ink, draw_tool
-from game.circuit_art import point_on_edge
+from game.circuit_art import RED, point_on_edge
 from game.field_art import PAPER_GRID, PAPER_INK, PAPER_WALL
 from game.front_end import Button, bevel
 from game.layout import WIDTH, HEIGHT
 from game.levels import Wire
 from game.navigation import TopDownBoard
 from game.play_effects import alpha_blend
+from game.room_sections import room_section
 from game.topdown_terrain import radial_layer
 from game.worker_animation import smooth
 
@@ -47,6 +48,16 @@ def box(bounds, color, filled=True):
     p.draw_rectangle(*bounds, *color, filled=filled)
 
 
+def draw_trap_mark(x, y, dx, dy, color, *, active):
+    if active:
+        p.draw_line(x - dx, y - dy, x + dx, y + dy, *color)
+        p.draw_line(x - dx, y + dy, x + dx, y - dy, *color)
+    else:
+        p.draw_line(x - dx, y - dy, x, y + dy, *color)
+        p.draw_line(x, y + dy, x + dx, y - dy, *color)
+        p.draw_line(x + dx, y - dy, x - dx, y - dy, *color)
+
+
 def move_bounds(start, end, progress):
     return tuple(a + (b - a) * progress for a, b in zip(start, end))
 
@@ -69,9 +80,16 @@ class BlueprintEditor:
     buttons = BUTTONS
     tools = TOOLS
 
-    def __init__(self, game):
+    def __init__(self, game, *, limit_to_discovered=True):
         level = game.level
         self.paper = TopDownBoard(level.width, level.height, viewport=self.grid_viewport)
+        self.section = room_section(level, game.state.player) if limit_to_discovered else None
+        if self.section is None:
+            self.visible = frozenset((x, y) for y in range(level.height) for x in range(level.width))
+        else:
+            discovered = {room_section(level, cell) for cell in game.visited_cells} | {self.section}
+            self.visible = frozenset(cell for section in discovered if section is not None
+                                     for cell in section.floor | section.walls)
         self.terminals = level.paint_plates | level.paint_gates
         self.walls = level.wire_walls
         self.active_traps = level.traps if game.state.active else frozenset()
@@ -102,7 +120,8 @@ class BlueprintEditor:
         return None
 
     def wire_at(self, cell):
-        return next((wire for wire in self.wires if cell in wire.path), None)
+        if cell in self.visible:
+            return next((wire for wire in self.wires if cell in wire.path), None)
 
     @property
     def ink_tip(self):
@@ -110,6 +129,9 @@ class BlueprintEditor:
 
     def start(self, cell, point):
         if cell is None:
+            return
+        if cell not in self.visible:
+            self.notice = "방에서 먼저 이 구역을 확인하세요."
             return
         if cell in self.active_traps:
             self.notice = "가동된 함정을 피해 그리세요."
@@ -143,6 +165,9 @@ class BlueprintEditor:
         if not self.dragging or target is None:
             return
         for cell, boundary in crossings(self.paper, self.stroke[-1], self.ink_tip, target, point):
+            if cell not in self.visible:
+                self.notice = "방에서 먼저 이 구역을 확인하세요."
+                return
             if cell in self.active_traps:
                 self.notice = "가동된 함정을 피해 그리세요."
                 return
@@ -328,44 +353,39 @@ class BlueprintEditor:
         trap_color = (*TRAP_WARNING, ink_color[3])
         block_color = (*TRAP_BLOCK, ink_color[3])
         with alpha_blend():
-            for y in range(level.height):
-                for x in range(level.width):
-                    cell = (x, y)
-                    px, py = screen(cell)
-                    tile = (px - half_x, py - half_y, px + half_x, py + half_y)
-                    if cell in self.walls or cell in level.wall_conduits:
-                        box(tile, wall_color)
-                    box(tile, grid_color, filled=False)
-                    if cell in level.wall_conduits:
-                        box((px - 10 * sx, py - 10 * sy, px + 10 * sx, py + 10 * sy), conduit_color, filled=False)
-                    elif cell in level.paint_plates:
-                        box((px - 13 * sx, py - 5 * sy, px + 13 * sx, py + 5 * sy), ink_color, filled=False)
-                        p.draw_line(px - 15 * sx, py - 9 * sy, px + 15 * sx, py - 9 * sy, *ink_color)
-                    elif cell in level.paint_gates:
-                        box((px - 9 * sx, py - 12 * sy, px + 9 * sx, py + 12 * sy), ink_color, filled=False)
-                        for offset in (-3, 3):
-                            px_offset = px + offset * sx
-                            p.draw_line(px_offset, py - 12 * sy, px_offset, py + 12 * sy, *ink_color)
+            for cell in self.visible:
+                px, py = screen(cell)
+                tile = (px - half_x, py - half_y, px + half_x, py + half_y)
+                if cell in self.walls or cell in level.wall_conduits:
+                    box(tile, wall_color)
+                box(tile, grid_color, filled=False)
+                if cell in level.wall_conduits:
+                    box((px - 10 * sx, py - 10 * sy, px + 10 * sx, py + 10 * sy), conduit_color, filled=False)
+                elif cell in level.paint_plates:
+                    box((px - 13 * sx, py - 5 * sy, px + 13 * sx, py + 5 * sy), ink_color, filled=False)
+                    p.draw_line(px - 15 * sx, py - 9 * sy, px + 15 * sx, py - 9 * sy, *ink_color)
+                elif cell in level.paint_gates:
+                    box((px - 9 * sx, py - 12 * sy, px + 9 * sx, py + 12 * sy), ink_color, filled=False)
+                    for offset in (-3, 3):
+                        px_offset = px + offset * sx
+                        p.draw_line(px_offset, py - 12 * sy, px_offset, py + 12 * sy, *ink_color)
             for index, wire in enumerate(self.wires):
                 color = (152, 162, 151) if wire == self.owner else PEN[index % len(PEN)]
                 radius = max(1, round(2 * scale))
                 for start, end in zip(wire.path, wire.path[1:]):
+                    if start not in self.visible or end not in self.visible:
+                        continue
                     a, b = screen(start), screen(end)
                     first = point_on_edge(a, b, .22) if start in self.active_traps else a
                     last = point_on_edge(a, b, .78) if end in self.active_traps else b
                     draw_ink((first, last), (*color, ink_color[3]), radius)
-            for cell in level.traps:
+            for cell in level.traps & self.visible:
                 px, py = screen(cell)
                 if cell in self.active_traps:
-                    dx, dy = 8 * sx, 8 * sy
-                    p.draw_line(px - dx, py - dy, px + dx, py + dy, *block_color)
-                    p.draw_line(px - dx, py + dy, px + dx, py - dy, *block_color)
+                    draw_trap_mark(px, py, 8 * sx, 8 * sy, block_color, active=True)
                 else:
                     x, y = px + half_x * .56, py + half_y * .52
-                    dx, dy = 6 * sx, 5 * sy
-                    p.draw_line(x - dx, y - dy, x, y + dy, *trap_color)
-                    p.draw_line(x, y + dy, x + dx, y - dy, *trap_color)
-                    p.draw_line(x + dx, y - dy, x - dx, y - dy, *trap_color)
+                    draw_trap_mark(x, y, 7 * sx, 6 * sy, trap_color, active=False)
             if self.stroke:
                 self.draw_line(self.stroke, (42, 105, 89, round(93 * ink)), screen, scale)
                 points = tuple(project(point) for point in chain.from_iterable(self.ink))
@@ -435,7 +455,7 @@ class BlueprintEditor:
         self.draw_room_pane(view, game, self.paper, PAPER_BOUNDS)
         self.draw_axes(view, self.paper, MUTED)
         view.text(42, 906, "현재 방", 48, INK)
-        view.text(320, 902, game.level.title, 22, MUTED)
+        view.text(320, 902, self.section.name if self.section else game.level.title, 22, MUTED)
         view.text(1041, 902, "Tab을 떼면 도면으로", 22, TEAL)
 
     @staticmethod
@@ -465,12 +485,19 @@ class BlueprintEditor:
             view.text(42, 104, self.notice, 22, GOLD)
         elif len(self.stroke) > 1:
             view.text(42, 104, f"그리는 구간 {len(self.stroke) - 1}칸", 22, TEAL)
-        elif game.level.traps:
-            trap_hint = "X 가동된 함정" if self.active_traps else "△ 함정은 가동 시 배선 차단"
-            if game.level.wall_conduits:
-                trap_hint += "  ·  □ 벽 속 도선 통로"
-            view.text(42, 104, trap_hint, 20, GOLD)
-        view.text(42, 72, "연필을 눌러 발판과 문을 이어요.", 22, INK)
+        elif game.level.traps & self.visible:
+            active = bool(self.active_traps)
+            trap_hint = "가동된 함정" if active else "함정은 가동 시 배선 차단"
+            trap_color = RED if active else GOLD
+            draw_trap_mark(48, 104, 6, 5, trap_color, active=active)
+            view.text(62, 104, trap_hint, 22, trap_color)
+            if game.level.wall_conduits & self.visible:
+                x = 80 + view.text_width(trap_hint, 22)
+                box((x - 5, 99, x + 5, 109), TEAL, filled=False)
+                view.text(x + 14, 104, "벽 속 도선 통로", 22, TEAL)
+        help_text = ("방에서 확인한 구역이 도면에 남아요." if self.section
+                     else "연필을 눌러 발판과 문을 이어요.")
+        view.text(42, 72, help_text, 22, INK)
         view.text(42, 38, "기존 선에서 이어 그리면 일부 수정  ·  지우개 또는 우클릭으로 삭제", 18, MUTED)
         self.draw_buttons(view)
 

@@ -1108,14 +1108,15 @@ class View:
     def draw_blueprint_room(self, game, board):
         """도면과 같은 눈금으로 방을 보여주고 배선과 차단 표시는 생략한다."""
         box(0, 0, WIDTH, HEIGHT, room_background(scene_for(game.level)))
+        section = self.work_section(game)
         top_down = self.top_down
         self.top_down = True
         try:
-            self._draw_board(game, self.now(), preview=board)
+            self._draw_board(game, self.now(), preview=board, preview_section=section)
         finally:
             self.top_down = top_down
 
-    def _draw_board(self, game, now, *, preview=None, blueprint_gesture=None):
+    def _draw_board(self, game, now, *, preview=None, preview_section=None, blueprint_gesture=None):
         level, state = game.level, game.state
         if self.mirror_game is not game:
             self.mirror_game, self.mirror_motions = game, {}
@@ -1153,7 +1154,7 @@ class View:
         if self.top_down:
             if self.topdown_art is None:
                 self.topdown_art = TopDownArt()
-            section = self.work_section(game) if preview is None else None
+            section = self.work_section(game) if preview is None else preview_section
             board = preview if preview is not None else section.board if section else self.projection(level)
             return draw_topdown_board(
                 self, game, board, now, beam_segments, powered_receivers,
@@ -2143,8 +2144,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         if blocker:
                             game.message = blocker
                         else:
-                            editor = PracticeBlueprintEditor if isinstance(game, PracticeGame) else BlueprintEditor
-                            blueprint_editor = editor(game)
+                            blueprint_editor = (PracticeBlueprintEditor(game) if isinstance(game, PracticeGame)
+                                                else BlueprintEditor(game, limit_to_discovered=view.top_down))
                             view.audio.play_ui("paper_open")
                             view.mouse_position = None
                             view.pause()

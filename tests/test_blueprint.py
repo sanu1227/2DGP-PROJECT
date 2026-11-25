@@ -37,6 +37,8 @@ SEWER_SEND = "interact interact right down down right right up up right interact
 SEWER_RETURN = "left left left left left interact interact left left left up interact left right down down".split()
 SEWER_PRESS_ENTRY = ["left", "right"]
 SEWER_WEIGHT = "down down down down right right up".split()
+SEWER_ENTRY_TURN = len(SEWER_SEND) + len(SEWER_RETURN) + len(SEWER_PRESS_ENTRY) + 1
+SEWER_SUPPLIES_TURN = SEWER_ENTRY_TURN + len(SEWER_WEIGHT)
 SEWER_ASSEMBLY = ("up right up interact right right right interact down right down interact "
                   "up interact").split()
 SEWER_ACTIONS = [*SEWER_SEND, *SEWER_RETURN, *SEWER_PRESS_ENTRY, *SEWER_WEIGHT, *SEWER_ASSEMBLY,
@@ -55,7 +57,7 @@ WIRING_TURNS = {
         35: (((1, 6), (2, 6), (3, 6), (3, 5), (4, 5), (5, 5), (6, 5), (7, 5), (8, 5)),),
         47: (((1, 6), (2, 6), (3, 6), (3, 5), (4, 5), (5, 5)),),
     },
-    "stage_05": {len(SEWER_SEND) + len(SEWER_RETURN) + len(SEWER_PRESS_ENTRY) + 1: (SEWER_ENTRY, SEWER_SUPPLIES)},
+    "stage_05": {SEWER_ENTRY_TURN: (SEWER_ENTRY,), SEWER_SUPPLIES_TURN: (SEWER_ENTRY, SEWER_SUPPLIES)},
     "stage_06": {33: (((6, 3), (7, 3), (7, 2), (8, 2), (9, 2)),), 114: (POWER_EXIT,)},
     "stage_07": {18: (VAULT_LOCKER,), 61: (VAULT_LOCKER, VAULT_EXIT)},
     "stage_08": {len(SOLUTIONS["stage_08"]) - 1: (PALACE_EXIT,)},
@@ -162,6 +164,11 @@ class BlueprintTests(unittest.TestCase):
     def setUp(self):
         self.levels = blueprint_rooms(load_levels())
 
+    def explored_sewer(self):
+        game = Game(self.levels[4])
+        game.visited_cells.update((SEWER_ENTRY[0], SEWER_SUPPLIES[0]))
+        return game
+
     def mouse(self, editor, game, cell, kind, button=p.SDL_BUTTON_LEFT):
         return self.pointer_at(editor, game, editor.paper.screen(cell), kind, button)
 
@@ -218,7 +225,7 @@ class BlueprintTests(unittest.TestCase):
             self.assertEqual(editor.closing_result(), "apply")
 
     def test_tab_shows_the_room_only_while_held_and_keeps_the_draft(self):
-        game = Game(self.levels[4])
+        game = self.explored_sewer()
         self.connect(game, SEWER_SUPPLIES)
         editor = BlueprintEditor(game)
         self.mouse(editor, game, SEWER_ENTRY[0], p.SDL_MOUSEBUTTONDOWN)
@@ -241,6 +248,34 @@ class BlueprintTests(unittest.TestCase):
         self.draw(editor, game, SEWER_ENTRY[1:])
         self.assertTrue(self.apply(editor, game))
         self.assertEqual(game.state.wires, (Wire(SEWER_SUPPLIES), Wire(SEWER_ENTRY)))
+
+    def test_blueprint_reveals_visited_sections_and_blocks_hidden_editing(self):
+        game = Game(self.levels[4])
+        editor = BlueprintEditor(game)
+        opening_section = editor.section
+        self.assertEqual(editor.visible, opening_section.floor | opening_section.walls)
+        self.assertTrue(editor.visible.isdisjoint(SEWER_SUPPLIES))
+        self.draw(editor, game, SEWER_SUPPLIES)
+        self.assertEqual(editor.wires, ())
+        self.assertIn("먼저 이 구역", editor.notice)
+        self.assertTrue(set(SEWER_SUPPLIES) <= BlueprintEditor(game, limit_to_discovered=False).visible)
+
+        for action in (*SEWER_SEND, *SEWER_RETURN, *SEWER_PRESS_ENTRY):
+            self.assertTrue(game.act(action), game.message)
+        editor = BlueprintEditor(game)
+        self.assertTrue(opening_section.floor <= editor.visible)
+        self.assertTrue(editor.visible.isdisjoint(SEWER_SUPPLIES))
+        self.connect(game, SEWER_ENTRY)
+        self.assertTrue(game.act("down"), game.message)
+        self.assertTrue(game.act("down"), game.message)
+        editor = BlueprintEditor(game)
+        self.assertTrue(set(SEWER_SUPPLIES) <= editor.section.floor)
+        self.assertTrue(set(SEWER_ENTRY) <= editor.visible)
+        self.assertFalse(set(SEWER_ENTRY) <= editor.section.floor)
+        self.assertTrue(game.undo())
+        self.assertTrue(set(SEWER_SUPPLIES) <= BlueprintEditor(game).visible)
+        game.restart()
+        self.assertEqual(BlueprintEditor(game).visible, opening_section.floor | opening_section.walls)
 
     def test_the_same_pressure_plate_can_switch_doors(self):
         game = Game(self.levels[1])
@@ -301,7 +336,7 @@ class BlueprintTests(unittest.TestCase):
         self.assertEqual(len(editor.ink), len(editor.stroke))
 
     def test_eraser_button_removes_one_draft_wire_and_undo_restores_it(self):
-        game = Game(self.levels[4])
+        game = self.explored_sewer()
         self.connect(game, SEWER_ENTRY, SEWER_SUPPLIES)
         editor = BlueprintEditor(game)
         original = editor.wires
@@ -393,7 +428,7 @@ class BlueprintTests(unittest.TestCase):
         self.assertEqual((game.gate_status(north), game.gate_status(south)), ("closed", "open"))
 
     def test_sewer_rubble_moves_off_wire_and_onto_the_plate(self):
-        game = Game(self.levels[4])
+        game = self.explored_sewer()
         self.connect(game, SEWER_ENTRY, SEWER_SUPPLIES)
         self.assertEqual(wire_obstructions(game.level, game.state, game.state.wires[0]), ((SEWER_ENTRY[1], "잔해"),))
         self.assertEqual(game.gate_status(SEWER_ENTRY[-1]), "closed")
@@ -404,7 +439,7 @@ class BlueprintTests(unittest.TestCase):
         self.assertEqual(game.gate_status(SEWER_ENTRY[-1]), "open")
 
     def test_sewer_chute_delivers_across_the_wall_and_supplies_require_the_lower_plate(self):
-        game = Game(self.levels[4])
+        game = self.explored_sewer()
         inlet, outlet = next(iter(game.level.chutes.items()))
         self.assertEqual((inlet, outlet), ((11, 4), (6, 6)))
         self.assertNotIn(outlet, game.level.plates)
@@ -477,7 +512,7 @@ class BlueprintTests(unittest.TestCase):
                     queue.append(game.state)
 
     def test_combined_budget_rejects_an_extra_detour(self):
-        game = Game(self.levels[4])
+        game = self.explored_sewer()
         long_exit = ((1, 5), (1, 4), (2, 4), (2, 5), *SEWER_ENTRY[2:])
         editor = BlueprintEditor(game)
         self.draw(editor, game, SEWER_SUPPLIES)

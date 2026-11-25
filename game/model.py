@@ -66,6 +66,7 @@ class Game:
                            mirror_rotations=rotations,
                            movable_mirrors=set(self.level.movable_mirrors & self.level.mirrors))
         self.history: list[State] = []
+        self.visited_cells = {self.level.start}
         self.message = INTERACTION_HELP
 
     @property
@@ -157,6 +158,7 @@ class Game:
         candidate.moves += 1
         candidate.cleared = candidate.player == self.level.exit and not self.exit_requirements(candidate)
         self.state = candidate
+        self.visited_cells.add(candidate.player)
         if candidate.cleared:
             self.message = "던전 복구 완료! 출구로 돌아왔습니다."
         elif self.failed:
