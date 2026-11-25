@@ -22,6 +22,39 @@
         683,
         768
       ]
+    },
+    "rib_cage.png": {
+      "prompt": "Isolated in-game sprite for a fixed first-person fantasy dungeon workbench. References are style and material only. Match the hand-painted realistic game art, ancient warm ivory, aged bronze, textured surfaces, amber key from upper left and restrained cool teal rim from the right. One object entirely in frame, readable at small size, small clear margin. Genuine transparent alpha background, no floor shadow, text, UI, hands, fluid or gore. SUBJECT: An aged skeleton rib cage with short articulated spine and curved descending rib pairs, resting on its side on a table, chest opening visible so the shape immediately reads as ribs. 3/4 camera from above and in front, laid diagonally with spine fading back toward upper right. Broad, landscape silhouette about 1.8 times as wide as high. No skull, no long limb bones, no armor, no tying strap.",
+      "source_pixels": [
+        1683,
+        935
+      ],
+      "runtime_pixels": [
+        512,
+        284
+      ]
+    },
+    "helmeted_skull.png": {
+      "prompt": "Isolated in-game sprite for a fixed first-person fantasy dungeon workbench. References are style and material only. Match the hand-painted realistic game art, ancient warm ivory, aged bronze, textured surfaces, amber key from upper left and restrained cool teal rim from the right. One object entirely in frame, readable at small size, small clear margin. Genuine transparent alpha background, no floor shadow, text, UI, hands, fluid or gore. SUBJECT: Exactly the head component of the reference skeleton guard, centered. One antique ivory skull with lower jaw and open-faced charcoal steel helmet with aged brass bands, from straight ahead with slight three-quarter turn like the guard. Clearly exposed ivory cheeks, nose cavity, eye sockets and teeth; very subtle teal in sockets. A single small workshop-ready part ending cleanly at the base of the jaw. Centered compact near square silhouette, no neck, chest, shoulder, shield, armor below the head.",
+      "source_pixels": [
+        1254,
+        1254
+      ],
+      "runtime_pixels": [
+        320,
+        320
+      ]
+    },
+    "round_shield.png": {
+      "prompt": "Isolated in-game sprite for a fixed first-person fantasy dungeon workbench. References are style and material only. Match the hand-painted realistic game art, ancient warm ivory, aged bronze, textured surfaces, amber key from upper left and restrained cool teal rim from the right. One object entirely in frame, readable at small size, small clear margin. Genuine transparent alpha background, no floor shadow, text, UI, hands, fluid or gore. SUBJECT: One standalone round iron shield modeled on the reference guard's weapon-side round shield, weathered charcoal metal, broad dull bronze rim and rivets, large warm bronze boss, dark inset face and four subtle brass bands. Three-quarter face, slight elliptical silhouette, slight lean with top to the left. No handle or arm visible, no skull, no character or other object. Near square composition.",
+      "source_pixels": [
+        1254,
+        1254
+      ],
+      "runtime_pixels": [
+        320,
+        320
+      ]
     }
   }
 }

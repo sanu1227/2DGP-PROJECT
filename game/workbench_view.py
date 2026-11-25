@@ -19,8 +19,14 @@ ACTION_BOUNDS = (1095, 48, 1334, 99)
 PLACE_BUTTON = Button("place_bone", "E  뼈 올리기", ACTION_BOUNDS)
 ASSEMBLE_BUTTON = Button("assemble", "E  병사 조합", ACTION_BOUNDS)
 BONE_ART = "workbench_v1/bone_bundle.png"
+RIB_ART = "workbench_v1/rib_cage.png"
+SKULL_ART = "workbench_v1/helmeted_skull.png"
+SHIELD_ART = "workbench_v1/round_shield.png"
 SOLDIER_ART = "workbench_v1/skeleton_guard.png"
 HELD_BONE = (WIDTH * .67, 178)
+PAD_BONE_SIZE = 202
+GUARD_FOOT = (WIDTH // 2, 448)
+GUARD_SIZE = 353
 SUMMON_SECONDS = .58
 
 
@@ -29,13 +35,15 @@ class AssemblyPart:
     tray: Button
     slot: Button
     anchor: tuple[int, int]
+    art: str
+    fitted_size: int
 
 
 PARTS = (
     AssemblyPart(Button("skull", "두개골", (472, 265, 691, 349)),
-                 Button("head", "머리", (739, 711, 866, 818)), (802, 767)),
+                 Button("head", "머리", (739, 711, 866, 818)), (803, 764), SKULL_ART, 74),
     AssemblyPart(Button("shield", "방패", (909, 265, 1128, 349)),
-                 Button("arm", "팔", (843, 557, 970, 664)), (906, 613)),
+                 Button("arm", "팔", (843, 544, 970, 678)), (892, 615), SHIELD_ART, 132),
 )
 
 
@@ -147,17 +155,36 @@ def pads(session, camera):
     return result
 
 
-def draw_prop(view, path, x, y, size, *, angle=0, opacity=1, flatness=1, mirror=False, stand=False):
+def pad_center(pad):
+    return tuple(sum(values) / len(pad) for values in zip(*pad))
+
+
+def draw_prop(view, path, x, y, size, *, angle=0, opacity=1, flatness=1, stand=False):
     image = view.field_art.image(path)
     scale = size / max(image.w, image.h)
     width, height = image.w * scale, image.h * scale * flatness
     if opacity != 1:
         image.opacify(opacity)
     try:
-        image.composite_draw(angle, "h" if mirror else "", x, y + height / 2 if stand else y, width, height)
+        image.composite_draw(angle, "", x, y + height / 2 if stand else y, width, height)
     finally:
         if opacity != 1:
             image.opacify(1)
+
+
+def skull_position(x, y, size):
+    return x - size * .36, y + size * .024
+
+
+def draw_bone_load(view, index, x, y, size, *, angle=0, opacity=1, skull_on_pad=False):
+    if index == 0:
+        draw_prop(view, RIB_ART, x + size * .06, y, size * .85,
+                  angle=angle, opacity=opacity, flatness=.83)
+        if skull_on_pad:
+            draw_prop(view, SKULL_ART, *skull_position(x, y, size), size * .34,
+                      angle=angle + .14, opacity=opacity)
+    else:
+        draw_prop(view, BONE_ART, x, y, size, angle=angle, opacity=opacity, flatness=.77)
 
 
 def draw_tabletop(session, camera):
@@ -210,13 +237,13 @@ def draw_summon_light(session, camera, x, y, elapsed, progress):
             p.draw_circle(sx, sy, 2 + index % 2, 192, 242, 179, round(195 * flash), filled=True)
 
 
-def draw_pads(view, game, session, camera, now, stored):
+def draw_pads(view, game, session, camera, now, stored, fitting):
     assembling = stored == 2
     elapsed = None if session.assembled_at is None else now - session.assembled_at
     center_x, center_y = screen_point(session, camera, 0, 0, WORKBENCH_TOP)
-    for index, pad in enumerate(pads(session, camera)):
-        x = sum(point[0] for point in pad) / len(pad)
-        y = sum(point[1] for point in pad) / len(pad)
+    bench_pads = pads(session, camera)
+    for index, pad in enumerate(bench_pads):
+        x, y = pad_center(pad)
         focus = stored == index and session.return_at is None
         color = draw_socket(pad, x, y, focus, assembling)
         side = index * 2 - 1
@@ -228,55 +255,35 @@ def draw_pads(view, game, session, camera, now, stored):
             by = HELD_BONE[1] + (y + 16 - HELD_BONE[1]) * progress + 38 * sin(pi * progress)
             with alpha_blend():
                 radial_layer(x, y - 3, 96, 21, (18, 16, 12), round(140 * progress))
-            draw_prop(view, BONE_ART, bx, by, 178 + 24 * progress,
-                      angle=.23 * (1 - progress) + .09 * progress * side, flatness=.77, mirror=bool(index))
+            draw_bone_load(view, index, bx, by, 178 + (PAD_BONE_SIZE - 178) * progress,
+                           angle=.23 * (1 - progress) + .09 * progress * side, skull_on_pad=not fitting)
         elif elapsed is not None and elapsed < .29:
             drawn_together = smooth(elapsed / .29)
             bx = x + (center_x - x) * drawn_together
             by = y + 16 + 41 * sin(pi * drawn_together)
-            draw_prop(view, BONE_ART, bx, by, 202 - 64 * drawn_together,
-                      angle=side * (.09 + .30 * drawn_together), opacity=1 - drawn_together * .93,
-                      flatness=.77, mirror=bool(index))
+            draw_bone_load(view, index, bx, by, PAD_BONE_SIZE - 64 * drawn_together,
+                           angle=side * (.09 + .30 * drawn_together), opacity=1 - drawn_together * .93)
         elif elapsed is None:
             view.centered(x, y, str(index + 1), 22, color)
 
     if elapsed is not None:
         progress = smooth((elapsed - .22) / (SUMMON_SECONDS - .22))
         draw_summon_light(session, camera, center_x, center_y, elapsed, progress)
-        if progress:
-            with alpha_blend():
-                radial_layer(center_x + 10, center_y - 10, 119, 27, (12, 23, 20), round(162 * progress))
-            draw_prop(view, SOLDIER_ART, center_x, center_y - 12 + 24 * (1 - progress),
-                      353 * (.82 + .18 * progress), opacity=progress, stand=True)
+        with alpha_blend():
+            radial_layer(center_x + 10, center_y - 10, 119, 27, (12, 23, 20), round(162 * progress))
+        draw_prop(view, SOLDIER_ART, *GUARD_FOOT, GUARD_SIZE, opacity=.42 + .58 * progress, stand=True)
+        if progress < 1:
+            for part in PARTS:
+                draw_prop(view, part.art, *part.anchor, part.fitted_size, opacity=1 - progress)
     elif game.state.carrying == "bone":
-        draw_prop(view, BONE_ART, *HELD_BONE, 178, angle=.23, flatness=.77, mirror=bool(stored))
+        draw_bone_load(view, stored, *HELD_BONE, 178, angle=.23, skull_on_pad=True)
+    if fitting:
+        draw_assembly(view, session, now, pad_center(bench_pads[0]))
 
 
-def draw_part_icon(index, x, y, color):
-    shade = (38, 39, 34)
-    if index == 0:
-        p.draw_circle(x, y + 6, 23, *color, filled=True)
-        polygon([(x - 16, y), (x + 16, y), (x + 12, y - 22), (x - 12, y - 22)], color)
-        for offset in (-10, 10):
-            p.draw_circle(x + offset, y + 6, 6, *shade, filled=True)
-        polygon([(x, y), (x - 4, y - 8), (x + 4, y - 8)], shade)
-        p.draw_line(x - 12, y - 15, x + 12, y - 15, *shade)
-        for offset in (-6, 0, 6):
-            p.draw_line(x + offset, y - 15, x + offset, y - 22, *shade)
-    else:
-        p.draw_circle(x, y + 2, 27, *color, filled=True)
-        p.draw_circle(x, y + 2, 23, 62, 66, 61, filled=True)
-        p.draw_circle(x, y + 2, 21, *color)
-        p.draw_line(x - 19, y + 2, x + 19, y + 2, *color)
-        p.draw_line(x, y - 17, x, y + 21, *color)
-        p.draw_circle(x, y + 2, 8, *color, filled=True)
-        p.draw_circle(x - 2, y + 4, 3, *INK, filled=True)
-
-
-def draw_assembly(view, session):
-    draw_prop(view, SOLDIER_ART, WIDTH // 2, 448, 353, opacity=.62, stand=True)
+def draw_assembly(view, session, now, first_pad):
+    draw_prop(view, SOLDIER_ART, *GUARD_FOOT, GUARD_SIZE, opacity=.42, stand=True)
     for index, part in enumerate(PARTS):
-        x, _ = part.anchor
         fitted = index in session.fitted
         focused = not fitted and session.selected == index
         snapped = session.dragging == index and part.slot.contains(session.pointer)
@@ -284,10 +291,13 @@ def draw_assembly(view, session):
         left, bottom, right, top = part.slot.bounds
         with alpha_blend():
             p.draw_rectangle(left, bottom, right, top, *color, 52 if fitted or snapped else 20, filled=True)
+        if fitted or snapped:
+            draw_prop(view, part.art, *part.anchor, part.fitted_size)
         p.draw_rectangle(left, bottom, right, top, *color)
         p.draw_rectangle(left, bottom, right, bottom + 28, *PANEL, filled=True)
         p.draw_line(left, bottom, right, bottom, *color)
-        view.centered(x, bottom + 14, f"{part.slot.label} · 고정" if fitted else part.slot.label, 18, color)
+        view.centered((left + right) // 2, bottom + 14,
+                      f"{part.slot.label} · 고정" if fitted else part.slot.label, 18, color)
 
         left, bottom, right, top = part.tray.bounds
         hovered = not fitted and session.pointer is not None and part.tray.contains(session.pointer)
@@ -297,10 +307,20 @@ def draw_assembly(view, session):
         else:
             view.text(left + 88, (bottom + top) // 2, part.tray.label, 22, color)
             if session.dragging != index:
-                draw_part_icon(index, left + 45, (bottom + top) // 2, color)
+                x, y, size, angle = left + 45, (bottom + top) // 2, 62, 0
+                if part.art == SKULL_ART and session.placed_at is not None:
+                    progress = smooth((now - session.ready_at) / .22)
+                    start_x, start_y = skull_position(first_pad[0], first_pad[1] + 16, PAD_BONE_SIZE)
+                    x = start_x + (x - start_x) * progress
+                    y = start_y + (y - start_y) * progress + 24 * sin(pi * progress)
+                    size += (PAD_BONE_SIZE * .34 - size) * (1 - progress)
+                    angle = .05 * (1 - progress)
+                draw_prop(view, part.art, x, y, size, angle=angle)
 
     if session.dragging is not None:
-        draw_part_icon(session.dragging, *session.pointer, INK)
+        part = PARTS[session.dragging]
+        if not part.slot.contains(session.pointer):
+            draw_prop(view, part.art, *session.pointer, 82)
 
 
 def draw_workbench_view(view, game, session):
@@ -309,10 +329,8 @@ def draw_workbench_view(view, game, session):
     view.seal_backdrop.draw(camera, view, game, False, show_seals=False)
     draw_tabletop(session, camera)
     stored = 2 if session.assembled_at is not None else game.state.bench_bones.get(session.target, 0)
-    draw_pads(view, game, session, camera, now, stored)
     fitting = stored == 2 and session.assembled_at is None and now >= session.ready_at
-    if fitting:
-        draw_assembly(view, session)
+    draw_pads(view, game, session, camera, now, stored, fitting)
 
     bevel((36, HEIGHT - 116, 363, HEIGHT - 30), PANEL, (124, 105, 75))
     view.text(56, HEIGHT - 53, "1인칭 작업", 18, GOLD)
