@@ -6,7 +6,7 @@ from json import loads
 from math import atan2, cos, hypot, pi, sin, tau
 
 import pico2d.pico2d as p
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from game.field_art import ROOT as ART_ROOT
 from game.front_end import Button, bevel
@@ -29,7 +29,6 @@ SUMMON_SECONDS = .52
 SNAP_SECONDS = .18
 SNAP_MARGIN = 24
 GESTURE_SECONDS = .52
-HEAD, CHEST, LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG = range(6)
 GUARD_FOOT = (WIDTH // 2, 248.47)
 FLOOR_BONE_DEPTH = .58
 FLOOR_RINGS = tuple(
@@ -173,23 +172,27 @@ class PileBone:
                 and mask.getpixel((int(pixel_x), int(pixel_y))) >= 64)
 
 
-def assembly_gesture(stage_id, screen, parts, feet):
+def assembly_gesture(stage_id, screen, parts, feet, blocked_fragment):
+    indices = {part.tray.action: index for index, part in enumerate(parts)}
     if stage_id == "stage_03":
         x, y = screen((409, 131))
-        return AssemblyGesture(HEAD, "턱뼈 잠그기", "매달린 턱뼈를 잡고 위로 돌려 끼우세요.",
-                               (x + 2, y - 10), (-15, 26), (HEAD,))
+        head = indices["head"]
+        return AssemblyGesture(head, "턱뼈 잠그기", "매달린 턱뼈를 잡고 위로 돌려 끼우세요.",
+                               (x + 2, y - 10), (-15, 26), (head,))
     if stage_id == "stage_04":
-        elbow = rotate_about(screen((145, 328)), parts[LEFT_ARM].joint, .94)
-        return AssemblyGesture(LEFT_ARM, "팔 젖히기", "가슴을 가린 팔꿈치를 왼쪽으로 당기세요.",
-                               elbow, (-53, -10), (LEFT_ARM,), CHEST)
+        arm = indices["left_arm"]
+        elbow = rotate_about(screen((145, 328)), parts[arm].joint, .94)
+        return AssemblyGesture(arm, "팔 젖히기", "가슴을 가린 팔꿈치를 왼쪽으로 당기세요.",
+                               elbow, (-53, -10), (arm,), indices[blocked_fragment])
     if stage_id == "stage_05":
         x, y = screen((684, 466))
-        return AssemblyGesture(RIGHT_ARM, "어깨 잠그기", "매달린 오른팔을 위로 밀어 올리세요.",
-                               (x, y - 34), (0, 46), (RIGHT_ARM,))
+        arm = indices["right_arm"]
+        return AssemblyGesture(arm, "어깨 잠그기", "매달린 오른팔을 위로 밀어 올리세요.",
+                               (x, y - 34), (0, 46), (arm,))
     if stage_id == "stage_06":
         x, y = feet["right_leg"]
-        return AssemblyGesture(RIGHT_LEG, "발 딛기", "오른쪽 뒤꿈치를 눌러 해골을 일으키세요.",
-                               (x - 9, y + 11), (0, 0), tuple(range(6)))
+        return AssemblyGesture(indices["right_leg"], "발 딛기", "오른쪽 뒤꿈치를 눌러 해골을 일으키세요.",
+                               (x - 9, y + 11), (0, 0), tuple(range(len(parts))))
     return None
 
 
@@ -200,7 +203,7 @@ class AssemblyDesign:
     height: int
     parts: tuple[AssemblyPart, ...]
     feet: dict[str, tuple[float, float]]
-    eyes: tuple[tuple[float, float], ...]
+    eyes: tuple[tuple[float, float, int], ...]
     gesture: AssemblyGesture | None
     blade_hand: tuple[float, float] | None = None
     blade_pivot: tuple[float, float] | None = None
@@ -209,10 +212,16 @@ class AssemblyDesign:
     bone_pile: tuple[PileBone, ...] = ()
 
 
-def cut_fragments(art, regions, screen, scale):
+def cut_fragments(art, regions, screen, scale, reserved):
     with Image.open(ART_ROOT / art) as source:
         image = source.convert("RGBA")
     remaining = image.getchannel("A")
+    for part, (x, y) in reserved:
+        alpha = part.alpha_mask
+        mask = Image.new("L", image.size)
+        mask.paste(alpha.point(lambda value: 255 if value else 0),
+                   (round(x - alpha.width / 2), round(y - alpha.height / 2)))
+        remaining.paste(0, (0, 0), mask)
     for key, vertices in regions.items():
         if vertices is None:
             piece_alpha = remaining
@@ -222,6 +231,14 @@ def cut_fragments(art, regions, screen, scale):
             piece_alpha = ImageChops.multiply(remaining, region)
             remaining = ImageChops.subtract(remaining, piece_alpha)
         bounds = piece_alpha.getbbox()
+        if reserved and bounds:
+            # 기존 부품 경계에 남은 반투명 픽셀이 조각의 기준점을 멀리 미는 경우를 막는다.
+            left, top, right, bottom = bounds
+            solid = piece_alpha.crop(bounds).point(lambda value: 255 if value >= 64 else 0)
+            if core := solid.filter(ImageFilter.MedianFilter(5)).getbbox():
+                x0, y0, x1, y1 = core
+                bounds = (max(left, left + x0 - 3), max(top, top + y0 - 3),
+                          min(right, left + x1 + 3), min(bottom, top + y1 + 3))
         if bounds is None:
             raise ValueError(f"해골 조각 {key}의 영역이 비어 있습니다.")
         left, top, right, bottom = bounds
@@ -252,32 +269,41 @@ def assembly_design(stage_id):
         return GUARD_FOOT[0] + (x - source_width / 2) * scale, GUARD_FOOT[1] + (source_height - y) * scale
 
     regions = layout.get("fragment_regions")
+    reserved_keys = layout.get("reserved_parts", ())
+    parts, reserved = [], []
+    for index, (key, label, socket_label, angle) in enumerate(PART_LABELS):
+        if regions and key not in reserved_keys:
+            continue
+        x = 94 if index % 2 == 0 else WIDTH - 310
+        y = 620 - 197 * (index // 2)
+        part = layout["parts"][key]
+        entry = AssemblyPart(
+            Button(key, label, (x, y, x + 216, y + 138)), socket_label, f"{part_dir}/{key}.png",
+            screen(part["joint"]), tuple(round(value) for value in screen(part["center"])), scale,
+            tuple(tuple(tuple(point) for point in loop) for loop in part["outline"]), angle,
+        )
+        parts.append(entry)
+        reserved.append((entry, part["center"]))
     if regions:
-        parts = tuple(cut_fragments(art, regions, screen, scale))
-    else:
-        parts = []
-        for index, (key, label, socket_label, angle) in enumerate(PART_LABELS):
-            x = 94 if index % 2 == 0 else WIDTH - 310
-            y = 620 - 197 * (index // 2)
-            part = layout["parts"][key]
-            parts.append(AssemblyPart(
-                Button(key, label, (x, y, x + 216, y + 138)), socket_label, f"{part_dir}/{key}.png",
-                screen(part["joint"]), tuple(round(value) for value in screen(part["center"])), scale,
-                tuple(tuple(tuple(point) for point in loop) for loop in part["outline"]), angle,
-            ))
+        parts.extend(cut_fragments(art, regions, screen, scale, reserved))
     feet = {key: screen(point) for key, point in layout["feet"].items()}
-    eyes = tuple(screen(point) for point in EYES[stage_id])
-    gesture = assembly_gesture(stage_id, screen, parts, feet)
+    eyes = []
+    for point in EYES[stage_id]:
+        position = screen(point)
+        owner, _ = socket_at(position, parts)
+        if owner is not None:
+            eyes.append((*position, owner))
+    gesture = assembly_gesture(stage_id, screen, parts, feet, layout.get("gesture_block", "chest"))
     equipment = layout.get("equipment")
     solid_silhouette = layout.get("solid_silhouette", False)
     indices = {part.tray.action: index for index, part in enumerate(parts)}
     pile = tuple(PileBone(indices[key], (x, y), angle, scale)
                  for key, (x, y, angle, scale) in layout.get("bone_pile", {}).items())
     if equipment:
-        return AssemblyDesign(layout["title"], art, height, tuple(parts), feet, eyes, gesture, screen(equipment["blade_hand"]),
+        return AssemblyDesign(layout["title"], art, height, tuple(parts), feet, tuple(eyes), gesture, screen(equipment["blade_hand"]),
                               tuple(equipment["blade_pivot"]), screen(equipment["shield_center"]),
                               solid_silhouette=solid_silhouette, bone_pile=pile)
-    return AssemblyDesign(layout["title"], art, height, tuple(parts), feet, eyes, gesture,
+    return AssemblyDesign(layout["title"], art, height, tuple(parts), feet, tuple(eyes), gesture,
                           solid_silhouette=solid_silhouette, bone_pile=pile)
 
 
@@ -295,8 +321,13 @@ def outline_distance_sq(point, loop):
     return 0 if inside else nearest
 
 
-def socket_at(point, parts):
+def socket_at(point, parts, *, prefer_anchor=False):
     x, y = point
+    if prefer_anchor:
+        distance, index = min(((x - part.anchor[0]) ** 2 + (y - part.anchor[1]) ** 2, index)
+                              for index, part in enumerate(parts))
+        if distance <= SNAP_MARGIN ** 2:
+            return index, distance
     distance, _, index = min(
         (part.distance_to_socket(point), (x - part.anchor[0]) ** 2 + (y - part.anchor[1]) ** 2, index)
         for index, part in enumerate(parts)
@@ -450,7 +481,7 @@ class WorkbenchView:
             return None
         self.selected = index
         part = self.design.parts[index]
-        match, distance = socket_at(point, self.design.parts)
+        match, distance = socket_at(point, self.design.parts, prefer_anchor=bool(self.design.bone_pile))
         if match == index:
             position, angle = drag_pose(part, point, None if self.design.solid_silhouette else distance)
             self.snaps[index] = BoneSnap(now, position, angle)
@@ -541,7 +572,7 @@ def draw_jaw(view, part, adjustment):
 
 def crouch_amount(session, now):
     gesture = session.design.gesture
-    if gesture is None or gesture.part != RIGHT_LEG or len(session.fitted) != len(session.design.parts):
+    if gesture is None or gesture.travel != (0, 0) or len(session.fitted) != len(session.design.parts):
         return 0
     began = max(session.fitted_at.values(), default=0) + SNAP_SECONDS
     end = now if session.gesture_done is None else session.gesture_done
@@ -549,12 +580,12 @@ def crouch_amount(session, now):
     return smooth((end - began) / .26) * (1 - rise)
 
 
-def draw_crouched_leg(view, part, index, crouch):
+def draw_crouched_leg(view, part, crouch):
     image = view.field_art.image(part.image_path)
     width, height = image.w * part.image_scale, image.h * part.image_scale
     ax, ay = part.anchor
     # 무릎과 발목의 경계를 공유하고, 발목 아래는 통째로 옮겨 발 모양을 유지한다.
-    offsets = (((16, -78), (-25, -145), (49, 28), (49, 28)) if index == LEFT_LEG
+    offsets = (((16, -78), (-25, -145), (49, 28), (49, 28)) if part.tray.action == "left_leg"
                else ((16, -78), (33, -38), (0, 0), (0, 0)))
     rows = []
     splits = (0, .25, .79, 1)
@@ -569,8 +600,6 @@ def draw_crouched_leg(view, part, index, crouch):
 
 
 def supporting_arm(session, now):
-    if session.design.bone_pile:
-        return None, 0
     if session.dragging is not None:
         target = session.pointer
         strength = 1
@@ -583,13 +612,14 @@ def supporting_arm(session, now):
     if strength <= 0:
         return None, 0
     arms = []
-    for index in (LEFT_ARM, RIGHT_ARM):
+    for index, part in enumerate(session.design.parts):
+        if part.tray.action not in ("left_arm", "right_arm"):
+            continue
         gesture = session.design.gesture
         if index not in session.fitted or not session.part_at_rest(index, now):
             continue
         if gesture is not None and gesture.part == index and session.gesture_amount(now) < 1:
             continue
-        part = session.design.parts[index]
         hand = min(part.contours[0], key=lambda point: point[1])
         arms.append((hypot(target[0] - hand[0], target[1] - hand[1]), index, hand))
     if not arms:
@@ -605,22 +635,23 @@ def supporting_arm(session, now):
 def draw_bone_pose(view, session, index, now, crouch, helper, reach):
     part = session.design.parts[index]
     gesture = session.design.gesture
+    key = part.tray.action
     if crouch:
-        if index in (LEFT_LEG, RIGHT_LEG):
-            draw_crouched_leg(view, part, index, crouch)
+        if key in ("left_leg", "right_leg"):
+            draw_crouched_leg(view, part, crouch)
         else:
             x, y = part.anchor
             draw_part(view, part, (x + 16 * crouch, y - 78 * crouch))
         return
     if gesture is not None and gesture.part == index and session.gesture_amount(now) < 1:
         loosened = 1 - session.gesture_amount(now)
-        if index == HEAD:
+        if key == "head":
             draw_jaw(view, part, 1 - loosened)
             return
-        if index == LEFT_ARM:
+        if key == "left_arm":
             reach = .94 * loosened
             helper = index
-        elif index == RIGHT_ARM:
+        elif key == "right_arm":
             x, y = part.anchor
             draw_part(view, part, (x, y - 34 * loosened), angle=-.12 * loosened)
             return
@@ -666,12 +697,12 @@ def draw_fitting_bone(view, session, index, now, crouch, helper, reach):
 
 
 def draw_awake_eyes(session, now, crouch):
-    if HEAD not in session.fitted or not session.part_at_rest(HEAD, now):
-        return
     pointer = session.pointer
-    gain = smooth((now - session.fitted_at.get(HEAD, now)) / .45)
     with alpha_blend():
-        for x, y in session.design.eyes:
+        for x, y, owner in session.design.eyes:
+            if owner not in session.fitted or not session.part_at_rest(owner, now):
+                continue
+            gain = smooth((now - session.fitted_at.get(owner, now)) / .45)
             x, y = x + 16 * crouch, y - 78 * crouch
             dx = max(-2.6, min(2.6, (pointer[0] - x) * .016)) if pointer else 0
             dy = max(-2, min(2, (pointer[1] - y) * .012)) if pointer else 0
@@ -722,7 +753,7 @@ def draw_finished_guard(view, design, elapsed):
 
 def draw_bone_pile(view, session):
     visible = [bone for bone in session.design.bone_pile
-               if session.part_available(bone.index) and session.dragging != bone.index]
+               if bone.index not in session.fitted and session.dragging != bone.index]
     if not visible:
         return
     hovered = session.pile_bone_at(session.pointer) if session.pointer is not None and session.dragging is None else None
@@ -742,6 +773,8 @@ def draw_bone_pile(view, session):
         uv = ((0, 0), (1, 0), (1, 1), (0, 1))
         polygon([(px + 4, py - 5) for px, py in corners], (8, 7, 9), image.texture, uv, alpha=96)
         tint = (255, 255, 255) if hovered == bone.index else (225, 219, 212)
+        if not session.part_available(bone.index):
+            tint = (142, 137, 132)
         polygon(corners, tint, image.texture, uv)
 
 
@@ -820,7 +853,7 @@ def draw_workbench_view(view, game, session):
             foot = design.feet.get(part.tray.action)
             if foot is not None and (elapsed is not None or index in session.fitted):
                 x, y = foot
-                if index == LEFT_LEG:
+                if part.tray.action == "left_leg":
                     x, y = x + 49 * crouch, y + 28 * crouch
                 radial_layer(x, y - 5, 49, 14, (6, 9, 10), 212)
     draw_floor_marks(elapsed)

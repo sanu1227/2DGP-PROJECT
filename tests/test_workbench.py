@@ -11,7 +11,7 @@ from game.model import Game
 from game.play_effects import WorkFeedback
 from game.seals import inspection_rooms
 from game.workbench_view import (
-    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, CHEST, GESTURE_SECONDS, SNAP_MARGIN, SNAP_SECONDS,
+    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, GESTURE_SECONDS, SNAP_MARGIN, SNAP_SECONDS,
     WorkbenchView, assembly_design, socket_at,
 )
 
@@ -21,12 +21,26 @@ def center(button):
     return (left + right) // 2, (bottom + top) // 2
 
 
-PILE_PICK_POINTS = ((603, 232), (1292, 163), (437, 169), (484, 240), (563, 166),
-                    (1112, 180), (310, 161), (1035, 254), (666, 154), (1163, 226))
+PART_COUNTS = {"stage_02": 10, "stage_03": 7, "stage_04": 8, "stage_05": 9, "stage_06": 11}
 
 
 def pickup_point(session, index):
-    return PILE_PICK_POINTS[index] if session.design.bone_pile else center(session.design.parts[index].tray)
+    design = session.design
+    if not design.bone_pile:
+        return center(design.parts[index].tray)
+    bone = next(bone for bone in design.bone_pile if bone.index == index)
+    x, y = bone.center
+    for distance in range(0, 81, 3):
+        for dx, dy in ((0, -distance), (0, distance), (-distance, 0), (distance, 0),
+                       (-distance, -distance), (distance, -distance), (distance, distance), (-distance, distance)):
+            point = (x + dx, y + dy)
+            if point[1] <= 119:
+                continue
+            top = next((entry.index for entry in reversed(design.bone_pile)
+                        if entry.contains(design.parts[entry.index], point)), None)
+            if top == index:
+                return point
+    raise AssertionError(f"바닥에서 조각 {index}을 집을 수 없습니다.")
 
 
 class FirstPersonWorkbenchTests(unittest.TestCase):
@@ -112,11 +126,11 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
                 x, y = (round(value) for value in gesture.handle)
                 dx, dy = gesture.travel
                 self.assertFalse(session.begin_gesture((x, y), 1))
-                if room == 4:
-                    self.assertFalse(session.grab_part(center(design.parts[CHEST].tray)))
+                if gesture.blocks is not None:
+                    self.assertFalse(session.grab_part(pickup_point(session, gesture.blocks)))
                 for index in gesture.requires:
                     part = design.parts[index]
-                    self.assertTrue(session.grab_part(center(part.tray)))
+                    self.assertTrue(session.grab_part(pickup_point(session, index)))
                     self.assertTrue(session.drop_part(part.anchor))
                 self.assertTrue(session.begin_gesture((x, y), 1))
                 wrong = (x - dx, y - dy) if gesture.travel != (0, 0) else (x + 81, y)
@@ -124,19 +138,21 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
                 self.assertTrue(session.begin_gesture((x, y), 2))
                 self.assertTrue(session.release_gesture((x + dx, y + dy), 2))
                 self.assertEqual(session.gesture_amount(2 + GESTURE_SECONDS + .01), 1)
-                if room == 4:
-                    self.assertTrue(session.grab_part(center(design.parts[CHEST].tray)))
+                if gesture.blocks is not None:
+                    self.assertTrue(session.grab_part(pickup_point(session, gesture.blocks)))
 
-    def test_only_first_assembly_uses_a_solid_silhouette(self):
+    def test_every_assembly_has_its_own_fragment_count(self):
         levels = inspection_rooms(blueprint_rooms(load_levels()))
-        stages = [level.id for level in levels
-                  if level.first_person_assembly and assembly_design(level.id).solid_silhouette]
-        self.assertEqual(stages, ["stage_02"])
+        stages = {level.id: assembly_design(level.id) for level in levels if level.first_person_assembly}
+        self.assertEqual({key: len(design.parts) for key, design in stages.items()}, PART_COUNTS)
+        for stage, design in stages.items():
+            with self.subTest(stage=stage):
+                self.assertTrue(design.solid_silhouette)
+                self.assertEqual({bone.index for bone in design.bone_pile}, set(range(len(design.parts))))
+                self.assertGreater(sum(part.bitmap is not None for part in design.parts), 5)
+                self.assertEqual(len(design.eyes), 2)
 
     def test_first_assembly_has_separately_pickable_fragments(self):
-        levels = inspection_rooms(blueprint_rooms(load_levels()))
-        self.assertEqual([level.id for level in levels if level.first_person_assembly
-                          and assembly_design(level.id).bone_pile], ["stage_02"])
         session = WorkbenchView(self.bench, self.design)
         self.assertEqual(len(self.design.parts), 10)
         self.assertTrue(all(part.bitmap is not None for part in self.design.parts))
@@ -147,10 +163,10 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         with Image.open(ART_ROOT / self.design.art) as image:
             self.assertEqual(sum(alpha_total(part.alpha_mask) for part in self.design.parts),
                              alpha_total(image.getchannel("A")))
-        for index, point in enumerate(PILE_PICK_POINTS):
-            self.assertEqual(session.pile_bone_at(point), index)
+        for index in range(len(self.design.parts)):
+            self.assertEqual(session.pile_bone_at(pickup_point(session, index)), index)
         self.assertFalse(session.grab_part((180, 180)))
-        source = PILE_PICK_POINTS[3]
+        source = pickup_point(session, 3)
         self.assertTrue(session.grab_part(source))
         self.assertEqual(session.dragging, 3)
         self.assertIsNone(session.drop_part(source))
