@@ -595,7 +595,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         return paper
     if level.paint_plates:
         if section:
-            view.circuit_feedback.draw(game, board, view.field_art, now, visible=section.floor)
+            visible_wires = section.floor | (section.walls & game.known_conduits)
+            view.circuit_feedback.draw(game, board, view.field_art, now, visible=visible_wires)
         else:
             view.draw_circuits(game, board)
     details = {pos: (label, color) for pos, (_, label, color) in entries.items()}

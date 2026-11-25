@@ -69,9 +69,11 @@ class RoomSection:
     @cached_property
     def board(self):
         xs, ys = zip(*self.floor)
-        columns, rows = self.frame
-        left = (min(xs) + max(xs) - columns + 1) // 2
-        top = (min(ys) + max(ys) - rows + 1) // 2
+        left, top, right, bottom = min(xs), min(ys), max(xs), max(ys)
+        columns = max(self.frame[0], right - left + 1)
+        rows = max(self.frame[1], bottom - top + 1)
+        left = (left + right - columns + 1) // 2
+        top = (top + bottom - rows + 1) // 2
         return TopDownBoard(*self.size, floor_bounds=(
             left, top, left + columns - 1, top + rows - 1))
 
@@ -140,3 +142,26 @@ def sections(stage, width, height, walls):
 def room_section(level, cell):
     if level.id in SECTION_LAYOUTS and level.paint_gates:
         return sections(level.id, level.width, level.height, level.walls).get(cell)
+
+
+@lru_cache(maxsize=64)
+def _merge_sections(rooms: frozenset[RoomSection]) -> RoomSection:
+    first = next(iter(rooms))
+    if len(rooms) == 1:
+        return first
+    floor = frozenset(cell for room in rooms for cell in room.floor)
+    walls = frozenset(cell for room in rooms for cell in room.walls)
+    doorways = {(sill, beyond) for room in rooms for sill, beyond in room.doorways if beyond not in floor}
+    return RoomSection("", floor, walls, first.size, first.frame, tuple(sorted(doorways)))
+
+
+def explored_room(game) -> RoomSection | None:
+    """탐험한 구역을 같은 격자로 묶고 아직 탐험하지 않은 문턱에만 그늘을 남긴다."""
+    level = game.level
+    current = room_section(level, game.state.player)
+    if current is None:
+        return None
+    by_cell = sections(level.id, level.width, level.height, level.walls)
+    rooms = {by_cell[cell] for cell in game.visited_cells if cell in by_cell}
+    rooms.add(current)
+    return _merge_sections(frozenset(rooms))

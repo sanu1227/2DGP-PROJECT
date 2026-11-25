@@ -13,7 +13,7 @@ from game.model import DIRECTIONS, INTERACTION_HELP, PUSH_ACTIONS, Game
 from game.art import Art, MAGIC_BEAM_HEIGHT
 from game.scenery import draw_rubble_track, draw_scars, draw_tinted, floor_style, wall_style
 from game.navigation import IsoBoard, TopDownBoard, find_path
-from game.room_sections import room_section
+from game.room_sections import explored_room, room_section
 from game.drain_repair import DrainRepair
 from game.seal_controls import SealLook
 from game.seals import drain_repair_blocker, inspection_prompt
@@ -173,7 +173,7 @@ class View:
         return IsoBoard(level.width, level.height)
 
     def work_section(self, game):
-        return room_section(game.level, game.state.player) if self.top_down else None
+        return explored_room(game) if self.top_down else None
 
     def play_projection(self, game):
         section = self.work_section(game)
@@ -1590,7 +1590,7 @@ class View:
         label_y, value_y = top - 17, bottom + 18
         bevel((32, bottom, 420, top), HUD_FILL, HUD_EDGE)
         box(42, bottom + 12, 45, top - 12, GOLD)
-        section = self.work_section(game)
+        section = room_section(level, state.player) if self.top_down else None
         label = f"{index + 1:02d} / {total:02d} 방"
         if section:
             label += f"  ·  {section.name}"

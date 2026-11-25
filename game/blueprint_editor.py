@@ -15,7 +15,7 @@ from game.layout import WIDTH, HEIGHT
 from game.levels import Wire
 from game.navigation import TopDownBoard
 from game.play_effects import alpha_blend
-from game.room_sections import room_section
+from game.room_sections import explored_room, room_section
 from game.topdown_terrain import radial_layer
 from game.worker_animation import smooth
 
@@ -87,9 +87,8 @@ class BlueprintEditor:
         if self.section is None:
             self.visible = frozenset((x, y) for y in range(level.height) for x in range(level.width))
         else:
-            discovered = {room_section(level, cell) for cell in game.visited_cells} | {self.section}
-            self.visible = frozenset(cell for section in discovered if section is not None
-                                     for cell in section.floor | section.walls)
+            explored = explored_room(game)
+            self.visible = explored.floor | explored.walls
         self.terminals = level.paint_plates | level.paint_gates
         self.conduits = game.known_conduits
         self.walls = game.wire_walls

@@ -2,7 +2,8 @@ from unittest import TestCase
 
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import load_levels, neighbors
-from game.room_sections import room_section, sections
+from game.model import Game
+from game.room_sections import explored_room, room_section, sections
 from game.topdown_terrain import doorway_shadow
 
 
@@ -80,6 +81,33 @@ class RoomSectionTests(TestCase):
             for room in groups:
                 left, top, right, bottom = room.board.bounds
                 self.assertTrue(all(left <= x <= right and top <= y <= bottom for x, y in room.floor))
+
+    def test_explored_sections_stay_visible_across_thresholds_and_undo(self):
+        level = self.levels[3]
+        game = Game(level)
+        entrance = explored_room(game)
+        storage = room_section(level, (5, 3))
+        workshop = room_section(level, (3, 5))
+        self.assertIn(((4, 3), (5, 3)), entrance.doorways)
+        for action in ("right", "down", "down", "right", "right"):
+            self.assertTrue(game.act(action), game.message)
+        self.assertIs(explored_room(game), entrance)
+        self.assertTrue(game.act("right"))
+        pair = explored_room(game)
+        self.assertEqual(pair.floor, entrance.floor | storage.floor)
+        self.assertNotIn(((4, 3), (5, 3)), pair.doorways)
+        self.assertIn(((3, 4), (3, 5)), pair.doorways)
+        self.assertTrue(game.undo())
+        self.assertIs(explored_room(game), pair)
+        for action in ("left", "down", "down"):
+            self.assertTrue(game.act(action), game.message)
+        explored = explored_room(game)
+        self.assertEqual(explored.floor, pair.floor | workshop.floor)
+        self.assertNotIn((11, 6), explored.floor)
+        left, top, right, bottom = explored.board.bounds
+        self.assertTrue(all(left <= x <= right and top <= y <= bottom for x, y in explored.floor))
+        game.restart()
+        self.assertIs(explored_room(game), entrance)
 
     def test_return_doorway_extends_terrain_through_the_tile_edge(self):
         room = self.rooms[(5, 7)]
