@@ -7,7 +7,7 @@ from game.levels import load_levels
 from game.model import Game
 from game.play_effects import WorkFeedback
 from game.seals import inspection_rooms
-from game.workbench_view import WorkbenchView, pads
+from game.workbench_view import ASSEMBLE_BUTTON, PARTS, WorkbenchView, pads
 
 
 class FirstPersonWorkbenchTests(unittest.TestCase):
@@ -52,3 +52,43 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         game.state.bench_bones[self.bench] = 1
         self.assertFalse(view.clicked_action(game, positions[0]))
         self.assertTrue(view.clicked_action(game, positions[1]))
+
+    def test_only_matching_slot_accepts_a_dragged_part(self):
+        skull, shield = PARTS
+        view = WorkbenchView.open(self.game.state.player, self.bench)
+        self.assertIsNone(view.drop_part(skull.anchor))
+        self.assertTrue(view.grab_part((580, 306)))
+        self.assertFalse(view.fit_selected())
+        self.assertFalse(view.drop_part(shield.anchor))
+        self.assertTrue(view.missed_slot)
+        self.assertFalse(view.fitted)
+        self.assertIsNone(view.dragging)
+        self.assertTrue(view.grab_part((580, 306)))
+        self.assertTrue(view.drop_part(skull.anchor))
+        self.assertEqual(view.fitted, {0})
+        self.assertFalse(view.missed_slot)
+        self.assertFalse(view.grab_part((580, 306)))
+
+    def test_assembly_button_unlocks_after_both_parts_are_fitted(self):
+        game = self.game
+        self.assertTrue(game.act_at_workbench(self.bench))
+        game.state.carrying = "bone"
+        self.assertTrue(game.act_at_workbench(self.bench))
+        view = WorkbenchView.open(game.state.player, self.bench)
+        view.changed(game.state, 0)
+        self.assertFalse(view.can_fit(game, 0))
+        self.assertTrue(view.can_fit(game, 1))
+
+        left, bottom, right, top = ASSEMBLE_BUTTON.bounds
+        button = ((left + right) // 2, (bottom + top) // 2)
+        self.assertFalse(view.clicked_action(game, button))
+        view.select_part(1)
+        self.assertTrue(view.fit_selected())
+        self.assertEqual(view.fitted, {1})
+        self.assertEqual(view.selected, 0)
+        self.assertFalse(view.clicked_action(game, button))
+        self.assertTrue(view.fit_selected())
+        self.assertFalse(view.fit_selected())
+        self.assertTrue(view.clicked_action(game, button))
+        self.assertEqual((game.state.moves, game.state.carrying, game.state.bench_bones),
+                         (2, None, {self.bench: 2}))

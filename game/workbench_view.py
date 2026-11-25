@@ -1,6 +1,6 @@
-"""수리공 시점의 조합대와 두 개의 뼈 받침."""
+"""수리공 시점의 뼈 받침과 해골 병사 조립."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import cos, pi, sin, tau
 
 import pico2d.pico2d as p
@@ -24,6 +24,21 @@ HELD_BONE = (WIDTH * .67, 178)
 SUMMON_SECONDS = .58
 
 
+@dataclass(frozen=True)
+class AssemblyPart:
+    tray: Button
+    slot: Button
+    anchor: tuple[int, int]
+
+
+PARTS = (
+    AssemblyPart(Button("skull", "두개골", (472, 265, 691, 349)),
+                 Button("head", "머리", (739, 711, 866, 818)), (802, 767)),
+    AssemblyPart(Button("shield", "방패", (909, 265, 1128, 349)),
+                 Button("arm", "팔", (843, 557, 970, 664)), (906, 613)),
+)
+
+
 @dataclass
 class WorkbenchView:
     target: Pos
@@ -33,6 +48,50 @@ class WorkbenchView:
     ready_at: float = 0
     return_at: float | None = None
     assembled_at: float | None = None
+    selected: int = 0
+    fitted: set[int] = field(default_factory=set)
+    dragging: int | None = None
+    missed_slot: bool = False
+
+    @property
+    def assembly_ready(self):
+        return len(self.fitted) == len(PARTS)
+
+    def select_part(self, index):
+        if self.dragging is None and index not in self.fitted:
+            self.selected = index
+            self.missed_slot = False
+
+    def fit_selected(self):
+        if self.dragging is not None or self.selected in self.fitted:
+            return False
+        self.fitted.add(self.selected)
+        self.missed_slot = False
+        if not self.assembly_ready:
+            self.select_part(1 - self.selected)
+        return True
+
+    def grab_part(self, point):
+        if self.dragging is not None:
+            return False
+        for index, part in enumerate(PARTS):
+            if index not in self.fitted and part.tray.contains(point):
+                self.select_part(index)
+                self.pointer = point
+                self.dragging = index
+                return True
+        return False
+
+    def drop_part(self, point):
+        index = self.dragging
+        self.dragging = None
+        if index is None:
+            return None
+        self.selected = index
+        if PARTS[index].slot.contains(point):
+            return self.fit_selected()
+        self.missed_slot = not PARTS[index].tray.contains(point)
+        return False if self.missed_slot else None
 
     @classmethod
     def open(cls, player: Pos, target: Pos):
@@ -45,6 +104,10 @@ class WorkbenchView:
 
     def can_confirm(self, game, now):
         return self.return_at is None and now >= self.ready_at and game.workbench_target() == self.target
+
+    def can_fit(self, game, now):
+        return (game.state.bench_bones.get(self.target, 0) == 2
+                and not self.assembly_ready and self.can_confirm(game, now))
 
     def changed(self, state, now):
         if state.carrying == "soldier":
@@ -59,7 +122,7 @@ class WorkbenchView:
     def clicked_action(self, game, point):
         stored = game.state.bench_bones.get(self.target, 0)
         if stored == 2:
-            return ASSEMBLE_BUTTON.contains(point)
+            return self.assembly_ready and ASSEMBLE_BUTTON.contains(point)
         if PLACE_BUTTON.contains(point):
             return True
         pad = pads(self, self.camera(game.state.player))[stored]
@@ -189,6 +252,57 @@ def draw_pads(view, game, session, camera, now, stored):
         draw_prop(view, BONE_ART, *HELD_BONE, 178, angle=.23, flatness=.77, mirror=bool(stored))
 
 
+def draw_part_icon(index, x, y, color):
+    shade = (38, 39, 34)
+    if index == 0:
+        p.draw_circle(x, y + 6, 23, *color, filled=True)
+        polygon([(x - 16, y), (x + 16, y), (x + 12, y - 22), (x - 12, y - 22)], color)
+        for offset in (-10, 10):
+            p.draw_circle(x + offset, y + 6, 6, *shade, filled=True)
+        polygon([(x, y), (x - 4, y - 8), (x + 4, y - 8)], shade)
+        p.draw_line(x - 12, y - 15, x + 12, y - 15, *shade)
+        for offset in (-6, 0, 6):
+            p.draw_line(x + offset, y - 15, x + offset, y - 22, *shade)
+    else:
+        p.draw_circle(x, y + 2, 27, *color, filled=True)
+        p.draw_circle(x, y + 2, 23, 62, 66, 61, filled=True)
+        p.draw_circle(x, y + 2, 21, *color)
+        p.draw_line(x - 19, y + 2, x + 19, y + 2, *color)
+        p.draw_line(x, y - 17, x, y + 21, *color)
+        p.draw_circle(x, y + 2, 8, *color, filled=True)
+        p.draw_circle(x - 2, y + 4, 3, *INK, filled=True)
+
+
+def draw_assembly(view, session):
+    draw_prop(view, SOLDIER_ART, WIDTH // 2, 448, 353, opacity=.62, stand=True)
+    for index, part in enumerate(PARTS):
+        x, _ = part.anchor
+        fitted = index in session.fitted
+        focused = not fitted and session.selected == index
+        snapped = session.dragging == index and part.slot.contains(session.pointer)
+        color = TEAL if fitted or snapped else GOLD if focused else MUTED
+        left, bottom, right, top = part.slot.bounds
+        with alpha_blend():
+            p.draw_rectangle(left, bottom, right, top, *color, 52 if fitted or snapped else 20, filled=True)
+        p.draw_rectangle(left, bottom, right, top, *color)
+        p.draw_rectangle(left, bottom, right, bottom + 28, *PANEL, filled=True)
+        p.draw_line(left, bottom, right, bottom, *color)
+        view.centered(x, bottom + 14, f"{part.slot.label} · 고정" if fitted else part.slot.label, 18, color)
+
+        left, bottom, right, top = part.tray.bounds
+        hovered = not fitted and session.pointer is not None and part.tray.contains(session.pointer)
+        bevel(part.tray.bounds, (40, 49, 47) if hovered else PANEL, GOLD if focused or hovered else (126, 106, 78))
+        if fitted:
+            view.centered((left + right) // 2, (bottom + top) // 2, f"{part.tray.label} 고정", 18, TEAL)
+        else:
+            view.text(left + 88, (bottom + top) // 2, part.tray.label, 22, color)
+            if session.dragging != index:
+                draw_part_icon(index, left + 45, (bottom + top) // 2, color)
+
+    if session.dragging is not None:
+        draw_part_icon(session.dragging, *session.pointer, INK)
+
+
 def draw_workbench_view(view, game, session):
     now = view.now()
     camera = session.camera(game.state.player)
@@ -196,6 +310,9 @@ def draw_workbench_view(view, game, session):
     draw_tabletop(session, camera)
     stored = 2 if session.assembled_at is not None else game.state.bench_bones.get(session.target, 0)
     draw_pads(view, game, session, camera, now, stored)
+    fitting = stored == 2 and session.assembled_at is None and now >= session.ready_at
+    if fitting:
+        draw_assembly(view, session)
 
     bevel((36, HEIGHT - 116, 363, HEIGHT - 30), PANEL, (124, 105, 75))
     view.text(56, HEIGHT - 53, "1인칭 작업", 18, GOLD)
@@ -203,6 +320,8 @@ def draw_workbench_view(view, game, session):
     bevel((WIDTH - 220, HEIGHT - 111, WIDTH - 36, HEIGHT - 30), PANEL, (124, 105, 75))
     title = "조합 결과" if session.assembled_at is not None else "뼈 묶음"
     value = "병사 완성" if session.assembled_at is not None else f"{stored} / 2"
+    if fitting:
+        title, value = "부품 고정", f"{len(session.fitted)} / {len(PARTS)}"
     view.centered(WIDTH - 128, HEIGHT - 54, title, 18, MUTED)
     view.centered(WIDTH - 128, HEIGHT - 85, value, 26, TEAL if stored == 2 else GOLD)
 
@@ -211,12 +330,21 @@ def draw_workbench_view(view, game, session):
         hint = "해골 병사를 조합했어요. 초소까지 운반하세요."
     elif session.return_at is not None:
         hint = "첫 묶음을 올렸어요. 같은 조합대로 뼈를 한 묶음 더 가져오세요."
+    elif fitting and session.assembly_ready:
+        hint = "부품을 모두 고정했어요. E로 병사를 완성하세요."
+    elif fitting and session.missed_slot:
+        part = PARTS[session.selected]
+        hint = f"{part.tray.label} 부품은 '{part.slot.label}' 자리에 끼워요."
+    elif fitting:
+        hint = "두개골은 머리, 방패는 팔 자리로 끌어다 놓으세요."
     elif stored == 2:
-        hint = "두 묶음이 준비됐어요. E로 해골 병사를 조합하세요."
+        hint = "두 번째 뼈 묶음을 올리고 있어요."
     else:
         hint = "E를 누르거나 빛나는 받침을 클릭해 뼈 묶음을 올리세요."
-    view.text(56, 91, "조합 작업    ·    Esc  탑다운으로 돌아가기", 18, MUTED)
+    controls = "← / →  부품 선택    ·    E  끼우기" if fitting and not session.assembly_ready else "조합 작업"
+    view.text(56, 91, controls, 18, MUTED)
     view.text(56, 53, hint, 22, TEAL if stored == 2 else INK)
-    draw_button(view, ASSEMBLE_BUTTON if stored == 2 else PLACE_BUTTON, session.pointer,
-                active=session.can_confirm(game, now))
+    if stored != 2 or session.assembly_ready:
+        draw_button(view, ASSEMBLE_BUTTON if stored == 2 else PLACE_BUTTON, session.pointer,
+                    active=session.can_confirm(game, now))
     draw_button(view, RETURN_BUTTON, session.pointer)

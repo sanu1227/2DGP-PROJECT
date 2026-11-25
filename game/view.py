@@ -1910,7 +1910,12 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             view.audio.play_ui("ui_back")
 
         def confirm_workbench():
-            if not workbench.can_confirm(game, view.now()):
+            now = view.now()
+            if not workbench.can_confirm(game, now):
+                return
+            if workbench.can_fit(game, now):
+                if workbench.fit_selected():
+                    view.audio.play_ui("ui_confirm")
                 return
             previous = game.state
             if game.act_at_workbench(workbench.target):
@@ -2059,6 +2064,13 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             screen_changed = True
                         elif workbench.clicked_action(game, workbench.pointer):
                             confirm_workbench()
+                        elif workbench.can_fit(game, view.now()) and workbench.grab_part(workbench.pointer):
+                            view.audio.play_ui("ui_move")
+                    elif event.type == p.SDL_MOUSEBUTTONUP and event.button == p.SDL_BUTTON_LEFT:
+                        workbench.pointer = (event.x, HEIGHT - 1 - event.y)
+                        fitted = workbench.drop_part(workbench.pointer)
+                        if fitted is not None:
+                            view.audio.play_ui("ui_confirm" if fitted else "ui_error")
                     elif event.type == p.SDL_KEYDOWN:
                         if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
                             leave_workbench()
@@ -2068,6 +2080,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             screen_changed = True
                         elif event.key in (p.SDLK_e, p.SDLK_SPACE):
                             confirm_workbench()
+                        elif event.key in (p.SDLK_LEFT, p.SDLK_RIGHT) and workbench.can_fit(game, view.now()):
+                            workbench.select_part(0 if event.key == p.SDLK_LEFT else 1)
                 elif seal_look is not None:
                     if event.type == p.SDL_MOUSEMOTION:
                         seal_look.move_pointer((event.x, HEIGHT - 1 - event.y))
