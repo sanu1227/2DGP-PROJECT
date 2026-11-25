@@ -1,16 +1,22 @@
 """수리공이 선 칸에서 돌을 바라보는 원근 투영과 인장 점검 화면."""
 
+from contextlib import ExitStack
+from ctypes import byref, c_float, c_int
 from dataclasses import dataclass
-from functools import cached_property
-from math import cos, sin
+from functools import cached_property, lru_cache
+from math import cos, hypot, sin
 
 import pico2d.pico2d as p
 
 from game.front_end import Button, bevel
 from game.layout import HEIGHT, WIDTH
 from game.levels import DIRECTIONS
+from game.play_effects import alpha_blend
+from game.scenery import texture_tint
 from game.seal_controls import nearest_heading
 from game.seals import inspection_status, scene_condition
+from game.topdown import STAGE_THEMES, TopDownArt
+from game.topdown_terrain import materials_for, radial_layer
 
 
 EYE = 1.19
@@ -32,6 +38,16 @@ STONE = {
     "stage_07": (80, 125, 116),
     "stage_08": (125, 86, 84),
 }
+LIGHT = {
+    "stage_01": (236, 165, 97),
+    "stage_02": (202, 157, 204),
+    "stage_03": (121, 187, 222),
+    "stage_04": (177, 203, 213),
+    "stage_05": (163, 206, 139),
+    "stage_06": (132, 193, 224),
+    "stage_07": (154, 215, 188),
+    "stage_08": (233, 132, 89),
+}
 LOOK_NAMES = {"up": "북", "down": "남", "left": "서", "right": "동"}
 ENTER_BUTTON = Button("inspect", "F  1인칭 점검", (679, 5, 921, 45))
 RESTORE_BUTTON = Button("restore", "E  인장 복구", (1140, 48, 1334, 99))
@@ -45,6 +61,27 @@ THREE_PARTS = (
     ((-.062, .169), (0, .228), (.062, .169), None, (-.062, -.174), (0, -.227), (.062, -.174)),
     ((.062, .169), (.178, .092), (.174, -.092), (.062, -.174)),
 )
+ENGRAVINGS = {
+    "stage_01": (((-.081, .042), (0, .113), (0, -.082)),
+                 ((.081, .042), (0, .113), None, (0, -.082), (.049, -.082))),
+    "stage_02": (((0, .096), (-.069, .023), (0, -.102)),
+                 ((0, .096), (.069, .023), (0, -.102), None, (.086, .012), (.099, -.022))),
+    "stage_03": (((-.085, .053), (-.029, .034), (0, .005), (0, -.086), (-.085, -.066), (-.085, .053)),
+                 ((.085, .053), (.029, .034), (0, .005), None, (0, -.086), (.085, -.066), (.085, .053))),
+    "stage_04": (((-.073, .089), (-.073, -.074), None, (-.104, -.034), (0, -.034)),
+                 ((.073, .089), (.073, -.074), None, (0, -.034), (.104, -.034))),
+    "stage_05": (((-.105, .015), (-.057, .069), (0, .020), None, (-.094, -.064), (0, -.093)),
+                 ((0, .020), (.052, -.026), (.103, .034), None, (0, -.093), (.095, -.065))),
+    "stage_06": (((0, .128), (-.062, .013), (0, .013), None, (0, -.048), (-.036, -.135)),
+                 ((0, .013), (.06, .013), (0, -.048))),
+    "stage_07": (((0, .09), (-.074, .044), (-.05, -.001), (0, -.024), (0, -.112)),
+                 ((0, .09), (.074, .044), (.05, -.001), (0, -.024), None, (0, -.109), (.055, -.109))),
+    "stage_08": (((-.062, -.030), (-.091, .057), (-.062, .029)),
+                 ((-.062, .029), (-.028, .008), (0, .089), (.028, .008), (.062, .029),
+                  None, (-.062, -.030), (.062, -.030)),
+                 ((.062, .029), (.091, .057), (.062, -.030))),
+}
+UV_QUAD = ((0, 1), (1, 1), (1, 0), (0, 0))
 
 
 @dataclass(frozen=True)
@@ -69,7 +106,7 @@ class Camera:
 
     @staticmethod
     def screen(point):
-        x, h, z = point
+        x, h, z = point[:3]
         return WIDTH / 2 + FOCAL * x / z, HORIZON + FOCAL * h / z
 
 
@@ -81,8 +118,8 @@ def clip_near(points):
             visible.append(first)
         if (a >= NEAR) != (b >= NEAR):
             t = (NEAR - a) / (b - a)
-            visible.append((first[0] + t * (second[0] - first[0]),
-                            first[1] + t * (second[1] - first[1]), NEAR))
+            visible.append(tuple(NEAR if i == 2 else value + t * (end - value)
+                                 for i, (value, end) in enumerate(zip(first, second))))
     return visible
 
 
@@ -90,21 +127,44 @@ def tint(color, scale):
     return tuple(round(component * scale) for component in color)
 
 
-def polygon(points, color):
+@lru_cache(maxsize=10)
+def triangle_fan(count):
+    indices = [vertex for index in range(1, count - 1) for vertex in (0, index, index + 1)]
+    return (c_int * len(indices))(*indices)
+
+
+def polygon(points, color, texture=None, uv=None):
     shade = p.SDL_Color(*color, 255)
-    mesh = (p.SDL_Vertex * (3 * (len(points) - 2)))()
-    for i in range(len(points) - 2):
-        for j, (x, y) in enumerate((points[0], points[i + 1], points[i + 2])):
-            mesh[3 * i + j] = p.SDL_Vertex(p.SDL_FPoint(x, HEIGHT - 1 - y), shade, p.SDL_FPoint())
-    p.SDL_RenderGeometry(p.renderer, None, mesh, len(mesh), None, 0)
+    mesh = (p.SDL_Vertex * len(points))()
+    for index, (x, y) in enumerate(points):
+        coord = p.SDL_FPoint(*uv[index]) if uv else p.SDL_FPoint()
+        mesh[index] = p.SDL_Vertex(p.SDL_FPoint(x, HEIGHT - 1 - y), shade, coord)
+    indices = triangle_fan(len(points))
+    p.SDL_RenderGeometry(p.renderer, texture, mesh, len(mesh), indices, len(indices))
 
 
-def surface(camera, points, color):
-    current = clip_near([camera.space(point) for point in points])
+@dataclass(frozen=True)
+class Face:
+    depth: float
+    points: list
+    color: tuple
+    material: str | None
+    uv: tuple
+    piece: tuple | None
+
+
+def surface(camera, points, color, *, material=None, uv=UV_QUAD, piece=None):
+    current = clip_near([(*camera.space(point), *texel) for point, texel in zip(points, uv)]
+                        if material else [camera.space(point) for point in points])
     if len(current) < 3:
         return None
+    projected = [camera.screen(point) for point in current]
+    xs, ys = zip(*projected)
+    if max(xs) < 0 or min(xs) >= WIDTH or max(ys) < 0 or min(ys) >= HEIGHT:
+        return None
     depth = sum(point[2] for point in current) / len(current)
-    return depth, [camera.screen(point) for point in current], color
+    return Face(depth, projected, color, material,
+                tuple(point[3:] for point in current) if material else (), piece)
 
 
 def rectangle(left, top, right, bottom, h):
@@ -132,12 +192,24 @@ def prism(camera, bounds, top, color, *, bottom=0):
         yield rectangle(x0, y0, x1, y1, bottom), tint(color, .64)
 
 
-def masonry(camera, bounds, stone):
-    for points, color in prism(camera, bounds, 2.48, stone):
-        a, b = (point[:2] for point in points[:2])
-        for bottom, top, shade in ((0, .24, .70), (.24, .86, .94), (.86, 1.52, 1),
-                                   (1.52, 2.18, .93), (2.18, 2.48, 1.04)):
-            yield wall_face(a, b, bottom, top), tint(color, shade)
+def masonry(camera, x, y, walls):
+    px, py = camera.position
+    for dx, dy in DIRECTIONS.values():
+        if (x + dx, y + dy) in walls or (px - x) * dx + (py - y) * dy <= .5:
+            continue
+        # 원근 왜곡이 큰 벽면은 세로·가로로 나눠 색과 텍스처 좌표를 함께 보간한다.
+        cx, cy = x + dx * .5, y + dy * .5
+        shade = (217, 216, 215) if dx else (241, 237, 231)
+        for i in range(2):
+            u0, u1 = i / 2, (i + 1) / 2
+            a = cx + (u0 - .5) * dy, cy - (u0 - .5) * dx
+            b = cx + (u1 - .5) * dy, cy - (u1 - .5) * dx
+            for j in range(4):
+                v0, v1 = j / 4, (j + 1) / 4
+                uv = ((u0, 1 - v0), (u1, 1 - v0), (u1, 1 - v1), (u0, 1 - v1))
+                face = surface(camera, wall_face(a, b, 2.48 * v0, 2.48 * v1), shade, material="wall", uv=uv)
+                if face:
+                    yield face
 
 
 def material_at(level, state):
@@ -181,7 +253,7 @@ def gate_material(game):
             yield bounds, .54, color, .46
 
 
-def world_faces(camera, game, stone):
+def world_faces(camera, game):
     level, state = game.level, game.state
     for y in range(level.height):
         for x in range(level.width):
@@ -189,14 +261,21 @@ def world_faces(camera, game, stone):
                 continue
             bounds = (x - .5, y - .5, x + .5, y + .5)
             if (x, y) in level.walls:
-                yield from masonry(camera, bounds, stone)
+                yield from masonry(camera, x, y, level.walls)
             else:
-                offset = .50 if (x + y) % 2 else .54
-                yield rectangle(*bounds, 0), tint(stone, offset)
+                shade = 177 if (x + y) % 2 else 188
+                if face := surface(camera, rectangle(*bounds, 0), (shade, shade, shade), material="floor"):
+                    yield face
+                if face := surface(camera, rectangle(*bounds, 2.48), (91, 91, 90), material="floor"):
+                    yield face
     for bounds, top, color in material_at(level, state):
-        yield from prism(camera, bounds, top, color)
+        for points, shade in prism(camera, bounds, top, color):
+            if face := surface(camera, points, shade):
+                yield face
     for bounds, top, color, *bottom in gate_material(game):
-        yield from prism(camera, bounds, top, color, bottom=bottom[0] if bottom else 0)
+        for points, shade in prism(camera, bounds, top, color, bottom=bottom[0] if bottom else 0):
+            if face := surface(camera, points, shade):
+                yield face
 
 
 def anchor(line, depth, u, v, offset=(0, 0)):
@@ -207,19 +286,27 @@ def anchor(line, depth, u, v, offset=(0, 0)):
             EYE + depth * v)
 
 
-def draw_piece(camera, sightline, index, depth, path, color, offset):
+def engraving_stroke(a, b, half_width, color):
+    x, y = a
+    u, v = b
+    length = hypot(u - x, v - y)
+    if length < .1:
+        return
+    nx = (v - y) * half_width / length
+    ny = (x - u) * half_width / length
+    polygon([(x - nx, y - ny), (u - nx, v - ny), (u + nx, v + ny), (x + nx, y + ny)], color)
+
+
+def draw_piece(camera, sightline, depth, path, color, offset):
     for first, second in zip(path, path[1:]):
         if first is None or second is None:
             continue
         a, b = (camera.space(anchor(sightline, depth, *point, offset)) for point in (first, second))
         if min(a[2], b[2]) < NEAR:
             continue
-        x, y = camera.screen(a)
-        u, v = camera.screen(b)
-        for shift in (-2, -1, 0, 1, 2):
-            p.draw_line(x + shift, y, u + shift, v, *color)
-        if index == 0:
-            p.draw_line(x, y - 2, u, v - 2, *color)
+        start, end = camera.screen(a), camera.screen(b)
+        engraving_stroke(start, end, 4.1, tint(color, .37))
+        engraving_stroke(start, end, 2.0, color)
 
 
 def fragment_faces(camera, game, ready):
@@ -234,6 +321,9 @@ def fragment_faces(camera, game, ready):
             if any(game.gate_status(door) != "open" for door in seal.doors[:index + 1]):
                 continue
             scale = seal.glyph_scale
+            details = ENGRAVINGS[game.level.id]
+            if len(details) == len(shapes):
+                path += (None,) + details[index]
             path = tuple((point[0] * scale, point[1] * scale) if point else None for point in path)
             offset = (0, 0)
             if index == 0 and seal.slab and seal.slab not in state.rubble:
@@ -247,13 +337,15 @@ def fragment_faces(camera, game, ready):
             right = max(point[0] for point in points) + (.035 if index == len(shapes) - 1 else .004) * scale
             bottom = min(point[1] for point in points) - .041 * scale
             top = max(point[1] for point in points) + .041 * scale
-            frame = [(left, bottom), (right, bottom), (right, top), (left, top)]
-            face = surface(camera, [anchor(sightline, depth, *point, offset) for point in frame], (49, 57, 53))
-            if face:
-                color = TEAL if ready and sightline.cell == state.player else GOLD
-                if problem and index:
-                    color = tint(GOLD, .44)
-                yield (*face, (sightline, index, depth, path, color, offset))
+            cut = .013 * scale
+            frame = [(left + cut, bottom), (right - cut, bottom), (right, bottom + cut), (right, top - cut),
+                     (right - cut, top), (left + cut, top), (left, top - cut), (left, bottom + cut)]
+            color = TEAL if ready and sightline.cell == state.player else GOLD
+            if problem and index:
+                color = tint(GOLD, .44)
+            if face := surface(camera, [anchor(sightline, depth, *point, offset) for point in frame],
+                               (52, 55, 53), piece=(sightline, depth, path, color, offset)):
+                yield face
 
 
 def draw_marks(view, game):
@@ -295,22 +387,111 @@ def draw_ready_frame(camera, sightline, scale):
             p.draw_line(x, y, x + (neighbor[0] - x) * .10, y + (neighbor[1] - y) * .10, *TEAL)
 
 
+def texture_regions(view, stage):
+    if view.topdown_art is None:
+        view.topdown_art = TopDownArt()
+    materials = materials_for(STAGE_THEMES[stage])
+    regions = {}
+    for name, sprite in (("floor", materials.floor), ("wall", materials.face)):
+        atlas, (x, y, w, h) = view.topdown_art.region(sprite)
+        # 샘플이 이웃 타일까지 번지지 않도록 텍셀 가장자리를 안쪽으로 당긴다.
+        regions[name] = (atlas.texture, (x + 1) / atlas.w, (y + 1) / atlas.h,
+                         (w - 2) / atlas.w, (h - 2) / atlas.h)
+    return regions
+
+
+def draw_surfaces(camera, view, game, ready):
+    regions = texture_regions(view, game.level.id)
+    faces = [*world_faces(camera, game), *fragment_faces(camera, game, ready)]
+    with ExitStack() as stack:
+        for texture in {id(region[0]): region[0] for region in regions.values()}.values():
+            stack.enter_context(texture_tint(texture, (255, 255, 255)))
+        for face in sorted(faces, key=lambda item: -item.depth):
+            fog = max(.42, 1 - face.depth * .089)
+            if face.material:
+                texture, left, top, width, height = regions[face.material]
+                uv = [(left + u * width, top + v * height) for u, v in face.uv]
+                polygon(face.points, tint(face.color, fog), texture, uv)
+            else:
+                polygon(face.points, tint(face.color, fog))
+                for a, b in zip(face.points, face.points[1:] + face.points[:1]):
+                    p.draw_line(*a, *b, *tint((155, 129, 93) if face.piece else face.color, fog * .73))
+            if face.piece:
+                draw_piece(camera, *face.piece)
+
+
+def light_scene(stage):
+    with alpha_blend():
+        radial_layer(WIDTH / 2, HORIZON, WIDTH * .64, HEIGHT * .74, LIGHT[stage], 34)
+        for x in (0, WIDTH):
+            for y in (0, HEIGHT):
+                radial_layer(x, y, WIDTH * .53, HEIGHT * .57, (8, 17, 21), 174)
+
+
+class SealBackdrop:
+    """고정된 시야를 재사용하고 소프트웨어에서는 배경만 축소 렌더링한다."""
+
+    def __init__(self):
+        self.texture = None
+        self.initialized = False
+        self.scale = 1
+        self.state = None
+        self.pose = None
+
+    def close(self):
+        if self.texture:
+            p.SDL_DestroyTexture(self.texture)
+            self.texture = None
+        self.state = None
+        self.pose = None
+
+    def draw(self, camera, view, game, ready):
+        if not self.initialized:
+            self.initialize()
+        if not self.texture:
+            self.paint(camera, view, game, ready)
+            return
+        pose = (game.level.id, camera.position, round(camera.yaw, 4), round(camera.pitch, 4), ready)
+        if self.state is not game.state or self.pose != pose:
+            previous = p.SDL_GetRenderTarget(p.renderer)
+            sx, sy = c_float(), c_float()
+            p.SDL_RenderGetScale(p.renderer, byref(sx), byref(sy))
+            if p.SDL_SetRenderTarget(p.renderer, self.texture) < 0:
+                self.close()
+                self.paint(camera, view, game, ready)
+                return
+            try:
+                p.SDL_RenderSetScale(p.renderer, self.scale, self.scale)
+                self.paint(camera, view, game, ready)
+            finally:
+                p.SDL_SetRenderTarget(p.renderer, previous)
+                p.SDL_RenderSetScale(p.renderer, sx.value, sy.value)
+            self.state, self.pose = game.state, pose
+        p.SDL_RenderCopy(p.renderer, self.texture, None, None)
+
+    def initialize(self):
+        self.initialized = True
+        renderer = p.SDL_RendererInfo()
+        if p.SDL_GetRendererInfo(p.renderer, byref(renderer)) == 0 and renderer.flags & p.SDL_RENDERER_SOFTWARE:
+            self.scale = .5
+        self.texture = p.SDL_CreateTexture(p.renderer, p.SDL_PIXELFORMAT_RGBA8888, p.SDL_TEXTUREACCESS_TARGET,
+                                           round(WIDTH * self.scale), round(HEIGHT * self.scale))
+        if self.texture:
+            p.SDL_SetTextureScaleMode(self.texture, p.SDL_ScaleModeLinear)
+
+    @staticmethod
+    def paint(camera, view, game, ready):
+        stone = STONE[game.level.id]
+        p.draw_rectangle(0, 0, WIDTH - 1, HEIGHT - 1, 18, 27, 31, filled=True)
+        p.draw_rectangle(0, 0, WIDTH - 1, HORIZON, *tint(stone, .32), filled=True)
+        draw_surfaces(camera, view, game, ready)
+        light_scene(game.level.id)
+
+
 def draw_seal_view(view, game, look):
     camera = Camera(game.state.player, look.yaw, look.pitch)
     ready, notice = inspection_status(game, look.direction)
-    stone = STONE[game.level.id]
-    p.draw_rectangle(0, 0, WIDTH - 1, HEIGHT - 1, 18, 27, 31, filled=True)
-    p.draw_rectangle(0, 0, WIDTH - 1, HORIZON, *tint(stone, .32), filled=True)
-    faces = [(*painted, None) for points, color in world_faces(camera, game, stone)
-             if (painted := surface(camera, points, color))]
-    faces.extend(fragment_faces(camera, game, ready))
-    for depth, points, color, piece in sorted(faces, key=lambda face: -face[0]):
-        fog = max(.43, 1 - depth * .082)
-        polygon(points, tint(color, fog))
-        for a, b in zip(points, points[1:] + points[:1]):
-            p.draw_line(*a, *b, *tint(color, fog * .66))
-        if piece:
-            draw_piece(camera, *piece)
+    view.seal_backdrop.draw(camera, view, game, ready)
 
     p.draw_rectangle(36, HEIGHT - 105, 435, HEIGHT - 30, *PANEL, filled=True)
     view.text(56, HEIGHT - 51, f"1인칭 점검   ·   {LOOK_NAMES[nearest_heading(look.yaw)]}쪽", 18, GOLD)

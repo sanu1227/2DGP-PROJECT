@@ -47,8 +47,10 @@ class SealLook:
         elapsed = max(0, now - self.last_update)
         self.last_update = now
         step = 1 - exp(-TURN_RATE * elapsed)
-        self.yaw += step * angle_delta(self.target_yaw, self.yaw)
-        self.pitch += step * (self.target_pitch - self.pitch)
+        yaw_delta = angle_delta(self.target_yaw, self.yaw)
+        pitch_delta = self.target_pitch - self.pitch
+        self.yaw = self.target_yaw if abs(yaw_delta) < .0007 else self.yaw + step * yaw_delta
+        self.pitch = self.target_pitch if abs(pitch_delta) < .0007 else self.pitch + step * pitch_delta
         if self.pending_until is not None and now > self.pending_until:
             self.pending_until = None
 

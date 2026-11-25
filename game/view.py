@@ -18,7 +18,7 @@ from game.seal_controls import SealLook
 from game.seals import inspection_status
 from game.seal_view import (
     ENTER_BUTTON as SEAL_ENTER, RESTORE_BUTTON as SEAL_RESTORE, RETURN_BUTTON as SEAL_RETURN,
-    draw_button as draw_seal_button, draw_marks as draw_seal_marks, draw_seal_view,
+    SealBackdrop, draw_button as draw_seal_button, draw_marks as draw_seal_marks, draw_seal_view,
 )
 from game.themes import boundary_walls, low_wall_sprite, room_background, scene_for, themed_floor
 from game.layout import (
@@ -128,6 +128,7 @@ class View:
         self.art = None
         self.field_art = FieldArt()
         self.topdown_art = None
+        self.seal_backdrop = SealBackdrop()
         self.top_down = False
         self.mouse_position = None
         self.inspected = None
@@ -193,6 +194,7 @@ class View:
     def close(self):
         self.audio.close()
         self.field_art.close()
+        self.seal_backdrop.close()
         if self.topdown_art:
             self.topdown_art.close()
             self.topdown_art = None

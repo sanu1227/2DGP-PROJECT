@@ -108,12 +108,17 @@ class TopDownArt:
             atlas.texture = None
         self.atlases.clear()
 
-    def draw(self, name, x, y, size, *, angle=0, opacity=1, height_scale=1, outline=0,
-             inset=(0, 0), rows=None, section=None, lighting=None, tint=None):
+    def region(self, name):
+        """아틀라스와 왼쪽 위 원점의 스프라이트 영역을 제공한다."""
         atlas_name, left, top, width, height = self.sprites[name]
         atlas = self.atlases.get(atlas_name)
         if atlas is None:
             atlas = self.atlases[atlas_name] = p.load_image(str(ASSET_ROOT / self.files[atlas_name]))
+        return atlas, (left, top, width, height)
+
+    def draw(self, name, x, y, size, *, angle=0, opacity=1, height_scale=1, outline=0,
+             inset=(0, 0), rows=None, section=None, lighting=None, tint=None):
+        atlas, (left, top, width, height) = self.region(name)
         scale = size / max(width, height)
         margin_x, margin_y = round(width * inset[0]), round(height * inset[1])
         left, top = left + margin_x, top + margin_y
@@ -133,7 +138,7 @@ class TopDownArt:
             rect = p.to_sdl_rect(x - draw_width / 2, y - draw_height / 2, draw_width, draw_height)
             color = lighting.color if lighting else OUTLINE_COLOR
             glow = lighting.strength if lighting else 0
-            self.outlines.draw(ASSET_ROOT / self.files[atlas_name], (left, top, width, height), rect, angle, outline,
+            self.outlines.draw(ASSET_ROOT / self.files[self.sprites[name][0]], (left, top, width, height), rect, angle, outline,
                                color, glow=glow)
         tint = lighting.tint if lighting else tint
         if opacity != 1:

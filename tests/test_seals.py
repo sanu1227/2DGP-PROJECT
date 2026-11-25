@@ -6,7 +6,7 @@ from game.blueprint_rooms import blueprint_rooms
 from game.levels import Wire, load_levels
 from game.model import Game
 from game.seal_controls import HEADINGS, MAX_PITCH, SealLook, angle_delta
-from game.seal_view import Camera, anchor
+from game.seal_view import NEAR, Camera, anchor, clip_near
 from game.seals import inspection_rooms, inspection_status
 from tests.test_blueprint import WIRING_TURNS, blueprint_actions
 
@@ -77,6 +77,12 @@ class SealTests(unittest.TestCase):
         look.advance(.40)
         self.assertEqual(look.direction, "left")
         self.assertAlmostEqual(look.pitch, 0, places=3)
+
+    def test_near_plane_interpolates_texture_coordinates_at_the_cut(self):
+        points = [(0, 0, 0, 0, 0), (2, 0, 2 * NEAR, 1, 0), (2, 2, 2 * NEAR, 1, 1)]
+        clipped = clip_near(points)
+        self.assertEqual(clipped[0], (1, 0, NEAR, .5, 0))
+        self.assertEqual(clipped[-1], (1, 1, NEAR, .5, .5))
 
     def test_library_has_a_reachable_alternate_after_deployment(self):
         game = Game(self.levels[2])
