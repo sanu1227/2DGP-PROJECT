@@ -6,6 +6,7 @@ from json import loads
 from math import atan2, cos, hypot, pi, sin, tau
 
 import pico2d.pico2d as p
+from PIL import Image
 
 from game.field_art import ROOT as ART_ROOT
 from game.front_end import Button, bevel
@@ -67,6 +68,11 @@ class AssemblyPart:
         return tuple(outline_line(loop) for loop in self.contours)
 
     @cached_property
+    def alpha_mask(self):
+        with Image.open(ART_ROOT / self.image_path) as image:
+            return image.convert("RGBA").getchannel("A")
+
+    @cached_property
     def catch_bounds(self):
         xs, ys = zip(*(point for loop in self.contours for point in loop))
         return min(xs) - SNAP_MARGIN, min(ys) - SNAP_MARGIN, max(xs) + SNAP_MARGIN, max(ys) + SNAP_MARGIN
@@ -125,6 +131,23 @@ class AssemblyGesture:
         return max(0, min(1, ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / length))
 
 
+@dataclass(frozen=True)
+class PileBone:
+    index: int
+    center: tuple[int, int]
+    angle: float
+    scale: float
+
+    def contains(self, part, point):
+        mask = part.alpha_mask
+        x, y = rotate_about(point, self.center, -self.angle)
+        scale = self.scale * part.image_scale
+        pixel_x = (x - self.center[0]) / scale + mask.width / 2
+        pixel_y = (self.center[1] - y) / scale + mask.height / 2
+        return (0 <= pixel_x < mask.width and 0 <= pixel_y < mask.height
+                and mask.getpixel((int(pixel_x), int(pixel_y))) >= 64)
+
+
 def assembly_gesture(stage_id, screen, parts, feet):
     if stage_id == "stage_03":
         x, y = screen((409, 131))
@@ -158,6 +181,7 @@ class AssemblyDesign:
     blade_pivot: tuple[float, float] | None = None
     shield_center: tuple[float, float] | None = None
     solid_silhouette: bool = False
+    bone_pile: tuple[PileBone, ...] = ()
 
 
 @cache
@@ -194,11 +218,15 @@ def assembly_design(stage_id):
     gesture = assembly_gesture(stage_id, screen, parts, feet)
     equipment = layout.get("equipment")
     solid_silhouette = layout.get("solid_silhouette", False)
+    indices = {part.tray.action: index for index, part in enumerate(parts)}
+    pile = tuple(PileBone(indices[key], (x, y), angle, scale)
+                 for key, (x, y, angle, scale) in layout.get("bone_pile", {}).items())
     if equipment:
         return AssemblyDesign(layout["title"], art, height, tuple(parts), feet, eyes, gesture, screen(equipment["blade_hand"]),
-                              tuple(equipment["blade_pivot"]), screen(equipment["shield_center"]), solid_silhouette)
+                              tuple(equipment["blade_pivot"]), screen(equipment["shield_center"]),
+                              solid_silhouette=solid_silhouette, bone_pile=pile)
     return AssemblyDesign(layout["title"], art, height, tuple(parts), feet, eyes, gesture,
-                          solid_silhouette=solid_silhouette)
+                          solid_silhouette=solid_silhouette, bone_pile=pile)
 
 
 def outline_distance_sq(point, loop):
@@ -340,16 +368,28 @@ class WorkbenchView:
             self.step_part(1)
         return True
 
+    def pile_bone_at(self, point):
+        for bone in reversed(self.design.bone_pile):
+            index = bone.index
+            if (self.part_available(index) and self.dragging != index
+                    and bone.contains(self.design.parts[index], point)):
+                return index
+        return None
+
     def grab_part(self, point):
         if self.dragging is not None or self.gesture_start is not None:
             return False
-        for index, part in enumerate(self.design.parts):
-            if self.part_available(index) and part.tray.contains(point):
-                self.select_part(index)
-                self.pointer = point
-                self.dragging = index
-                return True
-        return False
+        if self.design.bone_pile:
+            index = self.pile_bone_at(point)
+        else:
+            index = next((index for index, part in enumerate(self.design.parts)
+                          if self.part_available(index) and part.tray.contains(point)), None)
+        if index is None:
+            return False
+        self.select_part(index)
+        self.pointer = point
+        self.dragging = index
+        return True
 
     def drop_part(self, point, now=0):
         index = self.dragging
@@ -363,7 +403,10 @@ class WorkbenchView:
             position, angle = drag_pose(part, point, None if self.design.solid_silhouette else distance)
             self.snaps[index] = BoneSnap(now, position, angle)
             return self.fit_selected(now)
-        self.missed_slot = not part.tray.contains(point)
+        if self.design.bone_pile:
+            self.missed_slot = self.pile_bone_at(point) is None
+        else:
+            self.missed_slot = not part.tray.contains(point)
         return False if self.missed_slot else None
 
     @classmethod
@@ -617,6 +660,20 @@ def draw_finished_guard(view, design, elapsed):
                     angle=.12, opacity=progress)
 
 
+def draw_bone_pile(view, session):
+    if not any(session.part_available(bone.index) and session.dragging != bone.index
+               for bone in session.design.bone_pile):
+        return
+    hovered = session.pile_bone_at(session.pointer) if session.pointer is not None and session.dragging is None else None
+    with alpha_blend():
+        radial_layer(390, 189, 223, 56, (8, 7, 9), 182)
+    for bone in session.design.bone_pile:
+        if session.part_available(bone.index) and session.dragging != bone.index:
+            tint = None if hovered == bone.index else (206, 199, 192)
+            draw_part(view, session.design.parts[bone.index], bone.center, scale=bone.scale,
+                      angle=bone.angle, tint=tint)
+
+
 def draw_assembly(view, session, now):
     design = session.design
     parts = design.parts
@@ -646,6 +703,8 @@ def draw_assembly(view, session, now):
                     p.draw_circle(x, y, 5, *color, 216)
                     p.draw_circle(x, y, 2, *color, 216, filled=True)
 
+        if design.bone_pile:
+            continue
         left, bottom, right, top = part.tray.bounds
         x = (left + right) // 2
         hovered = available and session.pointer is not None and part.tray.contains(session.pointer)
@@ -662,6 +721,8 @@ def draw_assembly(view, session, now):
         label = f"{part.label} 장착" if fitted else part.tray.label
         view.centered(x, bottom + 21, label, 18, margin if fitted or focused else INK)
 
+    if design.bone_pile:
+        draw_bone_pile(view, session)
     draw_awake_eyes(session, now, crouch)
     if session.dragging is None:
         draw_gesture_hint(view, session, now)
@@ -669,7 +730,8 @@ def draw_assembly(view, session, now):
         part = parts[session.dragging]
         snapped = match == session.dragging
         point, angle = drag_pose(part, session.pointer, distance if snapped else None)
-        stroke_outline(part, TEAL if snapped else GOLD, 172, point, angle=angle)
+        if not design.bone_pile:
+            stroke_outline(part, TEAL if snapped else GOLD, 172, point, angle=angle)
         draw_part(view, part, point, angle=angle)
 
 
@@ -723,7 +785,7 @@ def draw_workbench_view(view, game, session):
         hint = "해골이 몸을 낮춰 발을 디디고 있어요."
     elif design.solid_silhouette:
         hint = ("뼈의 모양이 실루엣에 맞는 자리를 찾아보세요." if session.missed_slot else
-                "양옆의 뼈를 실루엣에 맞춰 끼워 보세요.")
+                "바닥의 뼈를 집어 실루엣에 맞춰 끼워 보세요.")
     elif session.missed_slot:
         part = design.parts[session.selected]
         hint = f"{part.tray.label} 부품을 '{part.label}' 윤곽 가까이 놓으세요."
@@ -734,8 +796,12 @@ def draw_workbench_view(view, game, session):
         hint = ("왼팔을 먼저 끼워 몸통 자리를 열어 주세요."
                 if design.gesture is not None and design.gesture.blocks is not None and session.gesture_done is None
                 else "양옆의 뼈를 집어 모양이 맞는 윤곽 가까이 끌어다 놓으세요.")
-    controls = ("E  추가 조작" if session.gesture_ready(now) else "← / →  부품 선택    ·    E  끼우기"
-                if not session.assembly_ready else "조합 작업")
+    if session.gesture_ready(now):
+        controls = "E  추가 조작"
+    elif session.assembly_ready:
+        controls = "조합 작업"
+    else:
+        controls = "마우스 드래그" if design.bone_pile else "← / →  부품 선택    ·    E  끼우기"
     view.text(56, 91, controls, 18, MUTED)
     view.text(56, 53, hint, 22, TEAL)
     if session.assembly_ready:

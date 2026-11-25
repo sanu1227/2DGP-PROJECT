@@ -9,7 +9,7 @@ from game.model import Game
 from game.play_effects import WorkFeedback
 from game.seals import inspection_rooms
 from game.workbench_view import (
-    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, CHEST, GESTURE_SECONDS, SNAP_MARGIN, SNAP_SECONDS,
+    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, CHEST, GESTURE_SECONDS, LEFT_LEG, RIGHT_ARM, SNAP_MARGIN, SNAP_SECONDS,
     WorkbenchView, assembly_design, socket_at,
 )
 
@@ -17,6 +17,13 @@ from game.workbench_view import (
 def center(button):
     left, bottom, right, top = button.bounds
     return (left + right) // 2, (bottom + top) // 2
+
+
+PILE_PICK_POINTS = ((348, 193), (428, 241), (276, 233), (500, 193), (432, 173), (360, 265))
+
+
+def pickup_point(session, index):
+    return PILE_PICK_POINTS[index] if session.design.bone_pile else center(session.design.parts[index].tray)
 
 
 class FirstPersonWorkbenchTests(unittest.TestCase):
@@ -87,7 +94,7 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
                         self.assertTrue(session.complete_gesture(1))
                     part = design.parts[index]
                     self.assertTrue((ART_ROOT / part.image_path).is_file(), part.image_path)
-                    self.assertTrue(session.grab_part(center(part.tray)))
+                    self.assertTrue(session.grab_part(pickup_point(session, index)))
                     self.assertTrue(session.drop_part(part.anchor))
                 if design.gesture and session.gesture_done is None:
                     self.assertTrue(session.complete_gesture(1))
@@ -123,13 +130,28 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
                   if level.first_person_assembly and assembly_design(level.id).solid_silhouette]
         self.assertEqual(stages, ["stage_02"])
 
+    def test_pile_grabs_the_top_visible_bone_at_an_overlap(self):
+        levels = inspection_rooms(blueprint_rooms(load_levels()))
+        self.assertEqual([level.id for level in levels if level.first_person_assembly
+                          and assembly_design(level.id).bone_pile], ["stage_02"])
+        session = WorkbenchView(self.bench, self.design)
+        for index, point in enumerate(PILE_PICK_POINTS):
+            self.assertEqual(session.pile_bone_at(point), index)
+        self.assertFalse(session.grab_part((180, 180)))
+        overlap = (420, 141)
+        self.assertTrue(session.grab_part(overlap))
+        self.assertEqual(session.dragging, RIGHT_ARM)
+        self.assertEqual(session.pile_bone_at(overlap), LEFT_LEG)
+        self.assertIsNone(session.drop_part(overlap))
+        self.assertEqual(session.pile_bone_at(overlap), RIGHT_ARM)
+
     def test_only_matching_slot_accepts_a_dragged_part(self):
         parts = self.design.parts
         view = WorkbenchView(self.bench, self.design)
         self.assertIsNone(view.drop_part(parts[0].anchor))
         for index, part in reversed(tuple(enumerate(parts))):
             with self.subTest(part=part.tray.action):
-                source = center(part.tray)
+                source = pickup_point(view, index)
                 for other in parts:
                     if other is part:
                         continue
@@ -142,7 +164,7 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
                 self.assertTrue(view.drop_part(part.anchor))
                 self.assertEqual(view.fitted, set(range(index, len(parts))))
                 self.assertFalse(view.missed_slot)
-                self.assertFalse(view.grab_part(source))
+                self.assertNotEqual(view.pile_bone_at(source), index)
 
     def test_assembly_button_unlocks_after_all_body_parts_are_fitted(self):
         game = self.game
@@ -184,7 +206,7 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         game.state.carrying = None
         view = WorkbenchView.open(game, self.bench)
         view.fitted.update(range(1, len(parts)))
-        self.assertTrue(view.grab_part(center(part.tray)))
+        self.assertTrue(view.grab_part(pickup_point(view, 0)))
         self.assertTrue(view.drop_part(near, 1))
         snap = view.snaps[0]
         self.assertNotEqual(snap.point, part.anchor)

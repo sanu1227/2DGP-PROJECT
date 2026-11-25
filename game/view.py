@@ -1945,7 +1945,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             if workbench.can_fit(game, now):
                 if workbench.complete_gesture(now):
                     view.audio.cue("bone_drop", now + .17, gain=.89)
-                elif workbench.fit_selected(now):
+                elif not workbench.design.bone_pile and workbench.fit_selected(now):
                     view.audio.play_ui("ui_confirm")
                 return
             previous = game.state
@@ -2132,7 +2132,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             screen_changed = True
                         elif event.key in (p.SDLK_e, p.SDLK_SPACE):
                             confirm_workbench()
-                        elif event.key in (p.SDLK_LEFT, p.SDLK_RIGHT) and workbench.can_fit(game, view.now()):
+                        elif (event.key in (p.SDLK_LEFT, p.SDLK_RIGHT) and not workbench.design.bone_pile
+                              and workbench.can_fit(game, view.now())):
                             workbench.step_part(-1 if event.key == p.SDLK_LEFT else 1)
                 elif drain_repair is not None:
                     if event.type == p.SDL_KEYDOWN:

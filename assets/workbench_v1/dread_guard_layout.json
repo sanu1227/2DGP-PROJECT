@@ -3,6 +3,14 @@
   "title": "왕실 수문장",
   "display_height": 503,
   "solid_silhouette": true,
+  "bone_pile": {
+    "right_leg": [371,268,1.42,0.91],
+    "chest": [419,231,-1.46,0.78],
+    "left_leg": [403,181,-1.36,0.94],
+    "left_arm": [296,225,0.93,0.88],
+    "right_arm": [488,197,-1.31,0.92],
+    "head": [343,199,0.52,0.94]
+  },
   "coordinates": "Regions, joint, and center are source pixels. Outlines are game pixels relative to center, y up.",
   "equipment": {"blade_hand":[196,582],"blade_pivot":[0.50,0.136],"shield_center":[713,558]},
   "feet": {"left_leg":[205,1005],"right_leg":[720,1005]},
