@@ -495,8 +495,12 @@ class BlueprintEditor:
                 x = 80 + view.text_width(trap_hint, 22)
                 box((x - 5, 99, x + 5, 109), TEAL, filled=False)
                 view.text(x + 14, 104, "벽 속 도선 통로", 22, TEAL)
-        help_text = ("방에서 확인한 구역이 도면에 남아요." if self.section
-                     else "연필을 눌러 발판과 문을 이어요.")
+        if self.section:
+            help_text = "방에서 확인한 구역이 도면에 남아요."
+        elif game.level.id == "stage_01" and game.level.wall_conduits:
+            help_text = "발판에서 청록색 사각형을 거쳐 문까지 이어요."
+        else:
+            help_text = "연필을 눌러 발판과 문을 이어요."
         view.text(42, 72, help_text, 22, INK)
         view.text(42, 38, "기존 선에서 이어 그리면 일부 수정  ·  지우개 또는 우클릭으로 삭제", 18, MUTED)
         self.draw_buttons(view)

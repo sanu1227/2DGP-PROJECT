@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import Wire, load_levels
@@ -38,8 +39,8 @@ class PlayAudioTests(unittest.TestCase):
         self.audio.tick(now, self.game.state.player, lambda pos: pos)
 
     def test_blocked_circuit_waits_for_weight_and_clear_path(self):
-        game = self.game
         wire = Wire(WORKSHOP_EXIT)
+        game = self.game = Game(replace(self.game.level, wire_limit=wire.length))
         previous = game.state
         self.assertTrue(game.apply_wiring((wire,)))
         self.changed(previous, 1)

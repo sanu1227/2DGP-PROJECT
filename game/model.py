@@ -1,7 +1,7 @@
 """화면이나 실시간 프레임에 의존하지 않는 한 칸 단위 퍼즐."""
 
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from game.levels import DIRECTIONS, Level, Pos, Wire, neighbors
 from game.magic import MIRROR_DIRECTIONS, MIRROR_LABELS
@@ -418,6 +418,10 @@ class Game:
                 return None, blocker
             if any(pos in state.items for pos in self.level.traps):
                 return None, "함정 위의 물건을 먼저 치우세요."
+            if self.level.id == "stage_01" and self.level.paint_gates:
+                activated = replace(state, active=True)
+                if not any(self.gate_status(gate, activated) == "open" for gate in self.level.paint_gates):
+                    return None, "B로 청록색 통로를 배선해 출구 문을 먼저 여세요."
             return "activate", "E: 모든 함정 가동"
         if pos == self.level.exit:
             return None, "복구를 마친 뒤 빈손으로 돌아오세요."

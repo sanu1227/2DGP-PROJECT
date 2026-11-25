@@ -17,6 +17,7 @@ from game.mechanics import fixed_devices, trace_magic, wire_obstructions
 from game.model import Game
 from game.navigation import find_path
 from game.play_menu import PlayMenu
+from game.seals import inspection_rooms, inspection_status
 from game.tutorial import device_introductions, first_room_hint
 from tests.solutions import SOLUTIONS
 from tools.solve_levels import key
@@ -24,6 +25,7 @@ from tools.solve_levels import key
 
 WORKSHOP_EXIT = ((5, 3), (4, 3), (3, 3), (2, 3), (2, 4), (2, 5), (3, 5), (4, 5))
 WORKSHOP_BYPASS = ((5, 3), (4, 3), (4, 4), (4, 5))
+WORKSHOP_ACTIVATION = 21
 STORAGE = ((2, 2), (2, 3), (3, 3), (4, 3), (5, 3))
 OSSUARY_EXIT = ((2, 2), (2, 3), (2, 4), (2, 5), (2, 6))
 LOWER_SUPPLIES = ((2, 4), (2, 5), (3, 5), (4, 5), (5, 5))
@@ -49,7 +51,7 @@ VAULT_LOCKER = ((2, 4), (3, 4), (4, 4), (4, 5), (4, 6), (3, 6))
 VAULT_EXIT = ((7, 2), (7, 3), (7, 4), (7, 5), (8, 5), (9, 5), (9, 6))
 
 WIRING_TURNS = {
-    "stage_01": {24: (WORKSHOP_BYPASS,)},
+    "stage_01": {WORKSHOP_ACTIVATION: (WORKSHOP_BYPASS,)},
     "stage_02": {16: (STORAGE,), 41: (OSSUARY_EXIT,)},
     "stage_03": {12: (LOWER_SUPPLIES,), 45: (UPPER_SUPPLIES,), CRYPT_ACTIVATION: (LOWER_BYPASS,)},
     "stage_04": {
@@ -213,12 +215,12 @@ class BlueprintTests(unittest.TestCase):
     def test_close_after_first_stroke_starts_from_full_sheet_and_locks_input(self):
         game = Game(self.levels[0])
         editor = BlueprintEditor(game)
-        self.draw(editor, game, WORKSHOP_EXIT)
+        self.draw(editor, game, WORKSHOP_BYPASS)
         editor.begin_close("apply")
         closing = editor.closing
         self.assertEqual(closing.sheet, PAPER_BOUNDS)
-        self.mouse(editor, game, WORKSHOP_EXIT[0], p.SDL_MOUSEBUTTONDOWN, p.SDL_BUTTON_RIGHT)
-        self.assertEqual(editor.wires, (Wire(WORKSHOP_EXIT),))
+        self.mouse(editor, game, WORKSHOP_BYPASS[0], p.SDL_MOUSEBUTTONDOWN, p.SDL_BUTTON_RIGHT)
+        self.assertEqual(editor.wires, (Wire(WORKSHOP_BYPASS),))
         with patch("game.blueprint_editor.perf_counter", return_value=closing.began + closing.duration / 2):
             self.assertIsNone(editor.closing_result())
         with patch("game.blueprint_editor.perf_counter", return_value=closing.began + closing.duration):
@@ -365,7 +367,7 @@ class BlueprintTests(unittest.TestCase):
         self.assertEqual(game.state.wires, (Wire(STORAGE),))
 
     def test_early_rooms_require_both_a_rubble_push_and_applied_wiring(self):
-        for level, route in zip(self.levels[:3], (WORKSHOP_EXIT, STORAGE, LOWER_SUPPLIES), strict=True):
+        for level, route in zip(self.levels[:3], (WORKSHOP_BYPASS, STORAGE, LOWER_SUPPLIES), strict=True):
             with self.subTest(room=level.id):
                 game = Game(level)
                 plate, gate = route[0], route[-1]
@@ -387,16 +389,43 @@ class BlueprintTests(unittest.TestCase):
                 self.assertTrue(game.plate_pressed(plate))
                 self.assertFalse(game.walkable(gate))
 
+    def test_first_room_only_accepts_safe_return_wire_before_activation(self):
+        game = Game(inspection_rooms(self.levels)[0], keep_history=False)
+        actions = blueprint_actions(game.level.id)
+        for action in actions[:WORKSHOP_ACTIVATION - 1]:
+            self.assertTrue(game.act(action), game.message)
+            if inspection_status(game, "down")[0]:
+                self.assertTrue(game.restore_seal("down"), game.message)
+        self.assertTrue(game.state.seal_restored)
+        self.assertFalse(game.act("interact"))
+        self.assertIn("출구 문을 먼저", game.message)
+        editor = BlueprintEditor(game)
+        self.draw(editor, game, WORKSHOP_EXIT)
+        self.assertIn("도선 7/3칸", editor.notice)
+        self.assertEqual(editor.wires, ())
+
+        self.connect(game, WORKSHOP_BYPASS)
+        gate = WORKSHOP_EXIT[-1]
+        self.assertEqual(game.gate_status(gate), "open")
+        self.assertFalse(game.walkable((4, 4)))
+        self.assertTrue(game.act("interact"), game.message)
+        self.assertTrue(game.state.active)
+        self.assertEqual(game.gate_status(gate), "open")
+        for action in actions[WORKSHOP_ACTIVATION:]:
+            self.assertTrue(game.act(action), game.message)
+        self.assertTrue(game.state.cleared)
+
     def test_activated_trap_cuts_existing_wire_and_editor_can_route_around_it(self):
-        level = self.levels[0]
+        level = self.levels[2]
         game = Game(level)
         actions = blueprint_actions(level.id)
-        for action in actions[:20]:
+        for turn, action in enumerate(actions[:CRYPT_ACTIVATION - 1], 1):
+            if routes := WIRING_TURNS[level.id].get(turn):
+                self.connect(game, *routes)
             self.assertTrue(game.act(action), game.message)
         self.assertEqual(game.state.installed, level.traps)
-        self.connect(game, WORKSHOP_EXIT)
-        gate = WORKSHOP_EXIT[-1]
-        trap = next(iter(level.traps))
+        gate = UPPER_SUPPLIES[-1]
+        trap, = level.traps.intersection(UPPER_SUPPLIES)
         self.assertEqual(game.gate_status(gate), "open")
         before = game.state
         self.assertTrue(game.act("interact"))
@@ -409,13 +438,12 @@ class BlueprintTests(unittest.TestCase):
         self.assertEqual(feedback.blocked_at, {trap: 1.0})
 
         editor = BlueprintEditor(game)
-        self.draw(editor, game, (WORKSHOP_EXIT[3], trap))
+        self.draw(editor, game, (UPPER_SUPPLIES[4], trap))
         self.assertIn("가동된 함정", editor.notice)
         self.assertEqual(editor.wires, before.wires)
-        self.connect(game, WORKSHOP_BYPASS)
-        self.assertEqual(game.gate_status(gate), "open")
-        self.assertFalse(game.walkable((4, 4)))
-        for action in actions[21:]:
+        self.connect(game, LOWER_BYPASS)
+        self.assertEqual(game.gate_status(LOWER_BYPASS[-1]), "open")
+        for action in actions[CRYPT_ACTIVATION:]:
             self.assertTrue(game.act(action), game.message)
         self.assertTrue(game.state.cleared)
 

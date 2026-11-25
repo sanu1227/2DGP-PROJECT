@@ -100,10 +100,10 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
                       (9, 7): (11, 9), (9, 6): (10, 7), (8, 7): (8, 9)}),
     }
     rooms = {
-        "stage_01": dict(plates=((5, 3),), doors=((4, 5),), budget=7, rubble=((3, 3),),
+        "stage_01": dict(plates=((5, 3),), doors=((4, 5),), budget=3, rubble=((3, 3),),
                          walls=((1, 2), (3, 2), (4, 2), (5, 2), (1, 4), (3, 4), (4, 4)),
                          conduits=((4, 4),),
-                         hint="잔해를 발판 위로 밀고 도면에서 문에 연결하세요."),
+                         hint="잔해를 발판 위로 밀고 도면의 청록색 사각형을 거쳐 문에 연결하세요."),
         "stage_02": dict(plates=((2, 2),), doors=((5, 3), (2, 6)), budget=6,
                          rubble=((2, 3),), walls=((1, 5), (5, 4), (6, 4), (7, 4), (5, 5)),
                          hint="같은 발판으로 창고를 열고, 복구를 마치면 출구 쪽 문으로 배선을 옮기세요."),

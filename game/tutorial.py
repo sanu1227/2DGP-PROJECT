@@ -133,7 +133,7 @@ def routing_lesson(level: Level) -> DeviceLesson:
     elif len(level.paint_gates) > 1:
         lines.append("기존 선에서 다른 문까지 드래그하면 그 뒤쪽 연결이 바뀌어요.")
     if level.wall_conduits:
-        lines.append("도선 통로로 가동된 함정을 피해서 선을 이을 수 있어요.")
+        lines.append("청록색 사각형은 함정을 피할 수 있는 벽 속 도선 통로예요.")
     return DeviceLesson("routed_wiring", "이 방의 배선 조건", "\n".join(lines), min(level.paint_plates))
 
 
@@ -158,6 +158,9 @@ def first_room_hint(game: Game) -> TutorialHint | None:
         return TutorialHint(5, "첫 복구 완료!", "E / Space로 다음 방에 입장하세요.",
                             None, complete=True)
     if state.active:
+        if not game.blueprint_complete(state):
+            return TutorialHint(5, "출구 배선 복구", "B로 도면을 열고 청록색 통로를\n거쳐 발판과 문을 이으세요.",
+                                None, persistent=True)
         return TutorialHint(5, "빈손으로 출구 복귀", "가동된 함정을 피해 출구로 가세요.",
                             level.exit, "출구로 이동")
     if level.paint_plates and not state.rubble.intersection(level.paint_plates):
@@ -172,7 +175,7 @@ def first_room_hint(game: Game) -> TutorialHint | None:
                                 "문양이 이어지면 E로 복구하세요.", target, "F 점검", persistent=True)
         target = min(level.levers)
         if level.paint_plates and not state.wires:
-            return TutorialHint(4, "발판과 문 연결", "B로 도면 열기\n발판과 문을 잇고 Enter",
+            return TutorialHint(4, "발판과 문 연결", "B로 도면 열기\n청록색 통로로 발판과 문 잇기",
                                 None, persistent=True)
         instruction = ("E로 가동. 가동하면 통과 불가."
                        if state.player in level.levers else
