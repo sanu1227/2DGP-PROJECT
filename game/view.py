@@ -2081,7 +2081,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         elif event.key in (p.SDLK_e, p.SDLK_SPACE):
                             confirm_workbench()
                         elif event.key in (p.SDLK_LEFT, p.SDLK_RIGHT) and workbench.can_fit(game, view.now()):
-                            workbench.select_part(0 if event.key == p.SDLK_LEFT else 1)
+                            workbench.step_part(-1 if event.key == p.SDLK_LEFT else 1)
                 elif seal_look is not None:
                     if event.type == p.SDL_MOUSEMOTION:
                         seal_look.move_pointer((event.x, HEIGHT - 1 - event.y))

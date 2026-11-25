@@ -10,6 +10,11 @@ from game.seals import inspection_rooms
 from game.workbench_view import ASSEMBLE_BUTTON, PARTS, WorkbenchView, pads
 
 
+def center(button):
+    left, bottom, right, top = button.bounds
+    return (left + right) // 2, (bottom + top) // 2
+
+
 class FirstPersonWorkbenchTests(unittest.TestCase):
     def setUp(self):
         self.game = Game(inspection_rooms(blueprint_rooms(load_levels()))[1])
@@ -54,22 +59,26 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         self.assertTrue(view.clicked_action(game, positions[1]))
 
     def test_only_matching_slot_accepts_a_dragged_part(self):
-        skull, shield = PARTS
         view = WorkbenchView.open(self.game.state.player, self.bench)
-        self.assertIsNone(view.drop_part(skull.anchor))
-        self.assertTrue(view.grab_part((580, 306)))
-        self.assertFalse(view.fit_selected())
-        self.assertFalse(view.drop_part(shield.anchor))
-        self.assertTrue(view.missed_slot)
-        self.assertFalse(view.fitted)
-        self.assertIsNone(view.dragging)
-        self.assertTrue(view.grab_part((580, 306)))
-        self.assertTrue(view.drop_part(skull.anchor))
-        self.assertEqual(view.fitted, {0})
-        self.assertFalse(view.missed_slot)
-        self.assertFalse(view.grab_part((580, 306)))
+        self.assertIsNone(view.drop_part(PARTS[0].anchor))
+        for index, part in reversed(tuple(enumerate(PARTS))):
+            with self.subTest(part=part.tray.action):
+                source = center(part.tray)
+                for other in PARTS:
+                    if other is part:
+                        continue
+                    self.assertTrue(view.grab_part(source))
+                    self.assertFalse(view.fit_selected())
+                    self.assertFalse(view.drop_part(other.anchor))
+                    self.assertTrue(view.missed_slot)
+                    self.assertNotIn(index, view.fitted)
+                self.assertTrue(view.grab_part(source))
+                self.assertTrue(view.drop_part(part.anchor))
+                self.assertEqual(view.fitted, set(range(index, len(PARTS))))
+                self.assertFalse(view.missed_slot)
+                self.assertFalse(view.grab_part(source))
 
-    def test_assembly_button_unlocks_after_both_parts_are_fitted(self):
+    def test_assembly_button_unlocks_after_all_body_parts_are_fitted(self):
         game = self.game
         self.assertTrue(game.act_at_workbench(self.bench))
         game.state.carrying = "bone"
@@ -79,15 +88,19 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         self.assertFalse(view.can_fit(game, 0))
         self.assertTrue(view.can_fit(game, 1))
 
-        left, bottom, right, top = ASSEMBLE_BUTTON.bounds
-        button = ((left + right) // 2, (bottom + top) // 2)
+        button = center(ASSEMBLE_BUTTON)
         self.assertFalse(view.clicked_action(game, button))
-        view.select_part(1)
+        last_part = len(PARTS) - 1
+        view.step_part(-1)
+        self.assertEqual(view.selected, last_part)
         self.assertTrue(view.fit_selected())
-        self.assertEqual(view.fitted, {1})
+        self.assertEqual(view.fitted, {last_part})
         self.assertEqual(view.selected, 0)
-        self.assertFalse(view.clicked_action(game, button))
-        self.assertTrue(view.fit_selected())
+        view.step_part(-1)
+        self.assertEqual(view.selected, last_part - 1)
+        for _ in range(last_part):
+            self.assertFalse(view.clicked_action(game, button))
+            self.assertTrue(view.fit_selected())
         self.assertFalse(view.fit_selected())
         self.assertTrue(view.clicked_action(game, button))
         self.assertEqual((game.state.moves, game.state.carrying, game.state.bench_bones),
