@@ -601,13 +601,13 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     details = {pos: (label, color) for pos, (_, label, color) in entries.items()}
     if level.sources:
         details.update({pos: ("차광 블록", GOLD) for pos in rubble})
-    visible_markers = None
+    visible_markers = visible
     if late_room:
         x, y = state.player
         visible_markers = revealed | {(x + dx, y + dy) for dx in range(-2, 3)
                                        for dy in range(-2, 3) if abs(dx) + abs(dy) <= 2}
-    if section:
-        visible_markers &= section.floor
+        if visible is not None:
+            visible_markers &= visible
     view.interaction_markers(game, board, visible=visible_markers)
     draw_device_links(board, links, focused, hovered, show_resting=not late_room,
                       visible=section.floor if section else None)

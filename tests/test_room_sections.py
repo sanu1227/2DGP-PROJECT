@@ -19,12 +19,13 @@ class RoomSectionTests(TestCase):
 
     def test_every_floor_has_a_room_and_rooms_share_only_real_doorways(self):
         expected = (
+            (5, {(4, 3), (3, 4), (5, 5), (8, 5)}),
             (5, {(7, 4), (5, 4), (3, 6), (5, 7)}),
             (5, {(4, 6), (7, 2), (8, 7), (2, 8)}),
             (4, {(4, 3), (3, 6), (8, 5)}),
             (4, {(6, 3), (7, 5), (6, 7)}),
         )
-        for level, (count, thresholds) in zip(self.levels[4:], expected):
+        for level, (count, thresholds) in zip(self.levels[3:], expected):
             with self.subTest(stage=level.id):
                 rooms = self.sections_for(level)
                 floor = {(x, y) for y in range(level.height) for x in range(level.width)} - level.walls
@@ -53,10 +54,12 @@ class RoomSectionTests(TestCase):
             self.assertEqual(room.floor & devices, visible)
             self.assertLessEqual(room.walls, self.palace.walls)
             self.assertTrue(room.walls.isdisjoint(room.floor))
-        self.assertIsNone(room_section(self.levels[3], self.levels[3].start))
+        self.assertIsNone(room_section(self.levels[2], self.levels[2].start))
 
     def test_next_puzzle_devices_stay_outside_the_current_area(self):
         checks = (
+            (self.levels[3], (1, 1), {(2, 4), (3, 4), (4, 3)}, {(5, 2), (4, 8), (11, 6)}),
+            (self.levels[3], (3, 6), {(3, 5), (5, 5), (4, 8)}, {(5, 2), (6, 6), (11, 6)}),
             (self.levels[4], (6, 4), {(5, 3), (5, 4), (6, 3), (6, 5), (7, 3), (7, 4)},
              {(3, 2), (2, 1), (2, 5), (11, 4), (7, 6), (10, 6)}),
             (self.levels[4], (3, 3), {(3, 2), (2, 1), (2, 5)}, {(6, 3), (7, 3), (11, 4)}),
@@ -71,7 +74,7 @@ class RoomSectionTests(TestCase):
                 self.assertTrue(remote.isdisjoint(section.floor))
 
     def test_section_camera_maintains_the_same_tile_size(self):
-        for level in self.levels[4:]:
+        for level in self.levels[3:]:
             groups = set(self.sections_for(level).values())
             self.assertEqual(len({room.board.cell_size for room in groups}), 1)
             for room in groups:
