@@ -9,8 +9,8 @@ from game.model import Game
 from game.play_effects import WorkFeedback
 from game.seals import inspection_rooms
 from game.workbench_view import (
-    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, PARTS, SNAP_MARGIN, SNAP_SECONDS,
-    WorkbenchView, socket_at,
+    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, SNAP_MARGIN, SNAP_SECONDS,
+    WorkbenchView, assembly_design, socket_at,
 )
 
 
@@ -25,6 +25,7 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         self.game.state.player = (3, 5)
         self.game.state.carrying = "bone"
         self.bench = (4, 5)
+        self.design = assembly_design(self.game.level.id)
 
     def test_two_bundles_remain_at_the_table_until_assembly(self):
         game = self.game
@@ -68,19 +69,31 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         self.assertEqual(game.state.moves, 2)
 
     def test_every_assembly_stage_and_part_has_an_image(self):
+        guards = set()
         for level in inspection_rooms(blueprint_rooms(load_levels())):
-            if level.first_person_assembly:
+            if not level.first_person_assembly:
+                continue
+            with self.subTest(level=level.id):
                 self.assertTrue((ART_ROOT / ASSEMBLY_BACKDROPS / f"{level.id}.jpg").is_file(), level.id)
-        for part in PARTS:
-            self.assertTrue((ART_ROOT / part.image_path).is_file(), part.image_path)
+                design = assembly_design(level.id)
+                self.assertTrue((ART_ROOT / design.art).is_file(), design.art)
+                self.assertNotIn(design.art, guards)
+                guards.add(design.art)
+                session = WorkbenchView((0, 0), design)
+                for part in design.parts:
+                    self.assertTrue((ART_ROOT / part.image_path).is_file(), part.image_path)
+                    self.assertTrue(session.grab_part(center(part.tray)))
+                    self.assertTrue(session.drop_part(part.anchor))
+                self.assertTrue(session.assembly_ready)
 
     def test_only_matching_slot_accepts_a_dragged_part(self):
-        view = WorkbenchView(self.bench)
-        self.assertIsNone(view.drop_part(PARTS[0].anchor))
-        for index, part in reversed(tuple(enumerate(PARTS))):
+        parts = self.design.parts
+        view = WorkbenchView(self.bench, self.design)
+        self.assertIsNone(view.drop_part(parts[0].anchor))
+        for index, part in reversed(tuple(enumerate(parts))):
             with self.subTest(part=part.tray.action):
                 source = center(part.tray)
-                for other in PARTS:
+                for other in parts:
                     if other is part:
                         continue
                     self.assertTrue(view.grab_part(source))
@@ -90,7 +103,7 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
                     self.assertNotIn(index, view.fitted)
                 self.assertTrue(view.grab_part(source))
                 self.assertTrue(view.drop_part(part.anchor))
-                self.assertEqual(view.fitted, set(range(index, len(PARTS))))
+                self.assertEqual(view.fitted, set(range(index, len(parts))))
                 self.assertFalse(view.missed_slot)
                 self.assertFalse(view.grab_part(source))
 
@@ -103,7 +116,7 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
 
         button = center(ASSEMBLE_BUTTON)
         self.assertFalse(view.clicked_action(button))
-        last_part = len(PARTS) - 1
+        last_part = len(view.design.parts) - 1
         view.step_part(-1)
         self.assertEqual(view.selected, last_part)
         self.assertTrue(view.fit_selected())
@@ -120,19 +133,20 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
                          (2, None, {self.bench: 2}))
 
     def test_drop_snaps_from_outside_the_outline_and_settles_at_the_joint(self):
-        part = PARTS[0]
+        parts = self.design.parts
+        part = parts[0]
         x, y = max(part.contours[0], key=lambda vertex: vertex[1])
         near = (x, y + SNAP_MARGIN // 2)
         far = (x, y + SNAP_MARGIN + 1)
-        self.assertEqual(socket_at(near)[0], 0)
-        self.assertGreater(socket_at(near)[1], 0)
-        self.assertIsNone(socket_at(far)[0])
+        self.assertEqual(socket_at(near, parts)[0], 0)
+        self.assertGreater(socket_at(near, parts)[1], 0)
+        self.assertIsNone(socket_at(far, parts)[0])
 
         game = self.game
         game.state.bench_bones[self.bench] = 2
         game.state.carrying = None
         view = WorkbenchView.open(game, self.bench)
-        view.fitted.update(range(1, len(PARTS)))
+        view.fitted.update(range(1, len(parts)))
         self.assertTrue(view.grab_part(center(part.tray)))
         self.assertTrue(view.drop_part(near, 1))
         snap = view.snaps[0]

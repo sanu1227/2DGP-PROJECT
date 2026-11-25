@@ -1,7 +1,7 @@
 """돌바닥 위에 서는 해골 병사의 1인칭 조립."""
 
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cache, cached_property
 from json import loads
 from math import cos, pi, sin, tau
 
@@ -27,10 +27,7 @@ ASSEMBLY_BACKDROPS = "workbench_v1/assembly_backdrops"
 SUMMON_SECONDS = .52
 SNAP_SECONDS = .18
 SNAP_MARGIN = 24
-GUARD_LAYOUT = loads((ART_ROOT / "workbench_v1" / "dread_guard_layout.json").read_text(encoding="utf-8"))
-GUARD_ART_SIZE = GUARD_LAYOUT["art_size"]
 GUARD_FOOT = (WIDTH // 2, 248.47)
-GUARD_SIZE = GUARD_LAYOUT["display_height"]
 FLOOR_RINGS = tuple(
     tuple((GUARD_FOOT[0] + width * cos(i * tau / count), y + height * sin(i * tau / count))
           for i in range(count))
@@ -42,18 +39,12 @@ FLOOR_RINGS = tuple(
 class AssemblyPart:
     tray: Button
     label: str
-    joint: tuple[int, int]
-    region_center: tuple[float, float]
+    image_path: str
+    joint: tuple[float, float]
+    anchor: tuple[int, int]
+    image_scale: float
     outline: tuple[tuple[tuple[int, int], ...], ...]
-    tray_angle: float = 0
-
-    @property
-    def image_path(self):
-        return f"workbench_v1/assembly_parts/{self.tray.action}.png"
-
-    @cached_property
-    def anchor(self):
-        return tuple(round(value) for value in guard_point(*self.region_center))
+    tray_angle: float
 
     @cached_property
     def contours(self):
@@ -86,23 +77,63 @@ class AssemblyPart:
         return float("inf")
 
 
-def bone_part(index, key, label, socket_label, tray_angle=0):
-    x = 94 if index % 2 == 0 else WIDTH - 310
-    y = 620 - 197 * (index // 2)
-    layout = GUARD_LAYOUT["parts"][key]
-    outline = tuple(tuple(tuple(point) for point in loop) for loop in layout["outline"])
-    return AssemblyPart(Button(key, label, (x, y, x + 216, y + 138)),
-                        socket_label, tuple(layout["joint"]), tuple(layout["center"]), outline, tray_angle)
-
-
-PARTS = (
-    bone_part(0, "head", "두개골", "머리"),
-    bone_part(1, "chest", "몸통 뼈", "몸통", -pi / 2),
-    bone_part(2, "left_arm", "왼팔 뼈", "왼팔", -1.24),
-    bone_part(3, "right_arm", "오른팔 뼈", "오른팔", 1.30),
-    bone_part(4, "left_leg", "왼다리 뼈", "왼다리", -1.24),
-    bone_part(5, "right_leg", "오른다리 뼈", "오른다리", 1.23),
+PART_LABELS = (
+    ("head", "두개골", "머리", 0),
+    ("chest", "몸통 뼈", "몸통", -pi / 2),
+    ("left_arm", "왼팔 뼈", "왼팔", -1.24),
+    ("right_arm", "오른팔 뼈", "오른팔", 1.30),
+    ("left_leg", "왼다리 뼈", "왼다리", -1.24),
+    ("right_leg", "오른다리 뼈", "오른다리", 1.23),
 )
+
+
+@dataclass(frozen=True)
+class AssemblyDesign:
+    title: str
+    art: str
+    height: int
+    parts: tuple[AssemblyPart, ...]
+    feet: dict[str, tuple[float, float]]
+    blade_hand: tuple[float, float] | None = None
+    blade_pivot: tuple[float, float] | None = None
+    shield_center: tuple[float, float] | None = None
+
+
+@cache
+def assembly_design(stage_id):
+    if stage_id == "stage_02":
+        art = SOLDIER_ART
+        layout_path = "workbench_v1/dread_guard_layout.json"
+        part_dir = "workbench_v1/assembly_parts"
+    else:
+        part_dir = f"workbench_v1/guardians/{stage_id}"
+        art = f"{part_dir}/guard.png"
+        layout_path = f"{part_dir}/layout.json"
+    layout = loads((ART_ROOT / layout_path).read_text(encoding="utf-8"))
+    source_width, source_height = layout["art_size"]
+    height = layout["display_height"]
+    scale = height / source_height
+
+    def screen(point):
+        x, y = point
+        return GUARD_FOOT[0] + (x - source_width / 2) * scale, GUARD_FOOT[1] + (source_height - y) * scale
+
+    parts = []
+    for index, (key, label, socket_label, angle) in enumerate(PART_LABELS):
+        x = 94 if index % 2 == 0 else WIDTH - 310
+        y = 620 - 197 * (index // 2)
+        part = layout["parts"][key]
+        parts.append(AssemblyPart(
+            Button(key, label, (x, y, x + 216, y + 138)), socket_label, f"{part_dir}/{key}.png",
+            screen(part["joint"]), tuple(round(value) for value in screen(part["center"])), scale,
+            tuple(tuple(tuple(point) for point in loop) for loop in part["outline"]), angle,
+        ))
+    feet = {key: screen(point) for key, point in layout["feet"].items()}
+    equipment = layout.get("equipment")
+    if equipment:
+        return AssemblyDesign(layout["title"], art, height, tuple(parts), feet, screen(equipment["blade_hand"]),
+                              tuple(equipment["blade_pivot"]), screen(equipment["shield_center"]))
+    return AssemblyDesign(layout["title"], art, height, tuple(parts), feet)
 
 
 def outline_distance_sq(point, loop):
@@ -119,11 +150,11 @@ def outline_distance_sq(point, loop):
     return 0 if inside else nearest
 
 
-def socket_at(point):
+def socket_at(point, parts):
     x, y = point
     distance, _, index = min(
         (part.distance_to_socket(point), (x - part.anchor[0]) ** 2 + (y - part.anchor[1]) ** 2, index)
-        for index, part in enumerate(PARTS)
+        for index, part in enumerate(parts)
     )
     return (index, distance) if distance <= SNAP_MARGIN ** 2 else (None, distance)
 
@@ -151,6 +182,7 @@ class BoneSnap:
 @dataclass
 class WorkbenchView:
     target: Pos
+    design: AssemblyDesign
     pointer: tuple[int, int] | None = None
     return_at: float | None = None
     assembled_at: float | None = None
@@ -162,7 +194,7 @@ class WorkbenchView:
 
     @property
     def assembly_ready(self):
-        return len(self.fitted) == len(PARTS)
+        return len(self.fitted) == len(self.design.parts)
 
     def select_part(self, index):
         if self.dragging is None and index not in self.fitted:
@@ -172,8 +204,9 @@ class WorkbenchView:
     def step_part(self, direction):
         if self.dragging is not None:
             return
-        for offset in range(1, len(PARTS) + 1):
-            index = (self.selected + offset * direction) % len(PARTS)
+        count = len(self.design.parts)
+        for offset in range(1, count + 1):
+            index = (self.selected + offset * direction) % count
             if index not in self.fitted:
                 self.select_part(index)
                 return
@@ -190,7 +223,7 @@ class WorkbenchView:
     def grab_part(self, point):
         if self.dragging is not None:
             return False
-        for index, part in enumerate(PARTS):
+        for index, part in enumerate(self.design.parts):
             if index not in self.fitted and part.tray.contains(point):
                 self.select_part(index)
                 self.pointer = point
@@ -204,8 +237,8 @@ class WorkbenchView:
         if index is None:
             return None
         self.selected = index
-        part = PARTS[index]
-        match, distance = socket_at(point)
+        part = self.design.parts[index]
+        match, distance = socket_at(point, self.design.parts)
         if match == index:
             position, angle = drag_pose(part, point, distance)
             self.snaps[index] = BoneSnap(now, position, angle)
@@ -220,7 +253,7 @@ class WorkbenchView:
         if game.state.carrying == "bone" and not game.act_at_workbench(target):
             return None
         if game.state.bench_bones.get(target, 0) == 2 and game.workbench_target() == target:
-            return cls(target)
+            return cls(target, assembly_design(game.level.id))
         return None
 
     def can_confirm(self, game, now):
@@ -255,16 +288,9 @@ def draw_sprite(image, x, y, size, *, angle=0, opacity=1, stand=False, pivot=Non
             image.opacify(1)
 
 
-def guard_point(x, y):
-    width, height = GUARD_ART_SIZE
-    scale = GUARD_SIZE / height
-    return GUARD_FOOT[0] + (x - width / 2) * scale, GUARD_FOOT[1] + (height - y) * scale
-
-
 def draw_part(view, part, point=None, *, scale=1, angle=0, opacity=1, tint=None):
     image = view.field_art.image(part.image_path)
-    factor = scale * GUARD_SIZE / GUARD_ART_SIZE[1]
-    draw_sprite(image, *(point or part.anchor), max(image.w, image.h) * factor,
+    draw_sprite(image, *(point or part.anchor), max(image.w, image.h) * scale * part.image_scale,
                 angle=angle, opacity=opacity, tint=tint)
 
 
@@ -295,7 +321,7 @@ def draw_fitting_bone(view, part, snap, now):
     else:
         draw_part(view, part)
     if elapsed < SNAP_SECONDS + .18:
-        x, y = guard_point(*part.joint)
+        x, y = part.joint
         pulse = smooth(elapsed / .09) * (1 - smooth((elapsed - .09) / .27))
         with alpha_blend():
             radial_layer(x, y, 26, 24, TEAL, round(pulse * 92))
@@ -313,21 +339,21 @@ def draw_floor_marks(elapsed=None):
                     p.draw_line(*a, *b, *TEAL, round(43 + 112 * flash))
 
 
-def draw_finished_guard(view, elapsed):
+def draw_finished_guard(view, design, elapsed):
     progress = smooth(elapsed / SUMMON_SECONDS)
-    equipment = GUARD_LAYOUT["equipment"]
-    if progress > 0:
-        draw_sprite(view.field_art.image(SWORD_ART), *guard_point(*equipment["blade_hand"]), 282,
-                    angle=-.42, opacity=progress, pivot=equipment["blade_pivot"])
-    draw_sprite(view.field_art.image(SOLDIER_ART), *GUARD_FOOT, GUARD_SIZE, stand=True)
-    if progress > 0:
-        draw_sprite(view.field_art.image(SHIELD_ART), *guard_point(*equipment["shield_center"]), 217,
+    if progress > 0 and design.blade_hand:
+        draw_sprite(view.field_art.image(SWORD_ART), *design.blade_hand, 282,
+                    angle=-.42, opacity=progress, pivot=design.blade_pivot)
+    draw_sprite(view.field_art.image(design.art), *GUARD_FOOT, design.height, stand=True)
+    if progress > 0 and design.shield_center:
+        draw_sprite(view.field_art.image(SHIELD_ART), *design.shield_center, 217,
                     angle=.12, opacity=progress)
 
 
 def draw_assembly(view, session, now):
-    match, distance = socket_at(session.pointer) if session.dragging is not None else (None, None)
-    for index, part in enumerate(PARTS):
+    parts = session.design.parts
+    match, distance = socket_at(session.pointer, parts) if session.dragging is not None else (None, None)
+    for index, part in enumerate(parts):
         fitted = index in session.fitted
         held = session.dragging == index
         focused = not fitted and session.selected == index
@@ -339,7 +365,7 @@ def draw_assembly(view, session, now):
             draw_part(view, part, opacity=.70, tint=(86, 138, 114) if snapped else (36, 47, 53))
             stroke_outline(part, color, 229 if focused else 126)
             if held:
-                x, y = guard_point(*part.joint)
+                x, y = part.joint
                 with alpha_blend():
                     radial_layer(x, y, 27, 25, color, 74 if snapped else 32)
                     p.draw_circle(x, y, 5, *color, 216)
@@ -362,7 +388,7 @@ def draw_assembly(view, session, now):
         view.centered(x, bottom + 21, label, 18, margin if fitted or focused else INK)
 
     if session.dragging is not None:
-        part = PARTS[session.dragging]
+        part = parts[session.dragging]
         snapped = match == session.dragging
         point, angle = drag_pose(part, session.pointer, distance if snapped else None)
         stroke_outline(part, TEAL if snapped else GOLD, 172, point, angle=angle)
@@ -370,6 +396,7 @@ def draw_assembly(view, session, now):
 
 
 def draw_workbench_view(view, game, session):
+    design = session.design
     now = view.now()
     elapsed = None if session.assembled_at is None else now - session.assembled_at
     joining = elapsed is not None and elapsed < SUMMON_SECONDS
@@ -377,42 +404,42 @@ def draw_workbench_view(view, game, session):
     backdrop.draw(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT)
     with alpha_blend():
         radial_layer(*GUARD_FOOT, 222, 37, (10, 12, 14), 150)
-        for index, part in enumerate(PARTS):
-            foot = GUARD_LAYOUT["feet"].get(part.tray.action)
+        for index, part in enumerate(design.parts):
+            foot = design.feet.get(part.tray.action)
             if foot is not None and (elapsed is not None or index in session.fitted):
-                x, y = guard_point(*foot)
+                x, y = foot
                 radial_layer(x, y - 5, 49, 14, (6, 9, 10), 212)
     draw_floor_marks(elapsed)
     if elapsed is not None:
-        draw_finished_guard(view, elapsed)
+        draw_finished_guard(view, design, elapsed)
     else:
         draw_assembly(view, session, now)
 
     bevel((36, HEIGHT - 116, 363, HEIGHT - 30), PANEL, (124, 105, 75))
     view.text(56, HEIGHT - 53, "1인칭 작업", 18, GOLD)
-    view.text(56, HEIGHT - 90, "해골 병사 조립", 26, INK)
+    view.text(56, HEIGHT - 90, f"{design.title} 조립", 26, INK)
     bevel((WIDTH - 220, HEIGHT - 111, WIDTH - 36, HEIGHT - 30), PANEL, (124, 105, 75))
     if joining:
         title, value = "해골 병사", "조립 중"
     elif elapsed is not None:
         title, value = "조합 결과", "병사 완성"
     else:
-        title, value = "부품 고정", f"{len(session.fitted)} / {len(PARTS)}"
+        title, value = "부품 고정", f"{len(session.fitted)} / {len(design.parts)}"
     view.centered(WIDTH - 128, HEIGHT - 54, title, 18, MUTED)
     view.centered(WIDTH - 128, HEIGHT - 85, value, 26, TEAL)
 
     p.draw_rectangle(36, 28, WIDTH - 37, 119, *PANEL, filled=True)
     if joining:
-        hint = "장착한 뼈에 장비를 갖추고 있어요."
+        hint = "장착한 뼈에 마력을 넣고 있어요."
     elif elapsed is not None:
         hint = "해골 병사를 조합했어요. 초소까지 운반하세요."
     elif session.assembly_ready:
         hint = "뼈를 모두 끼웠어요. 병사 조합 버튼으로 완성하세요."
     elif session.missed_slot:
-        part = PARTS[session.selected]
+        part = design.parts[session.selected]
         hint = f"{part.tray.label} 부품을 '{part.label}' 윤곽 가까이 놓으세요."
     elif session.dragging is not None:
-        part = PARTS[session.dragging]
+        part = design.parts[session.dragging]
         hint = f"'{part.label}' 윤곽이 초록색으로 빛나면 놓으세요."
     else:
         hint = "양옆의 뼈를 집어 모양이 맞는 윤곽 가까이 끌어다 놓으세요."

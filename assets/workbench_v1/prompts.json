@@ -103,6 +103,55 @@
         213,
         640
       ]
+    },
+    "guardians/stage_04/guard.png": {
+      "prompt": "Create one isolated full body intimidating undead skeletal guardian for an original dark fantasy dungeon game, transparent true RGBA. The reference is for painted almost photoreal game sprite rendering and matte aged textures only. Exactly one complete skeleton with six separable main sections: full head, central torso with hips, separate viewer-left arm, separate viewer-right arm, separate viewer-left leg, separate viewer-right leg. Frontal almost orthographic camera, full front, a grounded wide pose, all toes and helmet fully in frame, no background or ground or cast shadow, no glow beyond silhouette, no text, no UI, no blood/gore. Keep both arms away from ribs and hip plates and legs apart, show a clear gap between each lower arm and torso, clear joints, hands in plain open or closed empty poses below waist, no weapons, no shield, no objects attached across body joints, no capes or trailing cloth. Tight portrait framing, whole skeleton visible, fills frame vertically. Old stone dungeon warm key and faint cool edge. Leave both feet at same ground level. Fine realistic detail, scary skull unmistakable, serious believable anatomy. Core design: brutally heavy dungeon jailer skeleton. Extremely broad and stocky, much lower center of gravity, massive angular black cast-iron pauldrons on both shoulders, dark red heat-weathered rivets and scratch marks, iron bars forming a short heavy head cage while skull face reads through center, thick weathered bone muzzle and cheeks, arc-shaped iron rib reinforcement, very thick caged forearm bracers and long brutal-looking closed gauntlets, heavy leg irons and thick plated boots with exposed bone toes. Sturdy stance heavier than the reference. Chain links only attached immediately around one wrist, no dangling chains. Bone and iron, no weapon.",
+      "reference_asset": "dread_guard.png",
+      "source_pixels": [
+        1184,
+        1328
+      ],
+      "runtime_pixels": [
+        799,
+        896
+      ],
+      "alpha_cleanup_prompt": "Edit this image for production as a transparent game sprite. Preserve the exact front-facing huge armored skeletal jailer, all helmet spikes, hands, shoulder armor, foot silhouette, rust-black iron, ivory bone details, position, full-body framing, and scale. Remove ALL brown/black haze, floor bounce, smoky atmosphere, shadows and backdrop around and between bones. Replace every pixel outside the physical figure, even under and between arms or legs, with genuinely empty transparent alpha. Full-space object cutout, crisp edge matte, no added effects, no editing visible skeleton anatomy or palette."
+    },
+    "guardians/stage_05/guard.png": {
+      "prompt": "Create one isolated full body intimidating undead skeletal guardian for an original dark fantasy dungeon game, transparent true RGBA. The reference is for painted almost photoreal game sprite rendering and matte aged textures only. Exactly one complete skeleton with six separable main sections: full head, central torso with hips, separate viewer-left arm, separate viewer-right arm, separate viewer-left leg, separate viewer-right leg. Frontal almost orthographic camera, full front, a grounded wide pose, all toes and helmet fully in frame, no background or ground or cast shadow, no glow beyond silhouette, no text, no UI, no blood/gore. Keep both arms away from ribs and hip plates and legs apart, show a clear gap between each lower arm and torso, clear joints, hands in plain open or closed empty poses below waist, no weapons, no shield, no objects attached across body joints, no capes or trailing cloth. Tight portrait framing, whole skeleton visible, fills frame vertically. Old stone dungeon warm key and faint cool edge. Leave both feet at same ground level. Fine realistic detail, scary skull unmistakable, serious believable anatomy. Core design: unsettling skeleton of a drowned sluice keeper. Slightly hunched forward at upper ribcage with slightly bent knees and low center of gravity, unique lanky shoulders and longer arms with claw-like bony hands, sturdy widely planted exposed skeleton toes. Old irregular verdigris copper pressure plating around forearms and shoulders, weathered gray dirty ivory, stray patches of moss safely attached to plates, a bronze porthole-like open metal diving harness encircling the head with exposed skull face and black eye sockets, narrow ridged rib ring around waist and rib cage, moss and water patina. Never let straps or hoses connect separated main sections. Keep pose non-overlapping, no water droplet ribbon or effects beyond silhouette.",
+      "reference_asset": "dread_guard.png",
+      "source_pixels": [
+        1182,
+        1330
+      ],
+      "runtime_pixels": [
+        796,
+        896
+      ]
+    },
+    "guardians/stage_03/guard.png": {
+      "prompt": "Create one isolated full body intimidating undead skeletal guardian for an original dark fantasy dungeon game, transparent true RGBA. The reference is for painted almost photoreal game sprite rendering and matte aged textures only. Exactly one complete skeleton with six separable main sections: full head, central torso with hips, separate viewer-left arm, separate viewer-right arm, separate viewer-left leg, separate viewer-right leg. Frontal almost orthographic camera, full front, a grounded wide pose, all toes and helmet fully in frame, no background or ground or cast shadow, no glow beyond silhouette, no text, no UI, no blood/gore. Keep both arms away from ribs and hip plates and legs apart, show a clear gap between each lower arm and torso, clear joints, hands in plain open or closed empty poses below waist, no weapons, no shield, no objects attached across body joints, no capes or trailing cloth. Tight portrait framing, whole skeleton visible, fills frame vertically. Old stone dungeon warm key and faint cool edge. Leave both feet at same ground level. Fine realistic detail, scary skull unmistakable, serious believable anatomy. Core design: the gaunt skeletal keeper of a sealed spell library. Extremely tall lean, narrow ribs, sharp long thin arm and leg bones, upright severe posture with pinched shoulders, reduced pauldrons. Cracked pale yellow ivory and tarnished pewter splints on forearms, old blue ceramic shoulder rings close to shoulders, small slate-blue inset crystal pin in chest, thin brass prongs of an archivist's open crown framing an exposed skull, ink-dark jaw, weathered catalog tags attached tight to breast harness only. Tiny icy blue eyes down deep shadowed sockets. Ancient gothic relic, bone and pewter high clarity. Avoid voluminous pauldrons and cloth.",
+      "reference_asset": "dread_guard.png",
+      "source_pixels": [
+        1182,
+        1330
+      ],
+      "runtime_pixels": [
+        796,
+        896
+      ]
+    },
+    "guardians/stage_06/guard.png": {
+      "prompt": "Create one isolated full body intimidating undead skeletal guardian for an original dark fantasy dungeon game, transparent true RGBA. The reference is for painted almost photoreal game sprite rendering and matte aged textures only. Exactly one complete skeleton with six separable main sections: full head, central torso with hips, separate viewer-left arm, separate viewer-right arm, separate viewer-left leg, separate viewer-right leg. Frontal almost orthographic camera, full front, a grounded wide pose, all toes and helmet fully in frame, no background or ground or cast shadow, no glow beyond silhouette, no text, no UI, no blood/gore. Keep both arms away from ribs and hip plates and legs apart, show a clear gap between each lower arm and torso, clear joints, hands in plain open or closed empty poses below waist, no weapons, no shield, no objects attached across body joints, no capes or trailing cloth. Tight portrait framing, whole skeleton visible, fills frame vertically. Old stone dungeon warm key and faint cool edge. Leave both feet at same ground level. Fine realistic detail, scary skull unmistakable, serious believable anatomy. Core design: tall menacing relay hall skeletal construct built from bleached ivory and midnight-gray iron, sharp structured shoulders with embedded cold cyan quartz slabs seated on plates (no levitating shards), symmetrical slim faceted split helmet framing very clear exposed skull with tiny blue eye pinpricks, thick glowing icy crystalline core embedded inside open ribs with a few copper conductor clamps on torso only, segmented steel bracers, tall narrow angular shin plating, clear bony hands and feet, precision and severity, steel teal blue against old warm bone. No wires connecting separate body segments, no haze or external glow, no sci-fi guns or objects.",
+      "reference_asset": "dread_guard.png",
+      "source_pixels": [
+        1182,
+        1330
+      ],
+      "runtime_pixels": [
+        796,
+        896
+      ]
     }
   }
 }
