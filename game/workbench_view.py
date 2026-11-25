@@ -1,7 +1,7 @@
 """수리공 시점의 조합대와 두 개의 뼈 받침."""
 
 from dataclasses import dataclass
-from math import sin, pi
+from math import cos, pi, sin, tau
 
 import pico2d.pico2d as p
 
@@ -18,6 +18,10 @@ from game.worker_animation import smooth
 ACTION_BOUNDS = (1095, 48, 1334, 99)
 PLACE_BUTTON = Button("place_bone", "E  뼈 올리기", ACTION_BOUNDS)
 ASSEMBLE_BUTTON = Button("assemble", "E  병사 조합", ACTION_BOUNDS)
+BONE_ART = "workbench_v1/bone_bundle.png"
+SOLDIER_ART = "workbench_v1/skeleton_guard.png"
+HELD_BONE = (WIDTH * .67, 178)
+SUMMON_SECONDS = .58
 
 
 @dataclass
@@ -45,7 +49,7 @@ class WorkbenchView:
     def changed(self, state, now):
         if state.carrying == "soldier":
             self.assembled_at = now
-            self.return_at = now + WORK_SECONDS["assemble"] + .15
+            self.return_at = now + SUMMON_SECONDS + .50
         else:
             self.placed_at = now
             self.ready_at = now + WORK_SECONDS["deliver"]
@@ -80,8 +84,70 @@ def pads(session, camera):
     return result
 
 
+def draw_prop(view, path, x, y, size, *, angle=0, opacity=1, flatness=1, mirror=False, stand=False):
+    image = view.field_art.image(path)
+    scale = size / max(image.w, image.h)
+    width, height = image.w * scale, image.h * scale * flatness
+    if opacity != 1:
+        image.opacify(opacity)
+    try:
+        image.composite_draw(angle, "h" if mirror else "", x, y + height / 2 if stand else y, width, height)
+    finally:
+        if opacity != 1:
+            image.opacify(1)
+
+
+def draw_tabletop(session, camera):
+    height = WORKBENCH_TOP + .004
+    for index in range(5):
+        near = -.376 + index * .15
+        far = near + .146
+        corners = ((-.377, near), (.377, near), (.377, far), (-.377, far))
+        plank = [screen_point(session, camera, lateral, depth, height) for lateral, depth in corners]
+        shade = (127, 88, 57) if index % 2 else (113, 79, 54)
+        polygon(plank, shade)
+        p.draw_line(*plank[0], *plank[1], 77, 51, 35)
+        p.draw_line(*plank[2], *plank[3], 159, 112, 67)
+    for depth in (-.345, .345):
+        start = screen_point(session, camera, -.354, depth, height)
+        end = screen_point(session, camera, .354, depth, height)
+        p.draw_line(*start, *end, 177, 126, 73)
+        for x, y in (start, end):
+            p.draw_circle(x, y, 5, 64, 45, 35, filled=True)
+            p.draw_circle(x - 1, y + 1, 2, 179, 138, 86, filled=True)
+
+
+def draw_socket(pad, x, y, focus, assembling):
+    rim = TEAL if assembling else GOLD if focus else (153, 113, 73)
+    polygon(pad, (104, 73, 47) if focus else (77, 59, 44))
+    inset = [(x + (px - x) * .92, y + (py - y) * .84) for px, py in pad]
+    polygon(inset, (34, 37, 34) if assembling else (46, 39, 33))
+    for a, b in zip(pad, pad[1:] + pad[:1]):
+        p.draw_line(*a, *b, *rim)
+    return rim
+
+
+def draw_summon_light(session, camera, x, y, elapsed, progress):
+    flash = max(0, 1 - abs(elapsed - .28) / .28)
+    with alpha_blend():
+        radial_layer(x, y, 190, 65, TEAL, round(36 * progress + 114 * flash))
+        radial_layer(x, y + 96, 204, 228, TEAL, round(100 * flash))
+        for radius, count in ((.35, 24), (.293, 20)):
+            points = [screen_point(session, camera, radius * cos(i * tau / count),
+                                   radius * sin(i * tau / count), WORKBENCH_TOP + .011)
+                      for i in range(count)]
+            for i, (a, b) in enumerate(zip(points, points[1:] + points[:1])):
+                if radius > .30 or i % 2 == 0:
+                    p.draw_line(*a, *b, *TEAL, round(95 * progress + 125 * flash))
+        for index in range(8):
+            angle = index * tau / 8 + elapsed * 2.4
+            drift = (.26 + index % 3 * .027) * (1 - .26 * progress)
+            lift = .043 + elapsed * (.28 + (index % 3) * .13)
+            sx, sy = screen_point(session, camera, cos(angle) * drift, sin(angle) * drift, WORKBENCH_TOP + lift)
+            p.draw_circle(sx, sy, 2 + index % 2, 192, 242, 179, round(195 * flash), filled=True)
+
+
 def draw_pads(view, game, session, camera, now, stored):
-    art = view.topdown_art
     assembling = stored == 2
     elapsed = None if session.assembled_at is None else now - session.assembled_at
     center_x, center_y = screen_point(session, camera, 0, 0, WORKBENCH_TOP)
@@ -89,43 +155,45 @@ def draw_pads(view, game, session, camera, now, stored):
         x = sum(point[0] for point in pad) / len(pad)
         y = sum(point[1] for point in pad) / len(pad)
         focus = stored == index and session.return_at is None
-        color = TEAL if assembling else GOLD if focus else (160, 130, 93)
-        polygon(pad, (49, 45, 39) if focus else (63, 52, 44))
-        for a, b in zip(pad, pad[1:] + pad[:1]):
-            p.draw_line(*a, *b, *color)
+        color = draw_socket(pad, x, y, focus, assembling)
+        side = index * 2 - 1
         if index < stored and elapsed is None:
             progress = 1
             if index == stored - 1 and session.placed_at is not None:
                 progress = smooth((now - session.placed_at) / (WORK_SECONDS["deliver"] * .83))
-            bx = WIDTH * .66 + (x - WIDTH * .66) * progress
-            by = 166 + (y - 149) * progress + 32 * sin(pi * progress)
-            art.draw("depth_bone", bx, by, 148 + 25 * progress, height_scale=.74,
-                     angle=.23 * (1 - progress), tint=(242, 225, 192))
-        elif elapsed is not None and elapsed < .20:
-            drawn_together = smooth(elapsed / .20)
+            bx = HELD_BONE[0] + (x - HELD_BONE[0]) * progress
+            by = HELD_BONE[1] + (y + 16 - HELD_BONE[1]) * progress + 38 * sin(pi * progress)
+            with alpha_blend():
+                radial_layer(x, y - 3, 96, 21, (18, 16, 12), round(140 * progress))
+            draw_prop(view, BONE_ART, bx, by, 178 + 24 * progress,
+                      angle=.23 * (1 - progress) + .09 * progress * side, flatness=.77, mirror=bool(index))
+        elif elapsed is not None and elapsed < .29:
+            drawn_together = smooth(elapsed / .29)
             bx = x + (center_x - x) * drawn_together
-            by = y + 17 + 24 * sin(pi * drawn_together)
-            art.draw("depth_bone", bx, by, 173 - 52 * drawn_together, height_scale=.74,
-                     angle=(index * 2 - 1) * .25 * drawn_together, opacity=1 - drawn_together * .80)
+            by = y + 16 + 41 * sin(pi * drawn_together)
+            draw_prop(view, BONE_ART, bx, by, 202 - 64 * drawn_together,
+                      angle=side * (.09 + .30 * drawn_together), opacity=1 - drawn_together * .93,
+                      flatness=.77, mirror=bool(index))
         elif elapsed is None:
             view.centered(x, y, str(index + 1), 22, color)
 
     if elapsed is not None:
-        progress = smooth((elapsed - .16) / (WORK_SECONDS["assemble"] - .16))
-        flash = max(0, 1 - abs(elapsed - .22) / .22)
-        with alpha_blend():
-            radial_layer(center_x, center_y + 65, 228, 230, TEAL, round(38 * progress + 142 * flash))
+        progress = smooth((elapsed - .22) / (SUMMON_SECONDS - .22))
+        draw_summon_light(session, camera, center_x, center_y, elapsed, progress)
         if progress:
-            art.draw("depth_soldier_deployed", center_x, center_y + 45 + 95 * progress, 245,
-                     height_scale=.65 + .35 * progress, opacity=progress)
+            with alpha_blend():
+                radial_layer(center_x + 10, center_y - 10, 119, 27, (12, 23, 20), round(162 * progress))
+            draw_prop(view, SOLDIER_ART, center_x, center_y - 12 + 24 * (1 - progress),
+                      353 * (.82 + .18 * progress), opacity=progress, stand=True)
     elif game.state.carrying == "bone":
-        art.draw("depth_bone", WIDTH * .66, 166, 148, height_scale=.74, tint=(242, 225, 192))
+        draw_prop(view, BONE_ART, *HELD_BONE, 178, angle=.23, flatness=.77, mirror=bool(stored))
 
 
 def draw_workbench_view(view, game, session):
     now = view.now()
     camera = session.camera(game.state.player)
     view.seal_backdrop.draw(camera, view, game, False, show_seals=False)
+    draw_tabletop(session, camera)
     stored = 2 if session.assembled_at is not None else game.state.bench_bones.get(session.target, 0)
     draw_pads(view, game, session, camera, now, stored)
 

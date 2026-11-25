@@ -1,0 +1,27 @@
+{
+  "method": "OpenAI built-in ImageGen, transparent sprites",
+  "assets": {
+    "bone_bundle.png": {
+      "prompt": "Use case: stylized-concept\nAsset type: isolated in-game bone bundle sprite for a first-person workbench\nPrimary request: Create exactly one compact, broad bundle of seven visibly individual aged ivory bones, mostly long femur-shaped bones with readable rounded ends, tied firmly in a narrow worn dark brown leather strap with a simple aged bronze buckle. Ends staggered slightly on both sides, attractive asymmetry. Natural rough ivory patina and fine etched bone texture, strong shape readability. Clearly resting horizontally, perspective from slightly above and in front (~22 degrees down), gentle diagonal sweep from bottom left to top right. Premium hand-painted realistic fantasy RPG game art with low-key dungeon light. Warm amber key light from upper left, very slight teal rim from the right, charcoal shadows, painterly rough texture, crisp readable silhouette. Camera is centered, slightly above and in front.\nComposition: center one object, isolated, wide horizontal silhouette, whole object with small empty margin. True alpha transparent background. No floor, shadow underneath, colored backdrop, checkerboard pattern, glow, text, logos, UI, hands, skull, gore or blood.",
+      "source_pixels": [
+        1774,
+        887
+      ],
+      "runtime_pixels": [
+        768,
+        384
+      ]
+    },
+    "skeleton_guard.png": {
+      "prompt": "Use case: stylized-concept\nAsset type: isolated full-body skeleton sentry sprite for the reveal on a first-person game workbench\nPrimary request: One newly assembled dungeon skeleton guard, posed proudly like a well-crafted little fantasy guardian figure. Absolutely legible warm antique-ivory exposed skull, jaw, ribs and bone limbs. Subtle dim teal magic in the eye sockets. Beautiful worn midnight-gray steel and aged brass trim on open-faced helmet, shoulder guard and leather harness. Round iron shield held low to the viewer's right, so the skull and ribcage are visible. Broad stance, knobbly bones naturally joined, confident clear silhouette, non-gory. Premium hand-painted realistic fantasy RPG game art with low-key dungeon light. Warm amber key light from upper left, very slight teal rim from the right, charcoal shadows, painterly rough texture, crisp readable silhouette. Camera is centered, slightly above and in front.\nComposition: head/helmet, all limbs, and both soles fully in frame. Nearly front-facing with a slight three-quarter turn, compact stance, centered isolated figure with small transparent margins. True alpha transparent background. No floor, cast shadow, base, pedestal, checkerboard pattern, aura, magic trails, text or watermark.",
+      "source_pixels": [
+        1182,
+        1330
+      ],
+      "runtime_pixels": [
+        683,
+        768
+      ]
+    }
+  }
+}
