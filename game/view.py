@@ -14,10 +14,12 @@ from game.art import Art, MAGIC_BEAM_HEIGHT
 from game.scenery import draw_rubble_track, draw_scars, draw_tinted, floor_style, wall_style
 from game.navigation import IsoBoard, TopDownBoard, find_path
 from game.room_sections import room_section
+from game.drain_repair import DrainRepair
 from game.seal_controls import SealLook
-from game.seals import inspection_prompt
+from game.seals import drain_repair_blocker, inspection_prompt
 from game.seal_view import (
     ENTER_BUTTON as SEAL_ENTER, RESTORE_BUTTON as SEAL_RESTORE, RETURN_BUTTON as SEAL_RETURN,
+    DRAIN_ENTER, TURN_BUTTONS, drain_pointer, draw_drain_repair,
     CONDUIT_ENTER, SealBackdrop, draw_button as draw_seal_button, draw_marks as draw_seal_marks, draw_seal_view,
 )
 from game.themes import boundary_walls, low_wall_sprite, room_background, scene_for, themed_floor
@@ -1663,7 +1665,11 @@ class View:
             draw_seal_button(self, CONDUIT_ENTER, self.mouse_position, active=not game.failed)
         elif (seal := game.level.seal) and not game.state.cleared:
             if game.state.seal_restored:
-                self.centered(WIDTH / 2, 27, f"{seal.name} 인장 완료", 16, TEAL)
+                label = "배수구 수리 완료" if seal.drain_repair else f"{seal.name} 인장 완료"
+                self.centered(WIDTH / 2, 27, label, 16, TEAL)
+            elif seal.drain_repair:
+                draw_seal_button(self, DRAIN_ENTER, self.mouse_position,
+                                 active=not game.failed and game.state.player in seal.marks)
             else:
                 draw_seal_button(self, SEAL_ENTER, self.mouse_position, active=not game.failed)
         self.text(WIDTH - 32 - self.text_width("Esc  메뉴", 16), 27, "Esc  메뉴", 16, MUTED)
@@ -1834,6 +1840,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
     music = None
     blueprint_editor = None
     seal_look = None
+    drain_repair = None
+    drain_blocker = None
     workbench = None
     try:
         if not p.window or not p.renderer:
@@ -1852,9 +1860,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         saved_clear = None
 
         def enter_game(next_game, *, replay_intro=False):
-            nonlocal game, seal_look, workbench
+            nonlocal game, seal_look, drain_repair, workbench
             game = next_game
             seal_look = None
+            drain_repair = None
             workbench = None
             view.top_down = top_down or game.level.id == PRACTICE_ID
             if replay_intro:
@@ -1889,8 +1898,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             select_room(index + 1)
 
         def restart_room():
-            nonlocal seal_look, workbench
+            nonlocal seal_look, drain_repair, workbench
             seal_look = None
+            drain_repair = None
             workbench = None
             game.restart()
             feedback.enter(game, view.now())
@@ -1934,18 +1944,27 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 view.animate_devices(game, previous)
 
         def enter_inspection():
-            nonlocal seal_look
-            if (not game.level.seal and not game.conduit_at()) or game.state.cleared or game.failed:
+            nonlocal seal_look, drain_repair, drain_blocker
+            seal = game.level.seal
+            conduit = game.conduit_at()
+            if (not seal and not conduit) or game.state.cleared or game.failed:
                 return False
-            seal_look = SealLook(FACING_DIRECTION[view.facing], view.now())
+            if seal and seal.drain_repair and not conduit:
+                if game.state.seal_restored or game.state.player not in seal.marks:
+                    return False
+                drain_blocker = drain_repair_blocker(game)
+                drain_repair = DrainRepair(flow_reduced=seal.slab in game.state.rubble)
+            else:
+                seal_look = SealLook(FACING_DIRECTION[view.facing], view.now())
             view.mouse_position = None
             view.inspected = None
             view.audio.play_ui("ui_confirm")
             return True
 
         def leave_inspection():
-            nonlocal seal_look
+            nonlocal seal_look, drain_repair
             seal_look = None
+            drain_repair = None
             view.audio.play_ui("ui_back")
 
         def confirm_inspection(*, buffer=True):
@@ -2105,20 +2124,51 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             confirm_workbench()
                         elif event.key in (p.SDLK_LEFT, p.SDLK_RIGHT) and workbench.can_fit(game, view.now()):
                             workbench.step_part(-1 if event.key == p.SDLK_LEFT else 1)
+                elif drain_repair is not None:
+                    if event.type == p.SDL_KEYDOWN:
+                        if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
+                            leave_inspection()
+                            screen_changed = True
+                        elif event.key == p.SDLK_r:
+                            restart_room()
+                            screen_changed = True
+                    elif event.type == p.SDL_MOUSEMOTION:
+                        view.mouse_position = (event.x, HEIGHT - 1 - event.y)
+                        if drain_blocker is None and not drain_repair.done:
+                            removed = drain_repair.shard_removed
+                            drain_repair.drag(drain_pointer(view.mouse_position))
+                            if drain_repair.done:
+                                previous = game.state
+                                if game.complete_drain_repair(drain_repair):
+                                    view.animate_devices(game, previous)
+                                    view.audio.play_ui("ui_confirm")
+                            elif drain_repair.shard_removed and not removed:
+                                view.audio.play_ui("ui_move")
+                    elif event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT:
+                        view.mouse_position = (event.x, HEIGHT - 1 - event.y)
+                        if SEAL_RETURN.contains(view.mouse_position):
+                            leave_inspection()
+                            screen_changed = True
+                        elif drain_blocker is None:
+                            drain_repair.grab(drain_pointer(view.mouse_position))
+                    elif event.type == p.SDL_MOUSEBUTTONUP and event.button == p.SDL_BUTTON_LEFT:
+                        drain_repair.release()
                 elif seal_look is not None:
                     if event.type == p.SDL_MOUSEMOTION:
-                        seal_look.move_pointer((event.x, HEIGHT - 1 - event.y))
-                    elif event.type == p.SDL_MOUSEBUTTONUP and event.button == p.SDL_BUTTON_LEFT:
-                        seal_look.end_drag((event.x, HEIGHT - 1 - event.y))
+                        seal_look.pointer = (event.x, HEIGHT - 1 - event.y)
                     elif event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT:
                         point = event.x, HEIGHT - 1 - event.y
+                        seal_look.pointer = point
                         if SEAL_RETURN.contains(point):
                             leave_inspection()
                             screen_changed = True
                         elif SEAL_RESTORE.contains(point):
                             screen_changed = confirm_inspection()
                         else:
-                            seal_look.begin_drag(point)
+                            for button, step in TURN_BUTTONS:
+                                if button.contains(point):
+                                    seal_look.turn(step)
+                                    break
                     elif event.type == p.SDL_KEYDOWN:
                         if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
                             leave_inspection()
@@ -2126,8 +2176,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         elif event.key == p.SDLK_r:
                             restart_room()
                             screen_changed = True
-                        elif (direction := actions.get(event.key)) in DIRECTIONS:
-                            seal_look.face(direction)
                         elif event.key in (p.SDLK_e, p.SDLK_SPACE):
                             screen_changed = confirm_inspection()
                 elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_f:
@@ -2212,7 +2260,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             front_end.update(perf_counter())
             if running:
                 music.update(front_end.screen, quiet=play_menu.active or blueprint_editor is not None
-                             or seal_look is not None or workbench is not None)
+                             or seal_look is not None or drain_repair is not None or workbench is not None)
                 view.audio.enter(game.level.id if front_end.screen == "playing" else None)
             if running and front_end.screen == "playing" and view.audio.pending:
                 view.audio.tick(view.now(), game.state.player, view.play_projection(game).screen)
@@ -2220,6 +2268,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 blueprint_editor.draw(view, game)
             elif workbench is not None:
                 draw_workbench_view(view, game, workbench)
+            elif drain_repair is not None:
+                draw_drain_repair(view, game, drain_repair, drain_blocker)
             elif seal_look is not None:
                 draw_seal_view(view, game, seal_look)
             elif front_end.screen == "playing":

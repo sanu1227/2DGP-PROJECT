@@ -70,8 +70,7 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
     if rubble:
         if level.seal and level.seal.slab:
             stone = next(iter(rubble & level.rubble_track), level.seal.slab)
-            lessons.append(DeviceLesson("seal_slab", "인장 석판", "빈손으로 석판을 레일 끝까지 밀어요. "
-                                        "거울빛이 닿으면 점검할 수 있어요.", stone))
+            lessons.append(DeviceLesson("seal_slab", "차수판", "빈손으로 차수판을 레일 끝까지 밀어 물살을 줄여요.", stone))
         elif level.rubble_track:
             lessons.append(DeviceLesson("beam_switch", "차광 블록", "블록을 밀어 광선을 가려요.\n"
                                         "빛이 닿는 수신기에 따라 열리는 문이 달라져요.", min(rubble)))
@@ -116,10 +115,15 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
                                     "배치한 인부가 연결문을 열어 둬요.", min(winches)))
     if level.paint_plates:
         lessons.append(routing_lesson(level))
-    if level.seal:
+    if level.seal and level.seal.drain_repair:
+        lessons.append(DeviceLesson("drain_repair", "배수구 수리",
+                                    "차수판으로 물살을 줄이고 거울빛을 수신기에 보내요.\n"
+                                    "투입구 작업 표시에서 F를 눌러 손잡이를 수리해요.",
+                                    level.seal.sightlines[0].cell))
+    elif level.seal:
         lessons.append(DeviceLesson("inspection_seal", "1인칭 인장 점검",
                                     "바닥 작업 표시에 서서 F를 눌러요.\n"
-                                    "방향키나 마우스 드래그로 둘러보고 문양이 이어지면 E로 복구해요.",
+                                    "화면 양옆 화살표로 둘러보고 문양이 이어지면 E로 복구해요.",
                                     level.seal.sightlines[0].cell))
     return tuple(lessons)
 

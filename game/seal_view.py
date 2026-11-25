@@ -9,11 +9,12 @@ from math import cos, hypot, sin, tau
 import pico2d.pico2d as p
 
 from game.front_end import Button, bevel
+from game.drain_view import draw_mechanism
 from game.layout import HEIGHT, WIDTH
 from game.levels import DIRECTIONS
 from game.play_effects import alpha_blend
 from game.scenery import texture_tint
-from game.seal_controls import nearest_heading
+from game.seal_controls import HEADINGS, nearest_heading
 from game.seals import inspection_prompt, scene_condition
 from game.topdown import STAGE_THEMES, TopDownArt
 from game.topdown_terrain import materials_for, radial_layer
@@ -51,10 +52,17 @@ LIGHT = {
 }
 LOOK_NAMES = {"up": "북", "down": "남", "left": "서", "right": "동"}
 ENTER_BUTTON = Button("inspect", "F  1인칭 점검", (679, 5, 921, 45))
+DRAIN_ENTER = Button("repair", "F  배수구 살펴보기", ENTER_BUTTON.bounds)
 CONDUIT_ENTER = Button("inspect", "F  벽 살펴보기", ENTER_BUTTON.bounds)
 RESTORE_BUTTON = Button("restore", "E  인장 복구", (1140, 48, 1334, 99))
 CONDUIT_MARK = Button("discover", "E  도면에 표시", RESTORE_BUTTON.bounds)
 RETURN_BUTTON = Button("return", "F  탑다운", (1350, 48, 1538, 99))
+TURN_BUTTONS = (
+    (Button("turn_left", "왼쪽", (24, HEIGHT // 2 - 52, 100, HEIGHT // 2 + 52)), -1),
+    (Button("turn_right", "오른쪽", (WIDTH - 100, HEIGHT // 2 - 52, WIDTH - 24, HEIGHT // 2 + 52)), 1),
+)
+DRAIN_ORIGIN = (188, 100)
+DRAIN_SCALE = 1.7
 BRASS = (185, 126, 63)
 BRASS_RIM = (235, 178, 95)
 PIPE_MOUTH = (42, 34, 26)
@@ -545,7 +553,7 @@ class SealBackdrop:
 
 def draw_seal_view(view, game, look):
     conduit = game.conduit_at()
-    camera = Camera(game.state.player, look.yaw, look.pitch, focal=FOCAL * .57 if conduit else FOCAL)
+    camera = Camera(game.state.player, look.yaw, focal=FOCAL * .57 if conduit else FOCAL)
     ready, notice = inspection_prompt(game, look.direction)
     view.seal_backdrop.draw(camera, view, game, ready, show_seals=conduit is None)
 
@@ -553,11 +561,38 @@ def draw_seal_view(view, game, look):
     view.text(56, HEIGHT - 51, f"1인칭 점검   ·   {LOOK_NAMES[nearest_heading(look.yaw)]}쪽", 18, GOLD)
     view.text(56, HEIGHT - 82, "황동 배선관" if conduit else f"{game.level.seal.name} 인장", 26, INK)
     p.draw_rectangle(36, 28, WIDTH - 37, 119, *PANEL, filled=True)
-    view.text(56, 87, "마우스 드래그 / 방향키 / WASD  둘러보기      Esc  탑다운", 18, MUTED)
+    view.text(56, 87, "화면 양옆 화살표  90° 회전", 18, MUTED)
     view.text(56, 51, "시선이 맞으면 확인할게요." if look.pending_until is not None else notice,
               22, TEAL if ready else INK)
     draw_button(view, CONDUIT_MARK if conduit else RESTORE_BUTTON, look.pointer, active=ready)
     draw_button(view, RETURN_BUTTON, look.pointer)
+    for button, step in TURN_BUTTONS:
+        left, bottom, right, top = button.bounds
+        x, y = (left + right) / 2, (bottom + top) / 2
+        hovered = look.pointer and button.contains(look.pointer)
+        tip = (x + 13 * step, y)
+        base_top = (x - 10 * step, y + 17)
+        base_bottom = (x - 10 * step, y - 17)
+        polygon((tip, base_top, base_bottom), TEAL if hovered else PANEL)
+        for start, end in ((tip, base_top), (base_top, base_bottom), (base_bottom, tip)):
+            p.draw_line(*start, *end, *(TEAL if hovered else INK))
     if ready and not conduit:
         sightline = next(line for line in game.level.seal.sightlines if line.cell == game.state.player)
         draw_ready_frame(camera, sightline, game.level.seal.glyph_scale)
+
+
+def drain_pointer(point):
+    return ((point[0] - DRAIN_ORIGIN[0]) / DRAIN_SCALE,
+            (point[1] - DRAIN_ORIGIN[1]) / DRAIN_SCALE)
+
+
+def draw_drain_repair(view, game, repair, blocker):
+    line = game.level.seal.sightlines[0]
+    camera = Camera(game.state.player, HEADINGS[line.direction])
+    view.seal_backdrop.draw(camera, view, game, False, show_seals=False)
+    draw_mechanism(repair, origin=DRAIN_ORIGIN, scale=DRAIN_SCALE)
+    p.draw_rectangle(36, HEIGHT - 103, 410, HEIGHT - 30, *PANEL, filled=True)
+    view.text(56, HEIGHT - 67, "배수구 내부", 26, INK)
+    p.draw_rectangle(36, 28, WIDTH - 37, 119, *PANEL, filled=True)
+    view.text(56, 70, repair.notice(blocker), 22, TEAL if repair.done else INK)
+    draw_button(view, RETURN_BUTTON, view.mouse_position)

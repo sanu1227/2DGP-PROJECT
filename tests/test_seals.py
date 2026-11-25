@@ -5,9 +5,10 @@ import unittest
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import Wire, load_levels
 from game.model import Game
-from game.seal_controls import HEADINGS, MAX_PITCH, SealLook, angle_delta
+from game.drain_repair import DrainRepair, JAM, SHARD, START, on_arc
+from game.seal_controls import HEADINGS, SealLook
 from game.seal_view import NEAR, Camera, anchor, clip_near
-from game.seals import inspection_rooms, inspection_status
+from game.seals import drain_repair_blocker, inspection_rooms, inspection_status
 from tests.test_blueprint import WIRING_TURNS, blueprint_actions
 
 
@@ -52,7 +53,7 @@ class SealTests(unittest.TestCase):
         steady = SealLook("up", 0)
         quick = SealLook("up", 0)
         for look in (steady, quick):
-            look.face("right")
+            look.turn(1)
             look.buffer_restore(0)
         for time in (.02, .04, .06, .08, .10):
             steady.advance(time)
@@ -63,20 +64,19 @@ class SealTests(unittest.TestCase):
         quick.advance(.25)
         self.assertIsNone(quick.pending_until)
 
-    def test_mouse_drag_turns_only_while_held_and_keyboard_recenters(self):
+    def test_quarter_turns_wrap_and_keep_the_chosen_rotation_direction(self):
         look = SealLook("up", 0)
-        look.begin_drag((300, 300))
-        look.move_pointer((380, 550))
-        self.assertEqual(look.target_pitch, MAX_PITCH)
-        self.assertGreater(angle_delta(look.target_yaw, 0), 0)
-        look.end_drag((380, 550))
-        target_yaw = look.target_yaw
-        look.move_pointer((880, 330))
-        self.assertEqual(look.target_yaw, target_yaw)
-        look.face("left")
+        for heading in ("right", "down", "left"):
+            look.turn(1)
+            self.assertEqual(look.target_direction, heading)
+        self.assertIsNone(look.direction)
+        look.advance(.02)
+        self.assertGreater(look.yaw, HEADINGS["up"])
         look.advance(.40)
         self.assertEqual(look.direction, "left")
-        self.assertAlmostEqual(look.pitch, 0, places=3)
+        look.turn(-1)
+        look.advance(.80)
+        self.assertEqual(look.direction, "down")
 
     def test_near_plane_interpolates_texture_coordinates_at_the_cut(self):
         points = [(0, 0, 0, 0, 0), (2, 0, 2 * NEAR, 1, 0), (2, 2, 2 * NEAR, 1, 1)]
@@ -122,7 +122,23 @@ class SealTests(unittest.TestCase):
                         continue
                     if level.id == "stage_05" and turn == 14:
                         continue
-                    if not game.state.seal_restored:
+                    if level.seal.drain_repair and drain_repair_blocker(game) is None:
+                        self.assertFalse(game.restore_seal("up"))
+                        repair = DrainRepair(flow_reduced=True)
+                        self.assertFalse(game.complete_drain_repair(repair))
+                        repair.grab(on_arc(START, 101))
+                        repair.drag(on_arc(0, 101))
+                        self.assertEqual(repair.angle, JAM)
+                        repair.drag(on_arc(-70, 101))
+                        repair.release()
+                        repair.grab(SHARD)
+                        repair.drag((SHARD[0] + 75, SHARD[1]))
+                        repair.grab(on_arc(repair.angle, 101))
+                        for angle in (-20, 40, 120):
+                            repair.drag(on_arc(angle, 101))
+                        self.assertTrue(game.complete_drain_repair(repair), game.message)
+                        fix_at = game.state.player
+                    elif not game.state.seal_restored:
                         for line in level.seal.sightlines:
                             if inspection_status(game, line.direction)[0]:
                                 self.assertTrue(game.restore_seal(line.direction))

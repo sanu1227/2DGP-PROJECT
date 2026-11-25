@@ -6,7 +6,8 @@ from dataclasses import dataclass, field, replace
 from game.levels import DIRECTIONS, Level, Pos, Wire, neighbors
 from game.magic import MIRROR_DIRECTIONS, MIRROR_LABELS
 from game.mechanics import trace_magic, fixed_devices, wire_obstructions
-from game.seals import inspection_status
+from game.drain_repair import DrainRepair
+from game.seals import drain_repair_blocker, inspection_status
 
 
 ITEM_NAMES = {"part": "함정 부품", "bone": "뼈 묶음", "soldier": "해골 병사"}
@@ -108,7 +109,7 @@ class Game:
         if remaining_posts:
             requirements.append(f"병사 {remaining_posts}명 배치 필요")
         if level.seal and not state.seal_restored:
-            requirements.append(f"{level.seal.name} 인장 복구 필요")
+            requirements.append("배수구 수리 필요" if level.seal.drain_repair else f"{level.seal.name} 인장 복구 필요")
         if state.carrying is not None:
             requirements.append("물건을 내려놓으세요")
         if state.recording is not None:
@@ -200,13 +201,26 @@ class Game:
         ready, self.message = inspection_status(self, direction)
         if not ready:
             return False
+        return self._complete_inspection(f"{self.level.seal.name} 인장을 복구했습니다.")
+
+    def complete_drain_repair(self, repair: DrainRepair) -> bool:
+        if self.state.cleared or self.failed:
+            return False
+        if blocker := drain_repair_blocker(self):
+            self.message = blocker
+            return False
+        if not repair.done:
+            return False
+        return self._complete_inspection("배수구를 수리했습니다. 뼈 투입구를 사용할 수 있어요.")
+
+    def _complete_inspection(self, message: str) -> bool:
         if self.keep_history:
             self.history.append(self.state)
         self.state = deepcopy(self.state)
         self.state.seal_restored = True
         self.state.moves += 1
         self.state.cleared = self.state.player == self.level.exit and not self.exit_requirements()
-        self.message = f"{self.level.seal.name} 인장을 복구했습니다."
+        self.message = message
         return True
 
     def _seal_lock(self, action: str, pos: Pos, state: State) -> str | None:
@@ -499,7 +513,7 @@ class Game:
                     return False, "기록 중에는 발걸음만 남길 수 있습니다."
                 target = destination[0] + dx, destination[1] + dy
                 if destination in self.level.rubble_track and target not in self.level.rubble_track:
-                    name = "인장 석판" if self.level.seal and self.level.seal.slab else "차광 블록"
+                    name = "차수판" if self.level.seal and self.level.seal.drain_repair else "차광 블록"
                     return False, f"{name}은 바닥 레일을 따라 두 자리 사이에서만 움직입니다."
                 forbidden = fixed_devices(self.level, state) | self.level.gates.keys()
                 if (state.carrying or not self.walkable(target, state) or target in forbidden
