@@ -29,19 +29,31 @@ PAD_BONE_SIZE = 202
 GUARD_FOOT = (WIDTH // 2, 448)
 GUARD_SIZE = 353
 GUARD_ART_SIZE = (683, 768)
-SUMMON_SECONDS = .86
+SUMMON_SECONDS = 1.12
+LIMB_TRAVEL = .40
+JOINT_STAGGER = .04
 
-# 관절 위치는 완성된 병사 스프라이트의 원본 픽셀 좌표다.
+# 가슴, 관절, 결합 영역은 완성된 병사 스프라이트의 원본 픽셀 좌표다.
 CHEST = (344, 246)
-LIMB_JOINTS = (
-    ((255, 222), (214, 298), .12),  # 화면 왼쪽 위팔
-    ((214, 298), (167, 418), .17),
-    ((430, 207), (462, 296), .16),  # 방패 뒤로 이어지는 위팔
-    ((462, 296), (500, 374), .21),
-    ((310, 409), (245, 537), .21),  # 화면 왼쪽 다리
-    ((245, 537), (178, 705), .26),
-    ((428, 432), (465, 544), .23),  # 화면 오른쪽 다리
-    ((465, 544), (502, 709), .28),
+TORSO_REGION = ((275, 136), (419, 137), (441, 213), (432, 493), (247, 505), (243, 275))
+
+
+@dataclass(frozen=True)
+class Limb:
+    joints: tuple[tuple[int, int], tuple[int, int], tuple[int, int]]
+    departure: float
+    region: tuple[tuple[int, int], ...]
+
+
+LIMBS = (
+    Limb(((255, 222), (214, 298), (167, 418)), .18,
+         ((190, 136), (294, 145), (238, 341), (200, 460), (130, 474), (127, 387))),
+    Limb(((430, 207), (462, 296), (500, 374)), .25,
+         ((409, 162), (457, 167), (528, 337), (526, 427), (444, 410), (416, 272))),
+    Limb(((310, 409), (245, 537), (178, 705)), .33,
+         ((255, 394), (325, 419), (315, 484), (230, 764), (112, 764), (123, 698))),
+    Limb(((428, 432), (465, 544), (502, 709)), .40,
+         ((393, 404), (460, 418), (553, 670), (591, 764), (426, 764))),
 )
 
 
@@ -227,32 +239,48 @@ def fly_to_joint(source, target, progress, lift):
             source[1] + (target[1] - source[1]) * progress + lift * sin(pi * progress))
 
 
+def draw_guard_region(view, region, opacity):
+    if opacity <= 0:
+        return
+    image = view.field_art.image(SOLDIER_ART)
+    points = [guard_point(x, y) for x, y in region]
+    uv = [(x / image.w, y / image.h) for x, y in region]
+    polygon(points, (255, 255, 255), image.texture, uv, alpha=round(255 * opacity))
+
+
 def draw_bone_flight(view, left_pad, right_pad, elapsed):
-    rise = smooth(elapsed / .49)
-    blend = smooth((elapsed - .46) / .22)
+    rise = smooth(elapsed / .44)
+    blend = smooth((elapsed - .40) / .14)
+    draw_guard_region(view, TORSO_REGION, blend)
     if blend < 1:
         x, y = left_pad
         start = x + PAD_BONE_SIZE * .06, y + 16
-        x, y = fly_to_joint(start, guard_point(*CHEST), rise, 42)
-        draw_prop(view, RIB_ART, x, y, PAD_BONE_SIZE * .85 + (106 - PAD_BONE_SIZE * .85) * rise,
-                  angle=-.09 + 1.39 * rise, opacity=1 - blend, flatness=.83 + .17 * rise)
+        x, y = fly_to_joint(start, guard_point(*CHEST), rise, 24)
+        draw_prop(view, RIB_ART, x, y, PAD_BONE_SIZE * .85 + (100 - PAD_BONE_SIZE * .85) * rise,
+                  angle=-.09 + 1.18 * rise, opacity=1 - blend, flatness=.83 + .17 * rise)
 
-    for index, (upper, lower, delay) in enumerate(LIMB_JOINTS):
-        age = elapsed - delay
-        opacity = smooth(age / .12) * (1 - smooth((age - .43) / .13))
+    spread = smooth(elapsed / .18)
+    for index, limb in enumerate(LIMBS):
+        age = elapsed - limb.departure
+        blend = smooth((age - LIMB_TRAVEL - JOINT_STAGGER) / .13)
+        draw_guard_region(view, limb.region, blend)
+        opacity = spread * (1 - blend)
         if opacity <= 0:
             continue
-        progress = smooth(age / .43)
-        ax, ay = guard_point(*upper)
-        bx, by = guard_point(*lower)
-        dx, dy = ax - bx, ay - by
-        angle = (atan2(dy, dx) + pi / 2) % pi - pi / 2
-        target = (ax + bx) / 2, (ay + by) / 2
-        start = right_pad[0] + (index - 3.5) * 14, right_pad[1] + 14 + (index % 2) * 12
-        x, y = fly_to_joint(start, target, progress, 32 + index % 3 * 14)
-        length = hypot(dx, dy)
-        draw_prop(view, LIMB_ART, x, y, 102 + (length - 102) * progress,
-                  angle=.09 + (angle - .09) * progress, opacity=opacity)
+        for segment, (upper, lower) in enumerate(zip(limb.joints, limb.joints[1:])):
+            progress = smooth((age - segment * JOINT_STAGGER) / LIMB_TRAVEL)
+            ax, ay = guard_point(*upper)
+            bx, by = guard_point(*lower)
+            dx, dy = ax - bx, ay - by
+            angle = (atan2(dy, dx) + pi / 2) % pi - pi / 2
+            target = (ax + bx) / 2, (ay + by) / 2
+            start = (right_pad[0] + (index - 1.5) * 30 * spread,
+                     right_pad[1] + 16 + (segment * 15 + index % 2 * 7 - 10) * spread)
+            x, y = fly_to_joint(start, target, progress, 25 - index * 4)
+            length = hypot(dx, dy)
+            laid_angle = .09 + (.12 * (index % 2) - .05 * segment) * spread
+            draw_prop(view, LIMB_ART, x, y, 104 + (length - 104) * progress,
+                      angle=laid_angle + (angle - laid_angle) * progress, opacity=opacity)
 
 
 def draw_tabletop(session, camera):
@@ -286,23 +314,24 @@ def draw_socket(pad, x, y, focus, assembling):
 
 
 def draw_summon_light(session, camera, x, y, elapsed, progress):
-    flash = max(0, 1 - abs(elapsed - .28) / .28)
+    flash = max(0, 1 - abs(elapsed - 1.03) / .24)
+    wake = smooth(elapsed / .28)
     with alpha_blend():
-        radial_layer(x, y, 190, 65, TEAL, round(36 * progress + 114 * flash))
-        radial_layer(x, y + 96, 204, 228, TEAL, round(100 * flash))
+        radial_layer(x, y, 190, 65, TEAL, round(26 * wake + 58 * flash))
+        radial_layer(x, y + 96, 204, 228, TEAL, round(38 * flash))
         for radius, count in ((.35, 24), (.293, 20)):
             points = [screen_point(session, camera, radius * cos(i * tau / count),
                                    radius * sin(i * tau / count), WORKBENCH_TOP + .011)
                       for i in range(count)]
             for i, (a, b) in enumerate(zip(points, points[1:] + points[:1])):
                 if radius > .30 or i % 2 == 0:
-                    p.draw_line(*a, *b, *TEAL, round(95 * progress + 125 * flash))
+                    p.draw_line(*a, *b, *TEAL, round(48 * wake + 36 * progress + 86 * flash))
         for index in range(8):
             angle = index * tau / 8 + elapsed * 2.4
             drift = (.26 + index % 3 * .027) * (1 - .26 * progress)
             lift = .043 + elapsed * (.28 + (index % 3) * .13)
             sx, sy = screen_point(session, camera, cos(angle) * drift, sin(angle) * drift, WORKBENCH_TOP + lift)
-            p.draw_circle(sx, sy, 2 + index % 2, 192, 242, 179, round(195 * flash), filled=True)
+            p.draw_circle(sx, sy, 2 + index % 2, 192, 242, 179, round(125 * flash), filled=True)
 
 
 def draw_pads(view, game, session, camera, now, stored, fitting):
@@ -325,18 +354,19 @@ def draw_pads(view, game, session, camera, now, stored, fitting):
                 radial_layer(x, y - 3, 96, 21, (18, 16, 12), round(140 * progress))
             draw_bone_load(view, index, bx, by, 178 + (PAD_BONE_SIZE - 178) * progress,
                            angle=.23 * (1 - progress) + .09 * progress * side, skull_on_pad=not fitting)
-        elif elapsed is not None and index == 1 and elapsed < .34:
+        elif elapsed is not None and index == 1 and elapsed < .18:
             draw_bone_load(view, index, x, y + 16, PAD_BONE_SIZE,
-                           angle=.09, opacity=1 - smooth((elapsed - .10) / .24))
+                           angle=.09, opacity=1 - smooth(elapsed / .18))
         elif elapsed is None:
             view.centered(x, y, str(index + 1), 22, color)
 
     if elapsed is not None:
-        progress = smooth((elapsed - .47) / (SUMMON_SECONDS - .47))
+        progress = smooth((elapsed - .91) / (SUMMON_SECONDS - .91))
         draw_summon_light(session, camera, center_x, center_y, elapsed, progress)
         with alpha_blend():
             radial_layer(center_x + 10, center_y - 10, 119, 27, (12, 23, 20), round(162 * progress))
-        draw_prop(view, SOLDIER_ART, *GUARD_FOOT, GUARD_SIZE, opacity=.42 + .58 * progress, stand=True)
+        guide = .42 - .18 * smooth(elapsed / .18)
+        draw_prop(view, SOLDIER_ART, *GUARD_FOOT, GUARD_SIZE, opacity=guide + (1 - guide) * progress, stand=True)
         if progress < 1:
             draw_bone_flight(view, *map(pad_center, bench_pads), elapsed)
             for part in PARTS:
@@ -355,11 +385,15 @@ def draw_assembly(view, session, now, first_pad):
         snapped = session.dragging == index and part.slot.contains(session.pointer)
         color = TEAL if fitted or snapped else GOLD if focused else MUTED
         left, bottom, right, top = part.slot.bounds
-        with alpha_blend():
-            p.draw_rectangle(left, bottom, right, top, *color, 52 if fitted or snapped else 20, filled=True)
+        if snapped:
+            with alpha_blend():
+                p.draw_rectangle(left, bottom, right, top, *color, 22, filled=True)
         if fitted or snapped:
             draw_mounted_part(view, part)
-        p.draw_rectangle(left, bottom, right, top, *color)
+        for x, dx in ((left, 16), (right, -16)):
+            for y, dy in ((bottom, 16), (top, -16)):
+                p.draw_line(x, y, x + dx, y, *color)
+                p.draw_line(x, y, x, y + dy, *color)
         p.draw_rectangle(left, bottom, right, bottom + 28, *PANEL, filled=True)
         p.draw_line(left, bottom, right, bottom, *color)
         view.centered((left + right) // 2, bottom + 14,

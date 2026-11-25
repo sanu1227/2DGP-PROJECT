@@ -134,8 +134,8 @@ def triangle_fan(count):
     return (c_int * len(indices))(*indices)
 
 
-def polygon(points, color, texture=None, uv=None):
-    shade = p.SDL_Color(*color, 255)
+def polygon(points, color, texture=None, uv=None, *, alpha=255):
+    shade = p.SDL_Color(*color, alpha)
     mesh = (p.SDL_Vertex * len(points))()
     for index, (x, y) in enumerate(points):
         coord = p.SDL_FPoint(*uv[index]) if uv else p.SDL_FPoint()
