@@ -29,16 +29,12 @@ PAD_BONE_SIZE = 202
 GUARD_FOOT = (WIDTH // 2, 448)
 GUARD_SIZE = 353
 GUARD_ART_SIZE = (683, 768)
-SUMMON_SECONDS = 1.06
-ARM_TRAVEL = .43
+SUMMON_SECONDS = 1.36
+LIMB_TRAVEL = .43
 
 # 가슴, 관절, 결합 영역은 완성된 병사 스프라이트의 원본 픽셀 좌표다.
 CHEST = (344, 246)
 TORSO_REGION = ((275, 136), (419, 137), (441, 213), (432, 493), (247, 505), (243, 275))
-LEG_REGIONS = (
-    ((255, 394), (325, 419), (315, 484), (230, 764), (112, 764), (123, 698)),
-    ((393, 404), (460, 418), (553, 670), (591, 764), (426, 764)),
-)
 SWORD_ARM_REGIONS = (
     ((220, 138), (282, 137), (307, 173), (291, 231), (258, 270), (178, 270), (173, 228)),
     ((178, 270), (258, 270), (229, 434), (191, 480), (130, 469), (125, 407)),
@@ -46,8 +42,8 @@ SWORD_ARM_REGIONS = (
 
 
 @dataclass(frozen=True)
-class Arm:
-    shoulder: tuple[int, int]
+class Limb:
+    joint: tuple[int, int]
     pad_offset: tuple[int, int]
     pad_angle: float
     departure: float
@@ -56,9 +52,18 @@ class Arm:
 
 
 ARMS = (
-    Arm((251, 182), (84, 42), -1.03, .15, SWORD_ARM_REGIONS),
-    Arm((438, 214), (75, 4), -1.48, .33,
-        (((409, 162), (457, 167), (528, 337), (526, 427), (444, 410), (416, 272)),), SHIELD_ARM_ART),
+    Limb((251, 182), (84, 42), -1.03, .15, SWORD_ARM_REGIONS),
+    Limb((438, 214), (75, 4), -1.48, .33,
+         (((409, 162), (457, 167), (528, 337), (526, 427), (444, 410), (416, 272)),), SHIELD_ARM_ART),
+)
+LEGS = (
+    Limb((304, 413), (-54, 21), -1.28, .54,
+         (((293, 403), (324, 414), (316, 454), (260, 545), (207, 545), (225, 491)),
+          ((207, 545), (260, 545), (266, 750), (240, 767), (110, 767), (125, 697), (159, 589)))),
+    Limb((440, 447), (56, 16), 1.22, .70,
+         (((429, 438), (440, 438), (455, 503), (427, 503)),
+          ((427, 503), (455, 503), (489, 548), (423, 548)),
+          ((423, 548), (519, 548), (589, 765), (424, 765)))),
 )
 
 
@@ -257,43 +262,36 @@ def draw_guard_region(view, region, opacity, *, points=None):
     polygon(points, (255, 255, 255), image.texture, uv, alpha=round(255 * opacity))
 
 
-def draw_guard_base(view, opacity):
-    draw_prop(view, SOLDIER_ART, *GUARD_FOOT, GUARD_SIZE, opacity=opacity, stand=True)
-    if opacity < 1:
-        for region in LEG_REGIONS:
-            draw_guard_region(view, region, 1)
-
-
-def draw_arms(view, pad, elapsed=0, opacity=1):
-    for arm in ARMS:
-        age = elapsed - arm.departure
-        progress = smooth(age / ARM_TRAVEL)
-        fitted = smooth((age - ARM_TRAVEL) / .12)
-        for region in arm.regions:
+def draw_limbs(view, limbs, pad, elapsed=0, opacity=1):
+    for limb in limbs:
+        age = elapsed - limb.departure
+        progress = smooth(age / LIMB_TRAVEL)
+        fitted = smooth((age - LIMB_TRAVEL) / .12)
+        for region in limb.regions:
             draw_guard_region(view, region, fitted)
         moving_opacity = opacity * (1 - fitted)
         if moving_opacity <= 0:
             continue
 
-        start = pad[0] + arm.pad_offset[0], pad[1] + arm.pad_offset[1]
-        sx, sy = fly_to_joint(start, guard_point(*arm.shoulder), progress, 24)
-        angle = arm.pad_angle * (1 - progress)
+        start = pad[0] + limb.pad_offset[0], pad[1] + limb.pad_offset[1]
+        sx, sy = fly_to_joint(start, guard_point(*limb.joint), progress, 24)
+        angle = limb.pad_angle * (1 - progress)
         scale = 1.08 - .08 * progress + .12 * sin(pi * progress)
-        if arm.art:
-            draw_prop(view, arm.art, sx, sy, 143 * scale, angle=angle, opacity=moving_opacity, pivot=(.40, .14))
+        if limb.art:
+            draw_prop(view, limb.art, sx, sy, 143 * scale, angle=angle, opacity=moving_opacity, pivot=(.40, .14))
             continue
 
-        # 검 쪽 팔은 완성 그림의 갑옷과 손을 같은 어깨 축으로 함께 돌린다.
+        # 병사 그림에서 잘라낸 여러 영역을 같은 관절을 축으로 함께 돌린다.
         factor = scale * GUARD_SIZE / GUARD_ART_SIZE[1]
         c, s = cos(angle) * factor, sin(angle) * factor
-        ax, ay = arm.shoulder
-        for region in arm.regions:
+        ax, ay = limb.joint
+        for region in limb.regions:
             points = [(sx + (x - ax) * c + (y - ay) * s, sy + (x - ax) * s - (y - ay) * c)
                       for x, y in region]
             draw_guard_region(view, region, moving_opacity, points=points)
 
 
-def draw_body_assembly(view, left_pad, right_pad, elapsed):
+def draw_body_assembly(view, left_pad, right_pad, front_edge, elapsed):
     rise = smooth(elapsed / .44)
     blend = smooth((elapsed - .40) / .14)
     draw_guard_region(view, TORSO_REGION, blend)
@@ -304,7 +302,8 @@ def draw_body_assembly(view, left_pad, right_pad, elapsed):
         draw_prop(view, RIB_ART, x, y, PAD_BONE_SIZE * .85 + (100 - PAD_BONE_SIZE * .85) * rise,
                   angle=-.09 + 1.18 * rise, opacity=1 - blend, flatness=.83 + .17 * rise)
 
-    draw_arms(view, right_pad, elapsed)
+    draw_limbs(view, LEGS, front_edge, elapsed)
+    draw_limbs(view, ARMS, right_pad, elapsed)
 
 
 def draw_tabletop(session, camera):
@@ -362,17 +361,18 @@ def draw_pads(view, game, session, camera, now, stored, fitting):
     assembling = stored == 2
     elapsed = None if session.assembled_at is None else now - session.assembled_at
     center_x, center_y = screen_point(session, camera, 0, 0, WORKBENCH_TOP)
+    front_edge = screen_point(session, camera, 0, -.30, WORKBENCH_TOP)
     bench_pads = pads(session, camera)
+    laid = 1 if session.placed_at is None else smooth((now - session.ready_at) / .18)
     for index, pad in enumerate(bench_pads):
         x, y = pad_center(pad)
         focus = stored == index and session.return_at is None
         color = draw_socket(pad, x, y, focus, assembling)
         side = index * 2 - 1
         if index == 1 and fitting:
-            laid = 1 if session.placed_at is None else smooth((now - session.ready_at) / .18)
             if laid < 1:
                 draw_bone_load(view, index, x, y + 16, PAD_BONE_SIZE, angle=.09, opacity=1 - laid)
-            draw_arms(view, (x, y), opacity=laid)
+            draw_limbs(view, ARMS, (x, y), opacity=laid)
         elif index < stored and elapsed is None:
             progress = 1
             if index == stored - 1 and session.placed_at is not None:
@@ -387,24 +387,25 @@ def draw_pads(view, game, session, camera, now, stored, fitting):
             view.centered(x, y, str(index + 1), 22, color)
 
     if elapsed is not None:
-        progress = smooth((elapsed - .87) / (SUMMON_SECONDS - .87))
+        progress = smooth((elapsed - 1.19) / (SUMMON_SECONDS - 1.19))
         draw_summon_light(session, camera, center_x, center_y, elapsed, progress)
         with alpha_blend():
             radial_layer(center_x + 10, center_y - 10, 119, 27, (12, 23, 20), round(162 * progress))
         guide = .42 - .18 * smooth(elapsed / .18)
-        draw_guard_base(view, guide + (1 - guide) * progress)
+        draw_prop(view, SOLDIER_ART, *GUARD_FOOT, GUARD_SIZE, opacity=guide + (1 - guide) * progress, stand=True)
         if progress < 1:
-            draw_body_assembly(view, *map(pad_center, bench_pads), elapsed)
+            draw_body_assembly(view, *map(pad_center, bench_pads), front_edge, elapsed)
             for part in PARTS:
                 draw_mounted_part(view, part)
     elif game.state.carrying == "bone":
         draw_bone_load(view, stored, *HELD_BONE, 178, angle=.23, skull_on_pad=True)
     if fitting:
+        draw_limbs(view, LEGS, front_edge, opacity=laid)
         draw_assembly(view, session, now, pad_center(bench_pads[0]))
 
 
 def draw_assembly(view, session, now, first_pad):
-    draw_guard_base(view, .42)
+    draw_prop(view, SOLDIER_ART, *GUARD_FOOT, GUARD_SIZE, opacity=.42, stand=True)
     for index, part in enumerate(PARTS):
         fitted = index in session.fitted
         focused = not fitted and session.selected == index
@@ -474,7 +475,7 @@ def draw_workbench_view(view, game, session):
 
     p.draw_rectangle(36, 28, WIDTH - 37, 119, *PANEL, filled=True)
     if joining:
-        hint = "갈비뼈와 양팔이 제자리에 붙고 있어요."
+        hint = "갈비뼈와 팔다리가 제자리에 붙고 있어요."
     elif session.assembled_at is not None:
         hint = "해골 병사를 조합했어요. 초소까지 운반하세요."
     elif session.return_at is not None:
