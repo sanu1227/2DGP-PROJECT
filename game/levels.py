@@ -80,6 +80,7 @@ class Level:
     # 양개문이 열리는 화면상 통과 방향을 지도 방향으로 지정한다.
     hinged_gates: dict[Pos, str] = field(default_factory=dict)
     seal: "Seal | None" = None
+    first_person_assembly: bool = False
 
     @property
     def paint_gates(self) -> frozenset[Pos]:

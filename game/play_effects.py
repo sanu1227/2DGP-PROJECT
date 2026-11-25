@@ -172,7 +172,8 @@ class WorkFeedback:
                 pos = next(iter(before.bench_bones.keys() - state.bench_bones.keys()))
                 kind = "assemble"
             else:
-                pos = next(iter(state.bench_bones.keys() - before.bench_bones.keys()))
+                pos = next(pos for pos, count in state.bench_bones.items()
+                           if count != before.bench_bones.get(pos, 0))
                 kind = "deliver"
         elif state.active and not before.active:
             kind = "lever"

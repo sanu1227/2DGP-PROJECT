@@ -126,7 +126,12 @@ class SealTests(unittest.TestCase):
                                 self.assertTrue(game.restore_seal(line.direction))
                                 fix_at = game.state.player
                                 break
-                    self.assertTrue(game.act(action), (turn, game.state.player, game.message))
+                    if action == "interact" and (target := game.workbench_target()):
+                        self.assertTrue(game.act_at_workbench(target), (turn, game.state.player, game.message))
+                        if game.state.bench_bones.get(target) == 2:
+                            self.assertTrue(game.act_at_workbench(target), (turn, game.state.player, game.message))
+                    else:
+                        self.assertTrue(game.act(action), (turn, game.state.player, game.message))
                 self.assertIsNotNone(fix_at)
                 self.assertTrue(game.state.seal_restored)
                 self.assertTrue(game.state.cleared)

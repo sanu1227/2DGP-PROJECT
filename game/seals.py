@@ -70,7 +70,7 @@ def inspection_rooms(levels: list["Level"]) -> list["Level"]:
         seal = SEALS.get(level.id)
         if seal:
             _validate(level, seal)
-            level = replace(level, seal=seal)
+            level = replace(level, seal=seal, first_person_assembly=bool(level.benches))
         if level.id == "stage_04":
             level = replace(level, wire_slots=2, wire_limit=12,
                             wall_conduits=frozenset({(6, 7)}),

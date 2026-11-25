@@ -51,6 +51,7 @@ from game.worker_view import (
     draw_worker_status, pressed_worker_seals, recording_label,
 )
 from game.worker_animation import CarryHandoff, GESTURES, WorkerAction, blueprint_pose, sample_pose, smooth
+from game.workbench_view import WorkbenchView, draw_workbench_view
 from game.music import BackgroundMusic
 
 INK = (226, 230, 219)
@@ -1006,7 +1007,7 @@ class View:
         solid_devices = level.solid_devices | state.movable_mirrors
         targets = {pos: "함정 설치" for pos in level.traps - state.installed}
         targets.update({pos: "병사 배치" for pos in level.posts - state.soldiers})
-        targets.update({pos: "병사 조립" for pos in level.benches})
+        targets.update({pos: "1인칭 조합대" if level.first_person_assembly else "병사 조립" for pos in level.benches})
         targets.update({pos: "뼈 투입구" for pos in level.chutes})
         mirrors = mirror_cells(level, state)
         targets.update({pos: "이동 거울 · 방향키로 밀기" if pos in state.movable_mirrors else "거울 회전"
@@ -1830,6 +1831,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
     music = None
     blueprint_editor = None
     seal_look = None
+    workbench = None
     try:
         if not p.window or not p.renderer:
             raise RuntimeError("SDL 게임 창 또는 렌더러를 만들 수 없습니다.")
@@ -1847,9 +1849,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         saved_clear = None
 
         def enter_game(next_game, *, replay_intro=False):
-            nonlocal game, seal_look
+            nonlocal game, seal_look, workbench
             game = next_game
             seal_look = None
+            workbench = None
             view.top_down = top_down or game.level.id == PRACTICE_ID
             if replay_intro:
                 play_menu.introduced_rooms.discard(game.level.id)
@@ -1883,8 +1886,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             select_room(index + 1)
 
         def restart_room():
-            nonlocal seal_look
+            nonlocal seal_look, workbench
             seal_look = None
+            workbench = None
             game.restart()
             feedback.enter(game, view.now())
             view.tutorial_phase = None
@@ -1892,6 +1896,26 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             view.reset_gates()
             view.reset_plates()
             view.audio.play_ui("restart", cooldown=.30)
+
+        def enter_workbench(target):
+            nonlocal workbench
+            workbench = WorkbenchView.open(game.state.player, target)
+            view.mouse_position = None
+            view.inspected = None
+            view.audio.play_ui("ui_confirm")
+
+        def leave_workbench():
+            nonlocal workbench
+            workbench = None
+            view.audio.play_ui("ui_back")
+
+        def confirm_workbench():
+            if not workbench.can_confirm(game, view.now()):
+                return
+            previous = game.state
+            if game.act_at_workbench(workbench.target):
+                workbench.changed(game.state, view.now())
+                view.animate_devices(game, previous)
 
         def enter_inspection():
             nonlocal seal_look
@@ -1948,7 +1972,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 play_menu.offer(game, view, intro_pages=introductions.get(game.level.id, ()))
             if seal_look is not None:
                 seal_look.advance(view.now())
-            screen_changed = False
+            screen_changed = workbench is not None and workbench.return_at is not None and view.now() >= workbench.return_at
+            if screen_changed:
+                workbench = None
             for event in p.get_events():
                 if event.type == p.SDL_QUIT:
                     running = False
@@ -2023,6 +2049,25 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     if result is not None:
                         blueprint_editor.begin_close(result)
                         screen_changed = True
+                elif workbench is not None:
+                    if event.type == p.SDL_MOUSEMOTION:
+                        workbench.pointer = (event.x, HEIGHT - 1 - event.y)
+                    elif event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT:
+                        workbench.pointer = (event.x, HEIGHT - 1 - event.y)
+                        if SEAL_RETURN.contains(workbench.pointer):
+                            leave_workbench()
+                            screen_changed = True
+                        elif workbench.clicked_action(game, workbench.pointer):
+                            confirm_workbench()
+                    elif event.type == p.SDL_KEYDOWN:
+                        if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
+                            leave_workbench()
+                            screen_changed = True
+                        elif event.key == p.SDLK_r:
+                            restart_room()
+                            screen_changed = True
+                        elif event.key in (p.SDLK_e, p.SDLK_SPACE):
+                            confirm_workbench()
                 elif seal_look is not None:
                     if event.type == p.SDL_MOUSEMOTION:
                         seal_look.move_pointer((event.x, HEIGHT - 1 - event.y))
@@ -2072,6 +2117,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     elif (event.button == p.SDL_BUTTON_LEFT and not game.state.seal_restored
                           and SEAL_ENTER.contains(view.mouse_position)):
                         screen_changed = enter_inspection()
+                    elif event.button == p.SDL_BUTTON_LEFT and (target := game.workbench_target()):
+                        if view.pick_cell(game, *view.mouse_position) == target:
+                            enter_workbench(target)
+                            screen_changed = True
                 elif event.type == p.SDL_KEYDOWN and event.key in play_keys:
                     if event.key == p.SDLK_b and not game.level.paint_plates:
                         continue
@@ -2101,6 +2150,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         screen_changed = True
                     elif event.key in actions:
                         action = actions[event.key]
+                        if action == "interact" and (target := game.workbench_target()):
+                            enter_workbench(target)
+                            screen_changed = True
+                            continue
                         previous = game.state
                         changed = game.act(action)
                         direction = PUSH_ACTIONS.get(action, action)
@@ -2124,12 +2177,14 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             front_end.update(perf_counter())
             if running:
                 music.update(front_end.screen, quiet=play_menu.active or blueprint_editor is not None
-                             or seal_look is not None)
+                             or seal_look is not None or workbench is not None)
                 view.audio.enter(game.level.id if front_end.screen == "playing" else None)
             if running and front_end.screen == "playing" and view.audio.pending:
                 view.audio.tick(view.now(), game.state.player, view.play_projection(game).screen)
             if blueprint_editor is not None:
                 blueprint_editor.draw(view, game)
+            elif workbench is not None:
+                draw_workbench_view(view, game, workbench)
             elif seal_look is not None:
                 draw_seal_view(view, game, seal_look)
             elif front_end.screen == "playing":

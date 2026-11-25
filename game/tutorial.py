@@ -43,9 +43,14 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
         lever_hint = "함정을 모두 설치한 뒤 레버 칸에서\n빈손으로 레버를 당겨요."
         lessons.append(DeviceLesson("trap", "가동 레버", lever_hint, min(level.levers)))
     if level.benches and level.posts:
+        assembly_hint = ("뼈를 들고 조합대 옆에서 E로 1인칭 작업을 열어요.\n"
+                         "같은 조합대에 두 묶음을 올리고 E로 병사를 조합해요."
+                         if level.first_person_assembly else
+                         "작업대 옆 칸에서 뼈를 한 묶음씩 넣어요.\n"
+                         "같은 작업대에 두 묶음을 모으면 병사가 완성돼요.")
         lessons.extend((
-            DeviceLesson("assembly", "작업대", "작업대 옆 칸에서 뼈를 한 묶음씩 넣어요.\n"
-                         "같은 작업대에 두 묶음을 모으면 병사가 완성돼요.", min(level.benches)),
+            DeviceLesson("assembly", "조합대" if level.first_person_assembly else "작업대",
+                         assembly_hint, min(level.benches)),
             DeviceLesson("assembly", "초소", "병사를 배치하면 이 칸을 지나갈 수 없어요.", min(level.posts)),
         ))
     fixed_plate_links = [(gate, control) for gate, control in level.gates.items() if control in level.plates]

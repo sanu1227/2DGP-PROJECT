@@ -122,6 +122,13 @@ class Game:
         """성공한 상태 변경만 한 행동으로 기록한다. 실패는 안내만 바꾼다."""
         if action not in {*DIRECTIONS, *PUSH_ACTIONS, "interact", "drop"}:
             raise ValueError(f"알 수 없는 행동: {action}")
+        return self._turn(action)
+
+    def act_at_workbench(self, bench: Pos) -> bool:
+        """지금 선택할 수 있는 조합대에 뼈를 놓거나 병사를 조합한다."""
+        return self._turn("interact", bench=bench)
+
+    def _turn(self, action: str, *, bench: Pos | None = None) -> bool:
         if self.state.cleared:
             self.message = "복구 완료! 다음 방으로 진행하세요."
             return False
@@ -130,7 +137,7 @@ class Game:
             return False
 
         candidate = deepcopy(self.state)
-        changed, message = self._apply(candidate, action)
+        changed, message = self._apply(candidate, action, bench=bench)
         self.message = message
         if not changed:
             return False
@@ -247,6 +254,13 @@ class Game:
         operation, _, target = self._interaction(self.state)
         return target if operation else None
 
+    def workbench_target(self) -> Pos | None:
+        """일반 상호작용에서 1인칭 조합대로 이어지는지 확인한다."""
+        if not self.level.first_person_assembly or self.failed or self.state.cleared:
+            return None
+        operation, _, target = self._interaction(self.state)
+        return target if operation == "workbench" else None
+
     def plate_pressed(self, pos: Pos, state: State | None = None) -> bool:
         state = self.state if state is None else state
         return pos == state.player or pos in state.items or pos in state.rubble or pos in state.replay_workers.values()
@@ -308,9 +322,16 @@ class Game:
         for target in neighbors(pos):
             if target in self.level.benches:
                 stored = state.bench_bones.get(target, 0)
-                if state.carrying == "bone":
+                if self.level.first_person_assembly:
+                    if stored == 2 and state.carrying is None:
+                        return "workbench", "E: 1인칭으로 해골 병사 조합", target
+                    if state.carrying == "bone" and stored < 2:
+                        return "workbench", f"E: 1인칭 조합대 · 뼈 {stored}/2", target
+                    nearby_hint = nearby_hint or f"조합대에 뼈를 모으세요. ({stored}/2)"
+                elif state.carrying == "bone":
                     return "deliver", "E: 뼈 납품·병사 조립" if stored else "E: 뼈 납품 (1/2)", target
-                nearby_hint = nearby_hint or f"뼈 묶음을 가져오세요. ({stored}/2)"
+                else:
+                    nearby_hint = nearby_hint or f"뼈 묶음을 가져오세요. ({stored}/2)"
             elif target in solid_devices or target in state.movable_mirrors:
                 if state.carrying is None:
                     return "rotate", "E / Space: 거울 90도 회전 · 화살표 방향으로 빛 방출", target
@@ -429,7 +450,7 @@ class Game:
         state.player = source
         return True, "거울을 한 칸 밀었습니다."
 
-    def _apply(self, state: State, action: str) -> tuple[bool, str]:
+    def _apply(self, state: State, action: str, *, bench: Pos | None = None) -> tuple[bool, str]:
         if action in PUSH_ACTIONS:
             return self._push_mirror(state, PUSH_ACTIONS[action])
         if action in DIRECTIONS:
@@ -481,6 +502,10 @@ class Game:
             pos = state.player
         else:
             operation, message, pos = self._interaction(state)
+        if bench is not None and (operation != "workbench" or pos != bench):
+            return False, "현재 위치의 조합대에서 작업하세요."
+        if operation == "workbench" and bench is None:
+            return False, message
         if operation is None:
             return False, message
         if operation == "record":
@@ -519,10 +544,14 @@ class Game:
             state.installed.add(pos)
             state.carrying = None
             return True, "함정을 설치했습니다. 아직 통과 가능합니다."
-        if operation == "deliver":
-            if state.bench_bones.get(pos, 0) == 0:
-                state.bench_bones[pos] = 1
+        if operation in ("deliver", "workbench"):
+            stored = state.bench_bones.get(pos, 0)
+            capacity = 2 if operation == "workbench" else 1
+            if stored < capacity:
+                state.bench_bones[pos] = stored + 1
                 state.carrying = None
+                if stored:
+                    return True, "뼈 두 묶음이 준비됐습니다. 해골 병사를 조합하세요."
                 return True, "뼈를 납품했습니다. 한 묶음 더 필요합니다."
             del state.bench_bones[pos]
             state.carrying = "soldier"

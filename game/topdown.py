@@ -189,7 +189,8 @@ def device_entries(game, gate_statuses, powered, exit_ready):
         entries[pos] = ("lever_on", "레버 · 가동", TEAL) if state.active else ("lever_off", "레버", GOLD)
     for pos in level.benches:
         count = state.bench_bones.get(pos, 0)
-        entries[pos] = ("bench_bone" if count else "bench_empty"), f"작업대 · 뼈 {count}/2", GOLD
+        name = "조합대" if level.first_person_assembly else "작업대"
+        entries[pos] = ("bench_bone" if count else "bench_empty"), f"{name} · 뼈 {count}/2", GOLD
     for pos in level.chutes.values():
         entries[pos] = "chute_outlet", "배출구", TEAL
     for pos in level.chutes:
@@ -478,6 +479,9 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             elif sprite == "trap_active" and not view.work_feedback.contacted(pos, "trap", now):
                 asset = sprites["trap_installed"]
             art.draw(asset, sx, sy, device_size, **style)
+            if pos in level.benches and state.bench_bones.get(pos) == 2 and view.bench_shows_bones(game, pos, now):
+                art.draw(sprites["bone"], sx + device_size * .16, sy + device_size * .05,
+                         device_size * .28, opacity=style.get("opacity", 1))
         if sprite == "trap_active" and view.work_feedback.contacted(pos, "trap", now):
             trap_motion(sx, sy + device_size * .35, device_size / 2, now)
         if sprite == "replay_seal" and color == TEAL:
