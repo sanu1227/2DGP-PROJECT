@@ -1,13 +1,12 @@
 """돌바닥 위에 서는 해골 병사의 1인칭 조립."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache, cached_property
 from json import loads
 from math import atan2, cos, hypot, pi, sin, tau
-from random import Random
 
 import pico2d.pico2d as p
-from PIL import Image, ImageChops, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 from game.field_art import ROOT as ART_ROOT
 from game.front_end import Button, bevel
@@ -32,6 +31,7 @@ SNAP_MARGIN = 24
 GESTURE_SECONDS = .52
 HEAD, CHEST, LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG = range(6)
 GUARD_FOOT = (WIDTH // 2, 248.47)
+FLOOR_BONE_DEPTH = .58
 FLOOR_RINGS = tuple(
     tuple((GUARD_FOOT[0] + width * cos(i * tau / count), y + height * sin(i * tau / count))
           for i in range(count))
@@ -49,6 +49,8 @@ class AssemblyPart:
     image_scale: float
     outline: tuple[tuple[tuple[int, int], ...], ...]
     tray_angle: float
+    bitmap: Image.Image | None = None
+    arm: int | None = None
 
     @cached_property
     def contours(self):
@@ -70,31 +72,16 @@ class AssemblyPart:
 
     @cached_property
     def alpha_mask(self):
+        if self.bitmap is not None:
+            return self.bitmap.getchannel("A")
         with Image.open(ART_ROOT / self.image_path) as image:
             return image.convert("RGBA").getchannel("A")
 
     @cached_property
-    def loose_bitmap(self):
+    def socket_mask(self):
         mask = self.alpha_mask
-        width, height = mask.size
-        random = Random(self.image_path)
-
-        def grain(step):
-            w, h = max(2, width // step), max(2, height // step)
-            return Image.frombytes("L", (w, h), random.randbytes(w * h)).resize(mask.size, Image.Resampling.BICUBIC)
-
-        with Image.open(ART_ROOT / self.image_path) as image:
-            relief = image.convert("L").filter(ImageFilter.GaussianBlur(6))
-        # 바깥 형태와 약한 굴곡만 남겨 장식과 뼈의 표면 무늬를 석분 아래 감춘다.
-        dust = Image.blend(grain(29), grain(6), .32)
-        surface = Image.blend(dust, relief, .10).point(lambda value: 69 + .57 * value)
-        above = mask.transform(mask.size, Image.Transform.AFFINE, (1, 0, -2, 0, 1, -5))
-        below = mask.transform(mask.size, Image.Transform.AFFINE, (1, 0, 2, 0, 1, 5))
-        bevel = ImageChops.subtract(below, above, offset=128).filter(ImageFilter.GaussianBlur(2))
-        surface = ImageChops.add(surface, bevel.point(lambda value: 128 + .33 * (value - 128)), offset=-128)
-        bitmap = ImageOps.colorize(surface, (32, 27, 28), (229, 210, 177))
-        bitmap.putalpha(mask)
-        return bitmap
+        size = tuple(max(1, round(length * self.image_scale)) for length in mask.size)
+        return mask.resize(size, Image.Resampling.BILINEAR).point(lambda value: 255 if value >= 64 else 0)
 
     @cached_property
     def catch_bounds(self):
@@ -102,6 +89,19 @@ class AssemblyPart:
         return min(xs) - SNAP_MARGIN, min(ys) - SNAP_MARGIN, max(xs) + SNAP_MARGIN, max(ys) + SNAP_MARGIN
 
     def distance_to_socket(self, point):
+        if self.bitmap is not None:
+            mask = self.socket_mask
+            x = round(point[0] - self.anchor[0] + mask.width / 2)
+            y = round(self.anchor[1] - point[1] + mask.height / 2)
+            if 0 <= x < mask.width and 0 <= y < mask.height and mask.getpixel((x, y)):
+                return 0
+            left, top = max(0, x - SNAP_MARGIN), max(0, y - SNAP_MARGIN)
+            right, bottom = min(mask.width, x + SNAP_MARGIN + 1), min(mask.height, y + SNAP_MARGIN + 1)
+            if left >= right or top >= bottom:
+                return float("inf")
+            region = mask.crop((left, top, right, bottom))
+            return min(((left + i % region.width - x) ** 2 + (top + i // region.width - y) ** 2
+                        for i, value in enumerate(region.tobytes()) if value), default=float("inf"))
         left, bottom, right, top = self.catch_bounds
         x, y = point
         if left <= x <= right and bottom <= y <= top:
@@ -164,10 +164,12 @@ class PileBone:
 
     def contains(self, part, point):
         mask = part.alpha_mask
-        x, y = rotate_about(point, self.center, -self.angle)
+        cx, cy = self.center
+        raised = (point[0], cy + (point[1] - cy) / FLOOR_BONE_DEPTH)
+        x, y = rotate_about(raised, self.center, -self.angle)
         scale = self.scale * part.image_scale
-        pixel_x = (x - self.center[0]) / scale + mask.width / 2
-        pixel_y = (self.center[1] - y) / scale + mask.height / 2
+        pixel_x = (x - cx) / scale + mask.width / 2
+        pixel_y = (cy - y) / scale + mask.height / 2
         return (0 <= pixel_x < mask.width and 0 <= pixel_y < mask.height
                 and mask.getpixel((int(pixel_x), int(pixel_y))) >= 64)
 
@@ -208,6 +210,40 @@ class AssemblyDesign:
     bone_pile: tuple[PileBone, ...] = ()
 
 
+def split_arm(part, arm, cuts):
+    with Image.open(ART_ROOT / part.image_path) as source:
+        image = source.convert("RGBA")
+    width, height = image.size
+    alpha = image.getchannel("A")
+
+    def above(line):
+        region = Image.new("L", image.size)
+        ImageDraw.Draw(region).polygon([(0, 0), (width, 0), *(tuple(point) for point in reversed(line))], fill=255)
+        return region
+
+    def screen(x, y):
+        ax, ay = part.anchor
+        return ax + (x - width / 2) * part.image_scale, ay + (height / 2 - y) * part.image_scale
+
+    elbow, wrist = cuts["elbow"], cuts["wrist"]
+    upper, cuff = above(elbow), above(wrist)
+    side = part.tray.action.removesuffix("_arm")
+    pieces = (
+        (part.tray.action, part.joint, upper),
+        (f"{side}_forearm", screen(*elbow[len(elbow) // 2]), ImageChops.subtract(cuff, upper)),
+        (f"{side}_hand", screen(*wrist[len(wrist) // 2]), ImageOps.invert(cuff)),
+    )
+    for key, joint, region in pieces:
+        piece_alpha = ImageChops.multiply(alpha, region)
+        bounds = piece_alpha.getbbox()
+        left, top, right, bottom = bounds
+        bitmap = image.crop(bounds)
+        bitmap.putalpha(piece_alpha.crop(bounds))
+        anchor = tuple(round(value) for value in screen((left + right) / 2, (top + bottom) / 2))
+        yield replace(part, tray=replace(part.tray, action=key), joint=joint, anchor=anchor,
+                      outline=(), bitmap=bitmap, arm=arm)
+
+
 @cache
 def assembly_design(stage_id):
     if stage_id == "stage_02":
@@ -239,6 +275,12 @@ def assembly_design(stage_id):
         ))
     feet = {key: screen(point) for key, point in layout["feet"].items()}
     eyes = tuple(screen(point) for point in EYES[stage_id])
+    arm_cuts = layout.get("arm_cuts", {})
+    for index in (LEFT_ARM, RIGHT_ARM):
+        part = parts[index]
+        if cuts := arm_cuts.get(part.tray.action):
+            parts[index], forearm, hand = split_arm(part, index, cuts)
+            parts.extend((forearm, hand))
     gesture = assembly_gesture(stage_id, screen, parts, feet)
     equipment = layout.get("equipment")
     solid_silhouette = layout.get("solid_silhouette", False)
@@ -476,9 +518,14 @@ def draw_sprite(image, x, y, size, *, angle=0, opacity=1, stand=False, pivot=Non
             image.opacify(1)
 
 
-def draw_part(view, part, point=None, *, scale=1, angle=0, opacity=1, tint=None, loose=False):
-    image = (view.field_art.rgba_image(("loose_bone", part.image_path), part.loose_bitmap)
-             if loose else view.field_art.image(part.image_path))
+def part_image(view, part):
+    if part.bitmap is not None:
+        return view.field_art.rgba_image((part.image_path, part.tray.action), part.bitmap)
+    return view.field_art.image(part.image_path)
+
+
+def draw_part(view, part, point=None, *, scale=1, angle=0, opacity=1, tint=None):
+    image = part_image(view, part)
     draw_sprite(image, *(point or part.anchor), max(image.w, image.h) * scale * part.image_scale,
                 angle=angle, opacity=opacity, tint=tint)
 
@@ -550,12 +597,13 @@ def supporting_arm(session, now):
     arms = []
     for index in (LEFT_ARM, RIGHT_ARM):
         gesture = session.design.gesture
-        if index not in session.fitted or not session.part_at_rest(index, now):
+        pieces = [i for i, part in enumerate(session.design.parts) if part.arm == index] or [index]
+        if any(i not in session.fitted or not session.part_at_rest(i, now) for i in pieces):
             continue
         if gesture is not None and gesture.part == index and session.gesture_amount(now) < 1:
             continue
-        part = session.design.parts[index]
-        hand = min(part.contours[0], key=lambda point: point[1])
+        part = session.design.parts[pieces[-1]]
+        hand = part.anchor if part.bitmap is not None else min(part.contours[0], key=lambda point: point[1])
         arms.append((hypot(target[0] - hand[0], target[1] - hand[1]), index, hand))
     if not arms:
         return None, 0
@@ -589,8 +637,9 @@ def draw_bone_pose(view, session, index, now, crouch, helper, reach):
             x, y = part.anchor
             draw_part(view, part, (x, y - 34 * loosened), angle=-.12 * loosened)
             return
-    angle = reach if index == helper else 0
-    point = rotate_about(part.anchor, part.joint, angle) if angle else None
+    arm = part.arm if part.arm is not None else index
+    angle = reach if arm == helper else 0
+    point = rotate_about(part.anchor, session.design.parts[arm].joint, angle) if angle else None
     draw_part(view, part, point, angle=angle)
 
 
@@ -692,15 +741,22 @@ def draw_bone_pile(view, session):
         return
     hovered = session.pile_bone_at(session.pointer) if session.pointer is not None and session.dragging is None else None
     with alpha_blend():
-        radial_layer(404, 222, 229, 65, (11, 8, 10), 132)
-        radial_layer(399, 241, 194, 80, (108, 81, 55), 28)
+        for bone in visible:
+            x, y = bone.center
+            radial_layer(x, y - 13, 67 * bone.scale, 20 * bone.scale, (7, 6, 10), 112)
     for bone in visible:
         part = session.design.parts[bone.index]
+        image = part_image(view, part)
         x, y = bone.center
-        draw_part(view, part, (x + 7, y - 9), scale=bone.scale, angle=bone.angle,
-                  opacity=.48, tint=(8, 7, 9), loose=True)
-        tint = None if hovered == bone.index else (227, 221, 214)
-        draw_part(view, part, bone.center, scale=bone.scale, angle=bone.angle, tint=tint, loose=True)
+        scale = bone.scale * part.image_scale / 2
+        w, h = image.w * scale, image.h * scale
+        c, s = cos(bone.angle), sin(bone.angle)
+        corners = [(x + dx * c - dy * s, y + (dx * s + dy * c) * FLOOR_BONE_DEPTH)
+                   for dx, dy in ((-w, h), (w, h), (w, -h), (-w, -h))]
+        uv = ((0, 0), (1, 0), (1, 1), (0, 1))
+        polygon([(px + 4, py - 5) for px, py in corners], (8, 7, 9), image.texture, uv, alpha=96)
+        tint = (255, 255, 255) if hovered == bone.index else (225, 219, 212)
+        polygon(corners, tint, image.texture, uv)
 
 
 def draw_assembly(view, session, now):
@@ -761,7 +817,7 @@ def draw_assembly(view, session, now):
         point, angle = drag_pose(part, session.pointer, distance if snapped else None)
         if not design.bone_pile:
             stroke_outline(part, TEAL if snapped else GOLD, 172, point, angle=angle)
-        draw_part(view, part, point, angle=angle, loose=bool(design.bone_pile))
+        draw_part(view, part, point, angle=angle)
 
 
 def draw_workbench_view(view, game, session):

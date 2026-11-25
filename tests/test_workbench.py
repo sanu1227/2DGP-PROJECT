@@ -9,7 +9,7 @@ from game.model import Game
 from game.play_effects import WorkFeedback
 from game.seals import inspection_rooms
 from game.workbench_view import (
-    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, CHEST, GESTURE_SECONDS, LEFT_LEG, RIGHT_ARM, SNAP_MARGIN, SNAP_SECONDS,
+    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, CHEST, GESTURE_SECONDS, LEFT_ARM, RIGHT_ARM, SNAP_MARGIN, SNAP_SECONDS,
     WorkbenchView, assembly_design, socket_at,
 )
 
@@ -19,7 +19,8 @@ def center(button):
     return (left + right) // 2, (bottom + top) // 2
 
 
-PILE_PICK_POINTS = ((345, 241), (438, 271), (294, 265), (513, 229), (435, 211), (375, 304))
+PILE_PICK_POINTS = ((294, 164), (1153, 232), (468, 249), (1032, 278), (1134, 159),
+                    (433, 174), (1308, 159), (564, 159), (570, 241), (640, 153))
 
 
 def pickup_point(session, index):
@@ -130,20 +131,23 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
                   if level.first_person_assembly and assembly_design(level.id).solid_silhouette]
         self.assertEqual(stages, ["stage_02"])
 
-    def test_pile_grabs_the_top_visible_bone_at_an_overlap(self):
+    def test_first_assembly_has_separately_pickable_arm_segments(self):
         levels = inspection_rooms(blueprint_rooms(load_levels()))
         self.assertEqual([level.id for level in levels if level.first_person_assembly
                           and assembly_design(level.id).bone_pile], ["stage_02"])
         session = WorkbenchView(self.bench, self.design)
+        for owner, side in ((LEFT_ARM, "left"), (RIGHT_ARM, "right")):
+            arm = [part.tray.action for part in self.design.parts if part.arm == owner]
+            self.assertEqual(arm, [f"{side}_arm", f"{side}_forearm", f"{side}_hand"])
+        self.assertEqual(len(self.design.parts), 10)
         for index, point in enumerate(PILE_PICK_POINTS):
             self.assertEqual(session.pile_bone_at(point), index)
         self.assertFalse(session.grab_part((180, 180)))
-        overlap = (459, 196)
-        self.assertTrue(session.grab_part(overlap))
+        upper_arm = PILE_PICK_POINTS[RIGHT_ARM]
+        self.assertTrue(session.grab_part(upper_arm))
         self.assertEqual(session.dragging, RIGHT_ARM)
-        self.assertEqual(session.pile_bone_at(overlap), LEFT_LEG)
-        self.assertIsNone(session.drop_part(overlap))
-        self.assertEqual(session.pile_bone_at(overlap), RIGHT_ARM)
+        self.assertIsNone(session.drop_part(upper_arm))
+        self.assertEqual(session.pile_bone_at(upper_arm), RIGHT_ARM)
 
     def test_only_matching_slot_accepts_a_dragged_part(self):
         parts = self.design.parts
