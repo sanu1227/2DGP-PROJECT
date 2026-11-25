@@ -12,8 +12,8 @@ from game.front_end import Button, bevel
 from game.layout import HEIGHT, WIDTH
 from game.levels import Pos
 from game.play_effects import alpha_blend
-from game.seal_controls import HEADINGS
-from game.seal_view import Camera, GOLD, INK, MUTED, PANEL, RETURN_BUTTON, TEAL, draw_button, polygon, terrain_faces
+from game.scenery import texture_tint
+from game.seal_view import GOLD, INK, MUTED, PANEL, RETURN_BUTTON, TEAL, draw_button
 from game.topdown_terrain import radial_layer
 from game.worker_animation import smooth
 
@@ -23,29 +23,19 @@ ASSEMBLE_BUTTON = Button("assemble", "E  병사 조합", ACTION_BOUNDS)
 SOLDIER_ART = "workbench_v1/dread_guard.png"
 SWORD_ART = "workbench_v1/dread_blade.png"
 SHIELD_ART = "workbench_v1/round_shield.png"
+ASSEMBLY_BACKDROPS = "workbench_v1/assembly_backdrops"
 SUMMON_SECONDS = .52
 SNAP_SECONDS = .18
 SNAP_MARGIN = 24
 GUARD_LAYOUT = loads((ART_ROOT / "workbench_v1" / "dread_guard_layout.json").read_text(encoding="utf-8"))
 GUARD_ART_SIZE = GUARD_LAYOUT["art_size"]
-ASSEMBLY_CAMERA = Camera((0, 0), HEADINGS["down"], -.045)
-ASSEMBLY_TILES = tuple((x, y) for y in range(-1, 8) for x in range(-2, 3))
-ASSEMBLY_WALLS = frozenset((x, y) for x, y in ASSEMBLY_TILES if abs(x) == 2 or y in (-1, 7))
-GUARD_DISTANCE = 3.12
-GUARD_HEIGHT = 2
-
-
-def assembly_point(lateral=0, depth=0, height=0):
-    world = (-lateral, GUARD_DISTANCE + depth, height)
-    return ASSEMBLY_CAMERA.screen(ASSEMBLY_CAMERA.space(world))
-
-
-GUARD_FOOT = assembly_point()
-GUARD_SIZE = assembly_point(height=GUARD_HEIGHT)[1] - GUARD_FOOT[1]
-
-
-def assembly_faces(camera, _game):
-    return terrain_faces(camera, ASSEMBLY_TILES, ASSEMBLY_WALLS)
+GUARD_FOOT = (WIDTH // 2, 248.47)
+GUARD_SIZE = GUARD_LAYOUT["display_height"]
+FLOOR_RINGS = tuple(
+    tuple((GUARD_FOOT[0] + width * cos(i * tau / count), y + height * sin(i * tau / count))
+          for i in range(count))
+    for y, width, height, count in ((227.54, 213.53, 82.83, 44), (233.66, 180.88, 69.49, 40))
+)
 
 
 @dataclass(frozen=True)
@@ -54,9 +44,12 @@ class AssemblyPart:
     label: str
     joint: tuple[int, int]
     region_center: tuple[float, float]
-    regions: tuple[tuple[tuple[int, int], ...], ...]
     outline: tuple[tuple[tuple[int, int], ...], ...]
     tray_angle: float = 0
+
+    @property
+    def image_path(self):
+        return f"workbench_v1/assembly_parts/{self.tray.action}.png"
 
     @cached_property
     def anchor(self):
@@ -97,11 +90,9 @@ def bone_part(index, key, label, socket_label, tray_angle=0):
     x = 94 if index % 2 == 0 else WIDTH - 310
     y = 620 - 197 * (index // 2)
     layout = GUARD_LAYOUT["parts"][key]
-    regions = tuple(tuple(tuple(point) for point in region) for region in layout["regions"])
-    ratio = GUARD_SIZE / GUARD_LAYOUT["display_height"]
-    outline = tuple(tuple((dx * ratio, dy * ratio) for dx, dy in loop) for loop in layout["outline"])
+    outline = tuple(tuple(tuple(point) for point in loop) for loop in layout["outline"])
     return AssemblyPart(Button(key, label, (x, y, x + 216, y + 138)),
-                        socket_label, tuple(layout["joint"]), tuple(layout["center"]), regions, outline, tray_angle)
+                        socket_label, tuple(layout["joint"]), tuple(layout["center"]), outline, tray_angle)
 
 
 PARTS = (
@@ -248,8 +239,7 @@ class WorkbenchView:
         return self.assembly_ready and ASSEMBLE_BUTTON.contains(point)
 
 
-def draw_prop(view, path, x, y, size, *, angle=0, opacity=1, stand=False, pivot=None):
-    image = view.field_art.image(path)
+def draw_sprite(image, x, y, size, *, angle=0, opacity=1, stand=False, pivot=None, tint=None):
     scale = size / max(image.w, image.h)
     width, height = image.w * scale, image.h * scale
     if pivot is not None:
@@ -258,7 +248,8 @@ def draw_prop(view, path, x, y, size, *, angle=0, opacity=1, stand=False, pivot=
     if opacity != 1:
         image.opacify(opacity)
     try:
-        image.composite_draw(angle, "", x, y + height / 2 if stand else y, width, height)
+        with texture_tint(image.texture, tint):
+            image.composite_draw(angle, "", x, y + height / 2 if stand else y, width, height)
     finally:
         if opacity != 1:
             image.opacify(1)
@@ -270,31 +261,11 @@ def guard_point(x, y):
     return GUARD_FOOT[0] + (x - width / 2) * scale, GUARD_FOOT[1] + (height - y) * scale
 
 
-def draw_guard_region(view, region, opacity, *, points=None, tint=None):
-    if opacity <= 0:
-        return
-    image = view.field_art.image(SOLDIER_ART)
-    if points is None:
-        points = [guard_point(x, y) for x, y in region]
-    uv = [(x / image.w, y / image.h) for x, y in region]
-    polygon(points, tint or (255, 255, 255), image.texture, uv, alpha=round(255 * opacity))
-
-
 def draw_part(view, part, point=None, *, scale=1, angle=0, opacity=1, tint=None):
-    if point is None:
-        for region in part.regions:
-            draw_guard_region(view, region, opacity, tint=tint)
-        return
-
-    # 원본의 정강이 갑옷과 발 등 빼낸 여러 영역을 함께 움직인다.
-    ax, ay = part.region_center
-    sx, sy = point
+    image = view.field_art.image(part.image_path)
     factor = scale * GUARD_SIZE / GUARD_ART_SIZE[1]
-    c, s = cos(angle) * factor, sin(angle) * factor
-    for region in part.regions:
-        points = [(sx + (x - ax) * c + (y - ay) * s, sy + (x - ax) * s - (y - ay) * c)
-                  for x, y in region]
-        draw_guard_region(view, region, opacity, points=points, tint=tint)
+    draw_sprite(image, *(point or part.anchor), max(image.w, image.h) * factor,
+                angle=angle, opacity=opacity, tint=tint)
 
 
 def outline_line(loop):
@@ -336,11 +307,9 @@ def draw_floor_marks(elapsed=None):
     flash = 0 if elapsed is None else max(0, 1 - abs(elapsed - (SUMMON_SECONDS - .09)) / .24)
     with alpha_blend():
         radial_layer(x, y, 255, 70, TEAL, round(12 + 43 * flash))
-        for radius, count in ((.83, 44), (.71, 40)):
-            points = [assembly_point(radius * cos(i * tau / count), radius * sin(i * tau / count), .003)
-                      for i in range(count)]
+        for ring, points in enumerate(FLOOR_RINGS):
             for i, (a, b) in enumerate(zip(points, points[1:] + points[:1])):
-                if radius > .80 or i % 4 in (0, 1):
+                if ring == 0 or i % 4 in (0, 1):
                     p.draw_line(*a, *b, *TEAL, round(43 + 112 * flash))
 
 
@@ -348,11 +317,12 @@ def draw_finished_guard(view, elapsed):
     progress = smooth(elapsed / SUMMON_SECONDS)
     equipment = GUARD_LAYOUT["equipment"]
     if progress > 0:
-        draw_prop(view, SWORD_ART, *guard_point(*equipment["blade_hand"]), 282, angle=-.42,
-                  opacity=progress, pivot=tuple(equipment["blade_pivot"]))
-    draw_prop(view, SOLDIER_ART, *GUARD_FOOT, GUARD_SIZE, stand=True)
+        draw_sprite(view.field_art.image(SWORD_ART), *guard_point(*equipment["blade_hand"]), 282,
+                    angle=-.42, opacity=progress, pivot=equipment["blade_pivot"])
+    draw_sprite(view.field_art.image(SOLDIER_ART), *GUARD_FOOT, GUARD_SIZE, stand=True)
     if progress > 0:
-        draw_prop(view, SHIELD_ART, *guard_point(*equipment["shield_center"]), 217, angle=.12, opacity=progress)
+        draw_sprite(view.field_art.image(SHIELD_ART), *guard_point(*equipment["shield_center"]), 217,
+                    angle=.12, opacity=progress)
 
 
 def draw_assembly(view, session, now):
@@ -403,10 +373,9 @@ def draw_workbench_view(view, game, session):
     now = view.now()
     elapsed = None if session.assembled_at is None else now - session.assembled_at
     joining = elapsed is not None and elapsed < SUMMON_SECONDS
-    view.seal_backdrop.draw(ASSEMBLY_CAMERA, view, game, False, show_seals=False, scene=assembly_faces)
+    backdrop = view.field_art.image(f"{ASSEMBLY_BACKDROPS}/{game.level.id}.jpg")
+    backdrop.draw(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT)
     with alpha_blend():
-        p.draw_rectangle(0, 0, WIDTH - 1, HEIGHT - 1, 8, 13, 20, 78, filled=True)
-        radial_layer(GUARD_FOOT[0], GUARD_FOOT[1] + 254, 340, 322, (68, 116, 115), 80)
         radial_layer(*GUARD_FOOT, 222, 37, (10, 12, 14), 150)
         for index, part in enumerate(PARTS):
             foot = GUARD_LAYOUT["feet"].get(part.tray.action)

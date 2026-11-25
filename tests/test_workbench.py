@@ -3,13 +3,14 @@
 import unittest
 
 from game.blueprint_rooms import blueprint_rooms
+from game.field_art import ROOT as ART_ROOT
 from game.levels import load_levels
 from game.model import Game
 from game.play_effects import WorkFeedback
 from game.seals import inspection_rooms
 from game.workbench_view import (
-    ASSEMBLY_CAMERA, ASSEMBLE_BUTTON, PARTS, SNAP_MARGIN, SNAP_SECONDS,
-    WorkbenchView, assembly_faces, socket_at,
+    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, PARTS, SNAP_MARGIN, SNAP_SECONDS,
+    WorkbenchView, socket_at,
 )
 
 
@@ -66,9 +67,12 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         self.assertTrue(reopened.can_fit(game, 0))
         self.assertEqual(game.state.moves, 2)
 
-    def test_assembly_view_projects_only_stone_terrain(self):
-        materials = {face.material for face in assembly_faces(ASSEMBLY_CAMERA, self.game)}
-        self.assertEqual(materials, {"floor", "wall"})
+    def test_every_assembly_stage_and_part_has_an_image(self):
+        for level in inspection_rooms(blueprint_rooms(load_levels())):
+            if level.first_person_assembly:
+                self.assertTrue((ART_ROOT / ASSEMBLY_BACKDROPS / f"{level.id}.jpg").is_file(), level.id)
+        for part in PARTS:
+            self.assertTrue((ART_ROOT / part.image_path).is_file(), part.image_path)
 
     def test_only_matching_slot_accepts_a_dragged_part(self):
         view = WorkbenchView(self.bench)
