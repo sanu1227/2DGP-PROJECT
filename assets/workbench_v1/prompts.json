@@ -67,6 +67,18 @@
         448,
         149
       ]
+    },
+    "shield_arm.png": {
+      "prompt": "Create one isolated fantasy dungeon skeleton arm as an in-game workbench sprite, use attached guard for painted rendering, warm bone and bronze metal style reference. Anatomically connected full skeletal left arm from shoulder to fingertips, a rounded humeral head visibly seated under a small charcoal-steel half shoulder plate trimmed in tarnished bronze; clearly rounded elbow articulation, two forearm bones bundled by a dark leather and bronze bracer, and a complete bony hand gently curled as if gripping an invisible round shield. A single connected piece, no torso, no scapula slab, no shield, no weapon, no disconnected bone fragments, no blood or gore. View from front with very slight three-quarter turn. Pose has shoulder top center-left, elbow below and slightly to viewer right, wrist and hand lower and right, full generous thick bone volume, almost vertical rather than strongly bent; tallest span approx 3.3x the width. Bright subtle warm light from upper left, a restrained cool teal edge from right, dark antique metal and warm aged ivory. Grounded premium handpainted realistic fantasy art matching reference. Entire object tightly framed with 4% empty margins, true transparent RGBA, no ground, shadow underneath, aura, UI, border or text. For clean assembly alignment the solid shoulder joint must be at about x40%, y12% within object bounds.",
+      "reference_asset": "skeleton_guard.png",
+      "source_pixels": [
+        719,
+        2188
+      ],
+      "runtime_pixels": [
+        168,
+        512
+      ]
     }
   }
 }
