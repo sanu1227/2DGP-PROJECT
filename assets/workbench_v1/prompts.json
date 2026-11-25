@@ -79,6 +79,30 @@
         168,
         512
       ]
+    },
+    "dread_guard.png": {
+      "prompt": "One isolated full body intimidating undead dungeon gate guardian, a towering fearsome humanoid skeletal knight for a dark fantasy game, physically weighty and believable rather than cute. Game workbench sprite, crisp silhouette, high-quality realistic hand-painted photoreal PBR-like texture. Transparent RGBA background, zero ground plane or background. Stand facing almost straight forward and staring at viewer, chest thrust forward, wide balanced grounded feet, dark very deep black eye sockets with cold pinprick blue-green light, cracked weathered dense ivory skull in a low medieval iron crown-like visor which exposes the skull, visible natural teeth and jaw. Massive broad angular asymmetric layered charcoal-steel pauldrons with pointed corners and worn antique bronze edges, aged blackened chain/leather and worn armored hip fauld, dense rib cage of old rough parchment ivory visible through chest harness, long substantial articulated bone arms with heavy gauntlet/bracers, black iron shin guards and clearly readable skeletal toes. Practical Gothic details, imposing broad shoulders and a tight corpse-dry waist. Both arms visibly separate from ribs/hips with small transparent gaps, angle both arms slightly outward away from body, one empty fist near each hip, both shoulder joints / wrists / hands entirely visible. Both legs clearly visible, slightly apart, no overlap, separate silhouette each. Arms reach to just below hips, NO weapon or shield, there will be separate props. No cape, no dangling cloth between the arms and body, no magical mist surrounding silhouette, no text or floor or scenery. Head and feet fully in frame with a very small clear margin. Moody warm low amber key from upper left and cooled teal rim, high contrast metal edges and bone texture still readable. Anatomical and scary without blood, tissue, or gore. Reference is for the old material palette and skeleton identity only; make the new guard far wider, taller-looking, older, heavier and more frightening. Image fills the canvas.",
+      "reference_asset": "skeleton_guard.png",
+      "source_pixels": [
+        1182,
+        1330
+      ],
+      "runtime_pixels": [
+        910,
+        1024
+      ]
+    },
+    "dread_blade.png": {
+      "prompt": "One isolated oversized medieval dark fantasy rust-black greatsword game sprite, artwork style matches the attached skeleton guardian's old warm brass and blackened iron. Great blade with broad weighty blade and a medieval four-sided taper, restrained nicks and chips, cold blued polished steel edges; thick dark leather grip and simple Gothic blackened crossguard with antique brass bevel and clips, small pommel. Material visible, scary severe silhouette, no decorative glow. Render the object precisely VERTICAL with its grip and pommel at TOP, crossguard directly below, then its long blade down to a sharp point at the BOTTOM. Slight front-facing three quarter showing blade thickness, fully in frame with tiny transparent margins, centered on image, visible full grip sized for one bony fist to hold. True transparent alpha background, no hand, person, blood, ground, shadow, scenery, text or decorative frames. Premium realistic hand-painted RPG game sprite.",
+      "reference_asset": "skeleton_guard.png",
+      "source_pixels": [
+        724,
+        2172
+      ],
+      "runtime_pixels": [
+        213,
+        640
+      ]
     }
   }
 }

@@ -23,38 +23,19 @@ ACTION_BOUNDS = (1095, 48, 1334, 99)
 PLACE_BUTTON = Button("place_bone", "E  뼈 올리기", ACTION_BOUNDS)
 ASSEMBLE_BUTTON = Button("assemble", "E  병사 조합", ACTION_BOUNDS)
 BONE_ART = "workbench_v1/bone_bundle.png"
-SHIELD_ARM_ART = "workbench_v1/shield_arm.png"
 RIB_ART = "workbench_v1/rib_cage.png"
-SKULL_ART = "workbench_v1/helmeted_skull.png"
-SOLDIER_ART = "workbench_v1/skeleton_guard.png"
+SOLDIER_ART = "workbench_v1/dread_guard.png"
+SWORD_ART = "workbench_v1/dread_blade.png"
+SHIELD_ART = "workbench_v1/round_shield.png"
 HELD_BONE = (WIDTH * .67, 178)
 PAD_BONE_SIZE = 202
-GUARD_FOOT = (WIDTH // 2, 515)
-GUARD_SIZE = 353
-GUARD_ART_SIZE = (683, 768)
+GUARD_FOOT = (WIDTH // 2, 408)
 SUMMON_SECONDS = .52
 SNAP_SECONDS = .18
-SNAP_MARGIN = 20
-OUTLINES = loads((ART_ROOT / "workbench_v1" / "bone_sockets.json").read_text(encoding="utf-8"))["outlines"]
-
-# 완성 그림에서 각 뼈가 차지하는 영역의 원본 픽셀 좌표다.
-HEAD_REGION = ((331, 0), (364, 0), (409, 56), (424, 142), (391, 155),
-               (301, 155), (275, 145), (267, 90), (278, 40))
-TORSO_REGION = ((308, 156), (410, 156), (435, 222), (432, 483),
-                (398, 516), (273, 505), (245, 409), (257, 287))
-SWORD_ARM_REGIONS = (
-    ((220, 138), (282, 137), (307, 173), (291, 231), (258, 270), (178, 270), (173, 228)),
-    ((178, 270), (258, 270), (229, 434), (191, 480), (130, 469), (125, 407)),
-)
-LEFT_LEG_REGIONS = (
-    ((293, 403), (324, 414), (316, 454), (260, 545), (207, 545), (225, 491)),
-    ((207, 545), (260, 545), (266, 750), (240, 767), (110, 767), (125, 697), (159, 589)),
-)
-RIGHT_LEG_REGIONS = (
-    ((429, 438), (440, 438), (455, 503), (427, 503)),
-    ((427, 503), (455, 503), (489, 548), (423, 548)),
-    ((423, 548), (519, 548), (589, 765), (424, 765)),
-)
+SNAP_MARGIN = 24
+GUARD_LAYOUT = loads((ART_ROOT / "workbench_v1" / "dread_guard_layout.json").read_text(encoding="utf-8"))
+GUARD_ART_SIZE = GUARD_LAYOUT["art_size"]
+GUARD_SIZE = GUARD_LAYOUT["display_height"]
 
 
 @dataclass(frozen=True)
@@ -62,23 +43,28 @@ class AssemblyPart:
     tray: Button
     label: str
     joint: tuple[int, int]
+    region_center: tuple[float, float]
     regions: tuple[tuple[tuple[int, int], ...], ...]
+    outline: tuple[tuple[tuple[int, int], ...], ...]
     tray_angle: float = 0
-    art_mount: tuple[int, int] | None = None
-
-    @cached_property
-    def region_center(self):
-        xs, ys = zip(*(vertex for region in self.regions for vertex in region))
-        return (min(xs) + max(xs)) * .5, (min(ys) + max(ys)) * .5
 
     @cached_property
     def anchor(self):
-        return self.art_mount or tuple(round(value) for value in guard_point(*self.region_center))
+        return tuple(round(value) for value in guard_point(*self.region_center))
 
     @cached_property
     def contours(self):
         ax, ay = self.anchor
-        return tuple(tuple((x + ax, y + ay) for x, y in loop) for loop in OUTLINES[self.tray.action])
+        return tuple(tuple((x + ax, y + ay) for x, y in loop) for loop in self.outline)
+
+    @cached_property
+    def tray_pose(self):
+        left, bottom, right, top = self.tray.bounds
+        x, y = (left + right) / 2, (bottom + top) / 2 + 13
+        c, s = cos(self.tray_angle), sin(self.tray_angle)
+        xs, ys = zip(*((dx * c - dy * s, dx * s + dy * c) for loop in self.outline for dx, dy in loop))
+        scale = min(.92, 126 / (max(xs) - min(xs)), 77 / (max(ys) - min(ys)))
+        return (x - scale * (min(xs) + max(xs)) / 2, y - scale * (min(ys) + max(ys)) / 2), scale
 
     @cached_property
     def lines(self):
@@ -97,19 +83,22 @@ class AssemblyPart:
         return float("inf")
 
 
-def bone_part(index, key, label, socket_label, joint, regions=(), tray_angle=0, art_mount=None):
+def bone_part(index, key, label, socket_label, tray_angle=0):
     x = 351 + 151 * index
+    layout = GUARD_LAYOUT["parts"][key]
+    regions = tuple(tuple(tuple(point) for point in region) for region in layout["regions"])
+    outline = tuple(tuple(tuple(point) for point in loop) for loop in layout["outline"])
     return AssemblyPart(Button(key, label, (x, 216, x + 143, 348)),
-                        socket_label, joint, regions, tray_angle, art_mount)
+                        socket_label, tuple(layout["joint"]), tuple(layout["center"]), regions, outline, tray_angle)
 
 
 PARTS = (
-    bone_part(0, "head", "두개골", "머리", (344, 145), (HEAD_REGION,)),
-    bone_part(1, "chest", "갈비뼈", "가슴", (347, 293), (TORSO_REGION,), tray_angle=-pi / 2),
-    bone_part(2, "left_arm", "왼팔 뼈", "왼팔", (249, 187), SWORD_ARM_REGIONS, tray_angle=-1.24),
-    bone_part(3, "right_arm", "오른팔 뼈", "오른팔", (443, 209), tray_angle=1.30, art_mount=(860, 711)),
-    bone_part(4, "left_leg", "왼다리 뼈", "왼다리", (302, 419), LEFT_LEG_REGIONS, tray_angle=-1.24),
-    bone_part(5, "right_leg", "오른다리 뼈", "오른다리", (443, 455), RIGHT_LEG_REGIONS, tray_angle=1.23),
+    bone_part(0, "head", "두개골", "머리"),
+    bone_part(1, "chest", "몸통 뼈", "몸통", -pi / 2),
+    bone_part(2, "left_arm", "왼팔 뼈", "왼팔", -1.24),
+    bone_part(3, "right_arm", "오른팔 뼈", "오른팔", 1.30),
+    bone_part(4, "left_leg", "왼다리 뼈", "왼다리", -1.24),
+    bone_part(5, "right_leg", "오른다리 뼈", "오른다리", 1.23),
 )
 
 
@@ -283,10 +272,13 @@ def pad_center(pad):
     return tuple(sum(values) / len(pad) for values in zip(*pad))
 
 
-def draw_prop(view, path, x, y, size, *, angle=0, opacity=1, flatness=1, stand=False, tint=None):
+def draw_prop(view, path, x, y, size, *, angle=0, opacity=1, flatness=1, stand=False, tint=None, pivot=None):
     image = view.field_art.image(path)
     scale = size / max(image.w, image.h)
     width, height = image.w * scale, image.h * scale * flatness
+    if pivot is not None:
+        dx, dy = width * (.5 - pivot[0]), height * (pivot[1] - .5)
+        x, y = x + dx * cos(angle) - dy * sin(angle), y + dx * sin(angle) + dy * cos(angle)
     if opacity != 1:
         image.opacify(opacity)
     try:
@@ -305,7 +297,7 @@ def draw_bone_load(view, index, x, y, size, *, angle=0):
     if index == 0:
         draw_prop(view, RIB_ART, x + size * .06, y, size * .85,
                   angle=angle, flatness=.83)
-        draw_prop(view, SKULL_ART, *skull_position(x, y, size), size * .34, angle=angle + .14)
+        draw_part(view, PARTS[0], skull_position(x, y, size), scale=size / 300, angle=angle + .14)
     else:
         draw_prop(view, BONE_ART, x, y, size, angle=angle, flatness=.77)
 
@@ -327,10 +319,6 @@ def draw_guard_region(view, region, opacity, *, points=None, tint=None):
 
 
 def draw_part(view, part, point=None, *, scale=1, angle=0, opacity=1, tint=None):
-    if not part.regions:
-        draw_prop(view, SHIELD_ARM_ART, *(point or part.anchor), 138 * scale,
-                  angle=angle, opacity=opacity, tint=tint)
-        return
     if point is None:
         for region in part.regions:
             draw_guard_region(view, region, opacity, tint=tint)
@@ -359,7 +347,7 @@ def stroke_outline(part, color, alpha, point=None, *, scale=1, angle=0):
         x, y = point
         c, s = cos(angle) * scale, sin(angle) * scale
         lines = [outline_line([(x + dx * c - dy * s, y + dx * s + dy * c) for dx, dy in loop])
-                 for loop in OUTLINES[part.tray.action]]
+                 for loop in part.outline]
     with alpha_blend():
         p.SDL_SetRenderDrawColor(p.renderer, *color, alpha)
         for line in lines:
@@ -458,13 +446,15 @@ def draw_pads(view, game, session, camera, now, stored):
 
 def draw_finished_guard(view, session, camera, elapsed):
     progress = smooth(elapsed / SUMMON_SECONDS)
-    center = screen_point(session, camera, 0, 0, WORKBENCH_TOP)
+    center = screen_point(session, camera, 0, -.20, WORKBENCH_TOP)
     draw_summon_light(session, camera, *center, elapsed, progress)
-    if progress < 1:
-        for part in PARTS:
-            draw_part(view, part, opacity=1 - progress)
+    equipment = GUARD_LAYOUT["equipment"]
     if progress > 0:
-        draw_prop(view, SOLDIER_ART, *GUARD_FOOT, GUARD_SIZE, opacity=progress, stand=True)
+        draw_prop(view, SWORD_ART, *guard_point(*equipment["blade_hand"]), 298, angle=-.42,
+                  opacity=progress, pivot=tuple(equipment["blade_pivot"]))
+    draw_prop(view, SOLDIER_ART, *GUARD_FOOT, GUARD_SIZE, stand=True)
+    if progress > 0:
+        draw_prop(view, SHIELD_ART, *guard_point(*equipment["shield_center"]), 217, angle=.12, opacity=progress)
 
 
 def draw_assembly(view, session, now):
@@ -493,13 +483,13 @@ def draw_assembly(view, session, now):
         margin = TEAL if fitted else GOLD if focused or hovered else (131, 105, 76)
         bevel(part.tray.bounds, (58, 45, 36) if hovered else (37, 32, 30), margin)
         if not fitted and not held:
-            point = x, (bottom + top) // 2 + 13
+            point, scale = part.tray_pose
             with alpha_blend():
-                radial_layer(x, point[1] - 7, 64, 33, (217, 158, 93), 61 if focused else 37)
-                radial_layer(x, point[1] - 14, 62, 10, (8, 7, 6), 156)
+                radial_layer(x, (bottom + top) // 2 + 6, 64, 33, (217, 158, 93), 61 if focused else 37)
+                radial_layer(x, (bottom + top) // 2, 62, 10, (8, 7, 6), 156)
             stroke_outline(part, (247, 211, 154), 109 if focused else 70,
-                           point, scale=.80, angle=part.tray_angle)
-            draw_part(view, part, point, scale=.80, angle=part.tray_angle)
+                           point, scale=scale, angle=part.tray_angle)
+            draw_part(view, part, point, scale=scale, angle=part.tray_angle)
         label = f"{part.label} 장착" if fitted else part.tray.label
         view.centered(x, bottom + 21, label, 18, margin if fitted or focused else INK)
 
@@ -514,11 +504,24 @@ def draw_assembly(view, session, now):
 def draw_workbench_view(view, game, session):
     now = view.now()
     camera = session.camera(game.state.player)
-    view.seal_backdrop.draw(camera, view, game, False, show_seals=False)
-    draw_tabletop(session, camera)
     stored = 2 if session.assembled_at is not None else game.state.bench_bones.get(session.target, 0)
     fitting = stored == 2 and session.assembled_at is None and now >= session.ready_at
     joining = session.assembled_at is not None and now < session.assembled_at + SUMMON_SECONDS
+    guard_visible = fitting or session.assembled_at is not None
+    view.seal_backdrop.draw(camera, view, game, False, show_seals=False)
+    if guard_visible:
+        with alpha_blend():
+            p.draw_rectangle(0, 0, WIDTH - 1, HEIGHT - 1, 8, 13, 20, 100, filled=True)
+            radial_layer(GUARD_FOOT[0], GUARD_FOOT[1] + 280, 329, 319, (68, 116, 115), 83)
+    draw_tabletop(session, camera)
+    if guard_visible:
+        with alpha_blend():
+            radial_layer(GUARD_FOOT[0], GUARD_FOOT[1] + 4, 229, 29, (12, 12, 15), 202)
+            for index, part in enumerate(PARTS):
+                foot = GUARD_LAYOUT["feet"].get(part.tray.action)
+                if foot is not None and (session.assembled_at is not None or index in session.fitted):
+                    x, y = guard_point(*foot)
+                    radial_layer(x, y - 4, 48, 12, (8, 8, 10), 151)
     if session.assembled_at is not None:
         draw_finished_guard(view, session, camera, now - session.assembled_at)
     elif fitting:
