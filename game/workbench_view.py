@@ -1,12 +1,12 @@
 """돌바닥 위에 서는 해골 병사의 1인칭 조립."""
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import cache, cached_property
 from json import loads
 from math import atan2, cos, hypot, pi, sin, tau
 
 import pico2d.pico2d as p
-from PIL import Image, ImageChops, ImageDraw, ImageOps
+from PIL import Image, ImageChops, ImageDraw
 
 from game.field_art import ROOT as ART_ROOT
 from game.front_end import Button, bevel
@@ -50,7 +50,6 @@ class AssemblyPart:
     outline: tuple[tuple[tuple[int, int], ...], ...]
     tray_angle: float
     bitmap: Image.Image | None = None
-    arm: int | None = None
 
     @cached_property
     def contours(self):
@@ -210,38 +209,27 @@ class AssemblyDesign:
     bone_pile: tuple[PileBone, ...] = ()
 
 
-def split_arm(part, arm, cuts):
-    with Image.open(ART_ROOT / part.image_path) as source:
+def cut_fragments(art, regions, screen, scale):
+    with Image.open(ART_ROOT / art) as source:
         image = source.convert("RGBA")
-    width, height = image.size
-    alpha = image.getchannel("A")
-
-    def above(line):
-        region = Image.new("L", image.size)
-        ImageDraw.Draw(region).polygon([(0, 0), (width, 0), *(tuple(point) for point in reversed(line))], fill=255)
-        return region
-
-    def screen(x, y):
-        ax, ay = part.anchor
-        return ax + (x - width / 2) * part.image_scale, ay + (height / 2 - y) * part.image_scale
-
-    elbow, wrist = cuts["elbow"], cuts["wrist"]
-    upper, cuff = above(elbow), above(wrist)
-    side = part.tray.action.removesuffix("_arm")
-    pieces = (
-        (part.tray.action, part.joint, upper),
-        (f"{side}_forearm", screen(*elbow[len(elbow) // 2]), ImageChops.subtract(cuff, upper)),
-        (f"{side}_hand", screen(*wrist[len(wrist) // 2]), ImageOps.invert(cuff)),
-    )
-    for key, joint, region in pieces:
-        piece_alpha = ImageChops.multiply(alpha, region)
+    remaining = image.getchannel("A")
+    for key, vertices in regions.items():
+        if vertices is None:
+            piece_alpha = remaining
+        else:
+            region = Image.new("L", image.size)
+            ImageDraw.Draw(region).polygon([tuple(point) for point in vertices], fill=255)
+            piece_alpha = ImageChops.multiply(remaining, region)
+            remaining = ImageChops.subtract(remaining, piece_alpha)
         bounds = piece_alpha.getbbox()
+        if bounds is None:
+            raise ValueError(f"해골 조각 {key}의 영역이 비어 있습니다.")
         left, top, right, bottom = bounds
         bitmap = image.crop(bounds)
         bitmap.putalpha(piece_alpha.crop(bounds))
-        anchor = tuple(round(value) for value in screen((left + right) / 2, (top + bottom) / 2))
-        yield replace(part, tray=replace(part.tray, action=key), joint=joint, anchor=anchor,
-                      outline=(), bitmap=bitmap, arm=arm)
+        anchor = tuple(round(value) for value in screen(((left + right) / 2, (top + bottom) / 2)))
+        yield AssemblyPart(Button(key, "", (0, 0, 0, 0)), "", art, anchor, anchor,
+                           scale, (), 0, bitmap=bitmap)
 
 
 @cache
@@ -263,24 +251,22 @@ def assembly_design(stage_id):
         x, y = point
         return GUARD_FOOT[0] + (x - source_width / 2) * scale, GUARD_FOOT[1] + (source_height - y) * scale
 
-    parts = []
-    for index, (key, label, socket_label, angle) in enumerate(PART_LABELS):
-        x = 94 if index % 2 == 0 else WIDTH - 310
-        y = 620 - 197 * (index // 2)
-        part = layout["parts"][key]
-        parts.append(AssemblyPart(
-            Button(key, label, (x, y, x + 216, y + 138)), socket_label, f"{part_dir}/{key}.png",
-            screen(part["joint"]), tuple(round(value) for value in screen(part["center"])), scale,
-            tuple(tuple(tuple(point) for point in loop) for loop in part["outline"]), angle,
-        ))
+    regions = layout.get("fragment_regions")
+    if regions:
+        parts = tuple(cut_fragments(art, regions, screen, scale))
+    else:
+        parts = []
+        for index, (key, label, socket_label, angle) in enumerate(PART_LABELS):
+            x = 94 if index % 2 == 0 else WIDTH - 310
+            y = 620 - 197 * (index // 2)
+            part = layout["parts"][key]
+            parts.append(AssemblyPart(
+                Button(key, label, (x, y, x + 216, y + 138)), socket_label, f"{part_dir}/{key}.png",
+                screen(part["joint"]), tuple(round(value) for value in screen(part["center"])), scale,
+                tuple(tuple(tuple(point) for point in loop) for loop in part["outline"]), angle,
+            ))
     feet = {key: screen(point) for key, point in layout["feet"].items()}
     eyes = tuple(screen(point) for point in EYES[stage_id])
-    arm_cuts = layout.get("arm_cuts", {})
-    for index in (LEFT_ARM, RIGHT_ARM):
-        part = parts[index]
-        if cuts := arm_cuts.get(part.tray.action):
-            parts[index], forearm, hand = split_arm(part, index, cuts)
-            parts.extend((forearm, hand))
     gesture = assembly_gesture(stage_id, screen, parts, feet)
     equipment = layout.get("equipment")
     solid_silhouette = layout.get("solid_silhouette", False)
@@ -583,6 +569,8 @@ def draw_crouched_leg(view, part, index, crouch):
 
 
 def supporting_arm(session, now):
+    if session.design.bone_pile:
+        return None, 0
     if session.dragging is not None:
         target = session.pointer
         strength = 1
@@ -597,13 +585,12 @@ def supporting_arm(session, now):
     arms = []
     for index in (LEFT_ARM, RIGHT_ARM):
         gesture = session.design.gesture
-        pieces = [i for i, part in enumerate(session.design.parts) if part.arm == index] or [index]
-        if any(i not in session.fitted or not session.part_at_rest(i, now) for i in pieces):
+        if index not in session.fitted or not session.part_at_rest(index, now):
             continue
         if gesture is not None and gesture.part == index and session.gesture_amount(now) < 1:
             continue
-        part = session.design.parts[pieces[-1]]
-        hand = part.anchor if part.bitmap is not None else min(part.contours[0], key=lambda point: point[1])
+        part = session.design.parts[index]
+        hand = min(part.contours[0], key=lambda point: point[1])
         arms.append((hypot(target[0] - hand[0], target[1] - hand[1]), index, hand))
     if not arms:
         return None, 0
@@ -637,9 +624,8 @@ def draw_bone_pose(view, session, index, now, crouch, helper, reach):
             x, y = part.anchor
             draw_part(view, part, (x, y - 34 * loosened), angle=-.12 * loosened)
             return
-    arm = part.arm if part.arm is not None else index
-    angle = reach if arm == helper else 0
-    point = rotate_about(part.anchor, session.design.parts[arm].joint, angle) if angle else None
+    angle = reach if index == helper else 0
+    point = rotate_about(part.anchor, part.joint, angle) if angle else None
     draw_part(view, part, point, angle=angle)
 
 

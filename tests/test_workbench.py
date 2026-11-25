@@ -2,6 +2,8 @@
 
 import unittest
 
+from PIL import Image
+
 from game.blueprint_rooms import blueprint_rooms
 from game.field_art import ROOT as ART_ROOT
 from game.levels import load_levels
@@ -9,7 +11,7 @@ from game.model import Game
 from game.play_effects import WorkFeedback
 from game.seals import inspection_rooms
 from game.workbench_view import (
-    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, CHEST, GESTURE_SECONDS, LEFT_ARM, RIGHT_ARM, SNAP_MARGIN, SNAP_SECONDS,
+    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, CHEST, GESTURE_SECONDS, SNAP_MARGIN, SNAP_SECONDS,
     WorkbenchView, assembly_design, socket_at,
 )
 
@@ -19,8 +21,8 @@ def center(button):
     return (left + right) // 2, (bottom + top) // 2
 
 
-PILE_PICK_POINTS = ((294, 164), (1153, 232), (468, 249), (1032, 278), (1134, 159),
-                    (433, 174), (1308, 159), (564, 159), (570, 241), (640, 153))
+PILE_PICK_POINTS = ((603, 232), (1292, 163), (437, 169), (484, 240), (563, 166),
+                    (1112, 180), (310, 161), (1035, 254), (666, 154), (1163, 226))
 
 
 def pickup_point(session, index):
@@ -131,23 +133,28 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
                   if level.first_person_assembly and assembly_design(level.id).solid_silhouette]
         self.assertEqual(stages, ["stage_02"])
 
-    def test_first_assembly_has_separately_pickable_arm_segments(self):
+    def test_first_assembly_has_separately_pickable_fragments(self):
         levels = inspection_rooms(blueprint_rooms(load_levels()))
         self.assertEqual([level.id for level in levels if level.first_person_assembly
                           and assembly_design(level.id).bone_pile], ["stage_02"])
         session = WorkbenchView(self.bench, self.design)
-        for owner, side in ((LEFT_ARM, "left"), (RIGHT_ARM, "right")):
-            arm = [part.tray.action for part in self.design.parts if part.arm == owner]
-            self.assertEqual(arm, [f"{side}_arm", f"{side}_forearm", f"{side}_hand"])
         self.assertEqual(len(self.design.parts), 10)
+        self.assertTrue(all(part.bitmap is not None for part in self.design.parts))
+
+        def alpha_total(mask):
+            return sum(value * count for value, count in enumerate(mask.histogram()))
+
+        with Image.open(ART_ROOT / self.design.art) as image:
+            self.assertEqual(sum(alpha_total(part.alpha_mask) for part in self.design.parts),
+                             alpha_total(image.getchannel("A")))
         for index, point in enumerate(PILE_PICK_POINTS):
             self.assertEqual(session.pile_bone_at(point), index)
         self.assertFalse(session.grab_part((180, 180)))
-        upper_arm = PILE_PICK_POINTS[RIGHT_ARM]
-        self.assertTrue(session.grab_part(upper_arm))
-        self.assertEqual(session.dragging, RIGHT_ARM)
-        self.assertIsNone(session.drop_part(upper_arm))
-        self.assertEqual(session.pile_bone_at(upper_arm), RIGHT_ARM)
+        source = PILE_PICK_POINTS[3]
+        self.assertTrue(session.grab_part(source))
+        self.assertEqual(session.dragging, 3)
+        self.assertIsNone(session.drop_part(source))
+        self.assertEqual(session.pile_bone_at(source), 3)
 
     def test_only_matching_slot_accepts_a_dragged_part(self):
         parts = self.design.parts
@@ -198,7 +205,8 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
     def test_drop_snaps_from_outside_the_outline_and_settles_at_the_joint(self):
         parts = self.design.parts
         part = parts[0]
-        x, y = max(part.contours[0], key=lambda vertex: vertex[1])
+        x, y = part.anchor
+        y = round(y + part.socket_mask.height / 2)
         near = (x, y + SNAP_MARGIN // 2)
         far = (x, y + SNAP_MARGIN + 1)
         self.assertEqual(socket_at(near, parts)[0], 0)
