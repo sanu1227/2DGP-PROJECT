@@ -51,7 +51,7 @@ from game.worker_view import (
     draw_worker_status, pressed_worker_seals, recording_label,
 )
 from game.worker_animation import CarryHandoff, GESTURES, WorkerAction, blueprint_pose, sample_pose, smooth
-from game.workbench_view import WorkbenchView, draw_workbench_view
+from game.workbench_view import SNAP_SECONDS, WorkbenchView, draw_workbench_view
 from game.music import BackgroundMusic
 
 INK = (226, 230, 219)
@@ -2069,9 +2069,12 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             view.audio.play_ui("ui_move")
                     elif event.type == p.SDL_MOUSEBUTTONUP and event.button == p.SDL_BUTTON_LEFT:
                         workbench.pointer = (event.x, HEIGHT - 1 - event.y)
-                        fitted = workbench.drop_part(workbench.pointer)
-                        if fitted is not None:
-                            view.audio.play_ui("ui_confirm" if fitted else "ui_error")
+                        now = view.now()
+                        fitted = workbench.drop_part(workbench.pointer, now)
+                        if fitted:
+                            view.audio.cue("bone_drop", now + SNAP_SECONDS * .65, gain=.79)
+                        elif fitted is False:
+                            view.audio.play_ui("ui_error")
                     elif event.type == p.SDL_KEYDOWN:
                         if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
                             leave_workbench()

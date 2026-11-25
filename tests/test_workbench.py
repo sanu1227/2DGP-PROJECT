@@ -7,7 +7,7 @@ from game.levels import load_levels
 from game.model import Game
 from game.play_effects import WorkFeedback
 from game.seals import inspection_rooms
-from game.workbench_view import ASSEMBLE_BUTTON, PARTS, WorkbenchView, pads
+from game.workbench_view import ASSEMBLE_BUTTON, PARTS, SNAP_MARGIN, SNAP_SECONDS, WorkbenchView, pads, socket_at
 
 
 def center(button):
@@ -105,3 +105,26 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         self.assertTrue(view.clicked_action(game, button))
         self.assertEqual((game.state.moves, game.state.carrying, game.state.bench_bones),
                          (2, None, {self.bench: 2}))
+
+    def test_drop_snaps_from_outside_the_outline_and_settles_at_the_joint(self):
+        part = PARTS[0]
+        x, y = max(part.contours[0], key=lambda vertex: vertex[1])
+        near = (x, y + SNAP_MARGIN // 2)
+        far = (x, y + SNAP_MARGIN + 1)
+        self.assertEqual(socket_at(near)[0], 0)
+        self.assertGreater(socket_at(near)[1], 0)
+        self.assertIsNone(socket_at(far)[0])
+
+        game = self.game
+        game.state.bench_bones[self.bench] = 2
+        game.state.carrying = None
+        view = WorkbenchView.open(game.state.player, self.bench)
+        view.fitted.update(range(1, len(PARTS)))
+        self.assertTrue(view.grab_part(center(part.tray)))
+        self.assertTrue(view.drop_part(near, 1))
+        snap = view.snaps[0]
+        self.assertNotEqual(snap.point, near)
+        self.assertNotEqual(snap.point, part.anchor)
+        self.assertEqual(snap.pose(part.anchor, 1 + SNAP_SECONDS + .01), (part.anchor, 0))
+        self.assertFalse(view.can_confirm(game, 1 + SNAP_SECONDS / 2))
+        self.assertTrue(view.can_confirm(game, 1 + SNAP_SECONDS))
