@@ -133,7 +133,7 @@ def routing_lesson(level: Level) -> DeviceLesson:
     elif len(level.paint_gates) > 1:
         lines.append("기존 선에서 다른 문까지 드래그하면 그 뒤쪽 연결이 바뀌어요.")
     if level.wall_conduits:
-        lines.append("벽 속 도선 통로를 지나 두 선을 따로 이을 수 있어요.")
+        lines.append("도선 통로로 가동된 함정을 피해서 선을 이을 수 있어요.")
     return DeviceLesson("routed_wiring", "이 방의 배선 조건", "\n".join(lines), min(level.paint_plates))
 
 

@@ -25,6 +25,8 @@ def wire_obstructions(level, state, wire):
     equipment.update({pos: "수신기" for pos in level.receivers})
     equipment.update({pos: "거울" for pos in mirror_cells(level, state)})
     equipment.update({pos: "잔해" for pos in state.rubble})
+    if state.active:
+        equipment.update({pos: "가동된 함정" for pos in level.traps})
     return tuple((pos, equipment[pos]) for pos in wire.path[1:-1] if pos in equipment)
 
 

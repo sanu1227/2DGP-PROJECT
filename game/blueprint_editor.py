@@ -8,6 +8,7 @@ from time import perf_counter
 import pico2d.pico2d as p
 
 from game.blueprint_ink import crossings, draw_ink, draw_tool
+from game.circuit_art import point_on_edge
 from game.field_art import PAPER_GRID, PAPER_INK, PAPER_WALL
 from game.front_end import Button, bevel
 from game.layout import WIDTH, HEIGHT
@@ -23,6 +24,9 @@ MUTED = (175, 196, 188)
 TEAL = (126, 224, 201)
 GOLD = (239, 193, 103)
 PEN = ((15, 85, 77), (133, 81, 23))
+TRAP_WARNING = (153, 91, 27)
+TRAP_BLOCK = (165, 52, 37)
+CONDUIT = (31, 107, 117)
 PAPER_BOUNDS = (18, 126, WIDTH - 18, HEIGHT - 85)
 GRID_VIEWPORT = (64, 170, WIDTH - 64, HEIGHT - 127)
 TAKE_OUT_SECONDS = .37
@@ -70,6 +74,7 @@ class BlueprintEditor:
         self.paper = TopDownBoard(level.width, level.height, viewport=self.grid_viewport)
         self.terminals = level.paint_plates | level.paint_gates
         self.walls = level.wire_walls
+        self.active_traps = level.traps if game.state.active else frozenset()
         self.wires = game.state.wires
         self.history: list[tuple[Wire, ...]] = []
         self.stroke = []
@@ -106,6 +111,9 @@ class BlueprintEditor:
     def start(self, cell, point):
         if cell is None:
             return
+        if cell in self.active_traps:
+            self.notice = "가동된 함정을 피해 그리세요."
+            return
         if self.stroke:
             self.dragging = cell == self.stroke[-1]
             if not self.dragging:
@@ -135,6 +143,9 @@ class BlueprintEditor:
         if not self.dragging or target is None:
             return
         for cell, boundary in crossings(self.paper, self.stroke[-1], self.ink_tip, target, point):
+            if cell in self.active_traps:
+                self.notice = "가동된 함정을 피해 그리세요."
+                return
             if cell in self.walls:
                 self.notice = "회색 칸을 피해 그리세요."
                 return
@@ -192,7 +203,9 @@ class BlueprintEditor:
         self.extend(cell, point)
         self.dragging = False
         if len(self.stroke) < 2:
+            notice = self.notice
             self.cancel_stroke()
+            self.notice = notice
             return
         path = self.revised_path(game) if cell == self.stroke[-1] else None
         if path is None:
@@ -311,16 +324,21 @@ class BlueprintEditor:
         grid_color = (*PAPER_GRID, round(255 * ink))
         ink_color = (*PAPER_INK, round(255 * ink))
         wall_color = (*PAPER_WALL[:3], round(PAPER_WALL[3] * ink))
+        conduit_color = (*CONDUIT, ink_color[3])
+        trap_color = (*TRAP_WARNING, ink_color[3])
+        block_color = (*TRAP_BLOCK, ink_color[3])
         with alpha_blend():
             for y in range(level.height):
                 for x in range(level.width):
                     cell = (x, y)
                     px, py = screen(cell)
                     tile = (px - half_x, py - half_y, px + half_x, py + half_y)
-                    if cell in self.walls:
+                    if cell in self.walls or cell in level.wall_conduits:
                         box(tile, wall_color)
                     box(tile, grid_color, filled=False)
-                    if cell in level.paint_plates:
+                    if cell in level.wall_conduits:
+                        box((px - 10 * sx, py - 10 * sy, px + 10 * sx, py + 10 * sy), conduit_color, filled=False)
+                    elif cell in level.paint_plates:
                         box((px - 13 * sx, py - 5 * sy, px + 13 * sx, py + 5 * sy), ink_color, filled=False)
                         p.draw_line(px - 15 * sx, py - 9 * sy, px + 15 * sx, py - 9 * sy, *ink_color)
                     elif cell in level.paint_gates:
@@ -330,7 +348,24 @@ class BlueprintEditor:
                             p.draw_line(px_offset, py - 12 * sy, px_offset, py + 12 * sy, *ink_color)
             for index, wire in enumerate(self.wires):
                 color = (152, 162, 151) if wire == self.owner else PEN[index % len(PEN)]
-                self.draw_line(wire.path, (*color, round(255 * ink)), screen, scale)
+                radius = max(1, round(2 * scale))
+                for start, end in zip(wire.path, wire.path[1:]):
+                    a, b = screen(start), screen(end)
+                    first = point_on_edge(a, b, .22) if start in self.active_traps else a
+                    last = point_on_edge(a, b, .78) if end in self.active_traps else b
+                    draw_ink((first, last), (*color, ink_color[3]), radius)
+            for cell in level.traps:
+                px, py = screen(cell)
+                if cell in self.active_traps:
+                    dx, dy = 8 * sx, 8 * sy
+                    p.draw_line(px - dx, py - dy, px + dx, py + dy, *block_color)
+                    p.draw_line(px - dx, py + dy, px + dx, py - dy, *block_color)
+                else:
+                    x, y = px + half_x * .56, py + half_y * .52
+                    dx, dy = 6 * sx, 5 * sy
+                    p.draw_line(x - dx, y - dy, x, y + dy, *trap_color)
+                    p.draw_line(x, y + dy, x + dx, y - dy, *trap_color)
+                    p.draw_line(x + dx, y - dy, x - dx, y - dy, *trap_color)
             if self.stroke:
                 self.draw_line(self.stroke, (42, 105, 89, round(93 * ink)), screen, scale)
                 points = tuple(project(point) for point in chain.from_iterable(self.ink))
@@ -430,6 +465,11 @@ class BlueprintEditor:
             view.text(42, 104, self.notice, 22, GOLD)
         elif len(self.stroke) > 1:
             view.text(42, 104, f"그리는 구간 {len(self.stroke) - 1}칸", 22, TEAL)
+        elif game.level.traps:
+            trap_hint = "X 가동된 함정" if self.active_traps else "△ 함정은 가동 시 배선 차단"
+            if game.level.wall_conduits:
+                trap_hint += "  ·  □ 벽 속 도선 통로"
+            view.text(42, 104, trap_hint, 20, GOLD)
         view.text(42, 72, "연필을 눌러 발판과 문을 이어요.", 22, INK)
         view.text(42, 38, "기존 선에서 이어 그리면 일부 수정  ·  지우개 또는 우클릭으로 삭제", 18, MUTED)
         self.draw_buttons(view)

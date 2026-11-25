@@ -561,6 +561,8 @@ class Game:
             state.carrying = None
             return True, "병사를 배치했습니다. 이 칸은 다시 들어올 수 없습니다."
         state.active = True
+        if any(self.level.traps.intersection(wire.path[1:-1]) for wire in state.wires):
+            return True, "가동된 함정이 배선을 끊었습니다. B로 우회 배선하세요."
         return True, "모든 함정을 가동했습니다. 출구로 돌아가세요."
 
     def _record_step(self, state: State, action: str) -> None:

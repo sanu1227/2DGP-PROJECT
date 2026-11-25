@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 import pico2d.pico2d as p
 from game.blueprint_editor import BUTTONS, BlueprintEditor, PAPER_BOUNDS, TAKE_OUT_SECONDS, TOOLS
 from game.blueprint_rooms import blueprint_rooms
+from game.circuit_art import CircuitFeedback
 from game.front_end import FrontEnd
 from game.layout import HEIGHT
 from game.levels import DIRECTIONS, Wire, load_levels
@@ -22,10 +23,13 @@ from tools.solve_levels import key
 
 
 WORKSHOP_EXIT = ((5, 3), (4, 3), (3, 3), (2, 3), (2, 4), (2, 5), (3, 5), (4, 5))
+WORKSHOP_BYPASS = ((5, 3), (4, 3), (4, 4), (4, 5))
 STORAGE = ((2, 2), (2, 3), (3, 3), (4, 3), (5, 3))
 OSSUARY_EXIT = ((2, 2), (2, 3), (2, 4), (2, 5), (2, 6))
 LOWER_SUPPLIES = ((2, 4), (2, 5), (3, 5), (4, 5), (5, 5))
 UPPER_SUPPLIES = ((2, 4), (1, 4), (1, 3), (1, 2), (2, 2), (3, 2), (4, 2), (5, 2))
+LOWER_BYPASS = ((2, 4), (2, 5), (2, 6), (3, 6), (4, 6), (4, 5), (5, 5))
+CRYPT_ACTIVATION = 80
 POWER_EXIT = ((2, 2), (2, 3), (1, 3), (1, 4), (1, 5), (2, 5), (2, 6), (2, 7), (2, 8))
 SEWER_ENTRY = ((1, 5), (2, 5), (3, 5), (3, 6))
 SEWER_SUPPLIES = ((6, 9), (5, 9), (5, 8), (5, 7))
@@ -43,9 +47,9 @@ VAULT_LOCKER = ((2, 4), (3, 4), (4, 4), (4, 5), (4, 6), (3, 6))
 VAULT_EXIT = ((7, 2), (7, 3), (7, 4), (7, 5), (8, 5), (9, 5), (9, 6))
 
 WIRING_TURNS = {
-    "stage_01": {24: (WORKSHOP_EXIT,)},
+    "stage_01": {24: (WORKSHOP_BYPASS,)},
     "stage_02": {16: (STORAGE,), 41: (OSSUARY_EXIT,)},
-    "stage_03": {12: (LOWER_SUPPLIES,), 45: (UPPER_SUPPLIES,)},
+    "stage_03": {12: (LOWER_SUPPLIES,), 45: (UPPER_SUPPLIES,), CRYPT_ACTIVATION: (LOWER_BYPASS,)},
     "stage_04": {
         16: (((3, 5), (4, 5), (5, 5)),),
         35: (((1, 6), (2, 6), (3, 6), (3, 5), (4, 5), (5, 5), (6, 5), (7, 5), (8, 5)),),
@@ -348,6 +352,38 @@ class BlueprintTests(unittest.TestCase):
                 self.assertTrue(game.plate_pressed(plate))
                 self.assertFalse(game.walkable(gate))
 
+    def test_activated_trap_cuts_existing_wire_and_editor_can_route_around_it(self):
+        level = self.levels[0]
+        game = Game(level)
+        actions = blueprint_actions(level.id)
+        for action in actions[:20]:
+            self.assertTrue(game.act(action), game.message)
+        self.assertEqual(game.state.installed, level.traps)
+        self.connect(game, WORKSHOP_EXIT)
+        gate = WORKSHOP_EXIT[-1]
+        trap = next(iter(level.traps))
+        self.assertEqual(game.gate_status(gate), "open")
+        before = game.state
+        self.assertTrue(game.act("interact"))
+        self.assertIn("우회 배선", game.message)
+        self.assertEqual(game.state.wires, before.wires)
+        self.assertEqual(wire_obstructions(level, game.state, before.wires[0]), ((trap, "가동된 함정"),))
+        self.assertEqual(game.gate_status(gate), "closed")
+        feedback = CircuitFeedback()
+        feedback.changed(game, before, 1.0)
+        self.assertEqual(feedback.blocked_at, {trap: 1.0})
+
+        editor = BlueprintEditor(game)
+        self.draw(editor, game, (WORKSHOP_EXIT[3], trap))
+        self.assertIn("가동된 함정", editor.notice)
+        self.assertEqual(editor.wires, before.wires)
+        self.connect(game, WORKSHOP_BYPASS)
+        self.assertEqual(game.gate_status(gate), "open")
+        self.assertFalse(game.walkable((4, 4)))
+        for action in actions[21:]:
+            self.assertTrue(game.act(action), game.message)
+        self.assertTrue(game.state.cleared)
+
     def test_relay_block_switches_between_the_two_storage_doors(self):
         game = Game(self.levels[5])
         north, south = (7, 2), (8, 7)
@@ -499,8 +535,9 @@ class BlueprintTests(unittest.TestCase):
                 initial_moves = game.state.moves
                 for turn, action in enumerate(actions, 1):
                     if routes := WIRING_TURNS[level.id].get(turn):
-                        self.assertFalse(game.act(action))
-                        self.assertIn("B로", game.message)
+                        if (level.id, turn) != ("stage_03", CRYPT_ACTIVATION):
+                            self.assertFalse(game.act(action))
+                            self.assertIn("B로", game.message)
                         workers, echo = game.state.replay_workers.copy(), game.state.echo
                         self.connect(game, *routes)
                         self.assertEqual(game.state.wires, tuple(Wire(path) for path in routes))
