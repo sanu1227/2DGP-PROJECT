@@ -5,7 +5,7 @@ from dataclasses import replace
 from game.levels import Level
 
 
-def fit_blueprint(level, plates, doors, budget, *, rubble=(), walls=(), slots=1, blocks=(), conduits=(),
+def fit_blueprint(level, plates, doors, budget, *, rubble=(), walls=(), slots=1, blocks=(), ports=(),
                   hinged=(), hint):
     rows = [list(row) for row in level.rows]
     for glyph, positions in (("#", walls), ("R", rubble), ("F", plates), ("G", doors)):
@@ -19,7 +19,8 @@ def fit_blueprint(level, plates, doors, budget, *, rubble=(), walls=(), slots=1,
                    gates=level.gates | dict.fromkeys(doors), device_labels=labels,
                    walls=level.walls | set(walls), rubble=level.rubble | set(rubble),
                    wire_limit=budget, wire_slots=slots, wire_blocks=frozenset(blocks),
-                   wall_conduits=level.wall_conduits | set(conduits),
+                   wall_conduits=level.wall_conduits | {wall for _, wall in ports},
+                   conduit_ports=dict(ports),
                    hinged_gates=dict(hinged),
                    action_limit=None, minimum_actions=None, hint=hint)
 
@@ -102,14 +103,14 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
     rooms = {
         "stage_01": dict(plates=((5, 3),), doors=((4, 5),), budget=3, rubble=((3, 3),),
                          walls=((1, 2), (3, 2), (4, 2), (5, 2), (1, 4), (3, 4), (4, 4)),
-                         conduits=((4, 4),),
-                         hint="잔해를 발판 위로 밀고 도면의 청록색 사각형을 거쳐 문에 연결하세요."),
+                         ports=(((4, 3), (4, 4)), ((4, 5), (4, 4))),
+                         hint="잔해를 발판 위로 밀고 벽에서 튀어나온 황동관을 살펴보세요."),
         "stage_02": dict(plates=((2, 2),), doors=((5, 3), (2, 6)), budget=6,
                          rubble=((2, 3),), walls=((1, 5), (5, 4), (6, 4), (7, 4), (5, 5)),
                          hint="같은 발판으로 창고를 열고, 복구를 마치면 출구 쪽 문으로 배선을 옮기세요."),
         "stage_03": dict(plates=((2, 4),), doors=((5, 2), (5, 5)), budget=7,
                          rubble=((2, 6),), walls=((5, 1), (2, 3), (5, 3), (3, 4)),
-                         conduits=((4, 6),),
+                         ports=(((3, 6), (4, 6)), ((4, 5), (4, 6))),
                          hinged=(((5, 2), "right"),),
                          hint="위아래 재료실을 열고, 함정 가동 전 아래쪽 벽 속 도선 통로로 선을 우회하세요."),
         "stage_04": dict(plates=((3, 5), (1, 6)), doors=((5, 5), (8, 5)), budget=8,

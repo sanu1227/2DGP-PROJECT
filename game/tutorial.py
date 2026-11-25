@@ -132,7 +132,9 @@ def routing_lesson(level: Level) -> DeviceLesson:
         lines.append("두 발판과 두 문을 따로 연결할 수 있어요. 두 선은 서로 닿으면 안 돼요.")
     elif len(level.paint_gates) > 1:
         lines.append("기존 선에서 다른 문까지 드래그하면 그 뒤쪽 연결이 바뀌어요.")
-    if level.wall_conduits:
+    if level.conduit_ports:
+        lines.append("벽의 황동관을 F로 살펴보고 E로 표시하면 도면에서 배선할 수 있어요.")
+    elif level.wall_conduits:
         lines.append("청록색 사각형은 함정을 피할 수 있는 벽 속 도선 통로예요.")
     return DeviceLesson("routed_wiring", "이 방의 배선 조건", "\n".join(lines), min(level.paint_plates))
 
@@ -174,6 +176,10 @@ def first_room_hint(game: Game) -> TutorialHint | None:
             return TutorialHint(4, "함정 인장 점검", "함정 칸에서 F로 점검하세요.\n"
                                 "문양이 이어지면 E로 복구하세요.", target, "F 점검", persistent=True)
         target = min(level.levers)
+        if level.conduit_ports and not game.known_conduits:
+            port = next(iter(level.conduit_ports))
+            return TutorialHint(4, "황동 배선관 찾기", "벽의 황동관 앞에서 F로 살펴보세요.\n관을 바라보고 E로 표시하세요.",
+                                port, "F 벽 살펴보기", persistent=True)
         if level.paint_plates and not state.wires:
             return TutorialHint(4, "발판과 문 연결", "B로 도면 열기\n청록색 통로로 발판과 문 잇기",
                                 None, persistent=True)

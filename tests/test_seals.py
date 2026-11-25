@@ -101,6 +101,8 @@ class SealTests(unittest.TestCase):
                 game = Game(level)
                 fix_at = None
                 for turn, action in enumerate(blueprint_actions(level.id), 1):
+                    if port := game.conduit_at():
+                        self.assertTrue(game.discover_conduit(port[1]))
                     routes = WIRING_TURNS[level.id].get(turn)
                     if level.id == "stage_04" and turn in (32, 35):
                         routes = (PRISON_INNER_WIRE, PRISON_OUTER_WIRE)

@@ -49,6 +49,7 @@ class State:
     recorded_stations: set[Pos] = field(default_factory=set)
     wires: tuple[Wire, ...] = ()
     seal_restored: bool = False
+    discovered_conduits: frozenset[Pos] = frozenset()
 
 
 class Game:
@@ -165,6 +166,33 @@ class Game:
             self.message = "행동 횟수 소진! R로 재시작하세요."
         return True
 
+    @property
+    def known_conduits(self) -> frozenset[Pos]:
+        return self.level.wall_conduits - (set(self.level.conduit_ports.values()) - self.state.discovered_conduits)
+
+    @property
+    def wire_walls(self) -> frozenset[Pos]:
+        return self.level.wire_walls | (self.level.wall_conduits - self.known_conduits)
+
+    def conduit_at(self) -> tuple[Pos, str] | None:
+        x, y = self.state.player
+        wall = self.level.conduit_ports.get((x, y))
+        if wall is not None and wall not in self.state.discovered_conduits:
+            delta = wall[0] - x, wall[1] - y
+            direction = next(direction for direction, offset in DIRECTIONS.items() if offset == delta)
+            return wall, direction
+        return None
+
+    def discover_conduit(self, direction: str | None) -> bool:
+        port = self.conduit_at()
+        if self.failed or self.state.cleared or port is None or direction != port[1]:
+            return False
+        if self.keep_history:
+            self.history.append(self.state)
+        self.state = replace(self.state, discovered_conduits=self.state.discovered_conduits | {port[0]})
+        self.message = "황동 배선관을 도면에 표시했습니다."
+        return True
+
     def restore_seal(self, direction: str | None) -> bool:
         """고정 시점의 인장을 복구한다. 점검 중 인부의 남은 걸음은 유지한다."""
         if self.state.cleared or self.failed:
@@ -211,7 +239,7 @@ class Game:
         if len(wires) > level.wire_slots:
             raise ValueError(f"이 방에선 배선을 {level.wire_slots}개까지 이을 수 있어요.")
         used_cells = set()
-        walls = level.wire_walls
+        walls = self.wire_walls
         for wire in wires:
             if len(wire.path) < 2 or wire.plate not in level.paint_plates or wire.gate not in level.paint_gates:
                 raise ValueError("선의 양 끝을 배선 발판과 문에 맞추세요.")

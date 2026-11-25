@@ -15,10 +15,10 @@ from game.scenery import draw_rubble_track, draw_scars, draw_tinted, floor_style
 from game.navigation import IsoBoard, TopDownBoard, find_path
 from game.room_sections import room_section
 from game.seal_controls import SealLook
-from game.seals import inspection_status
+from game.seals import inspection_prompt
 from game.seal_view import (
     ENTER_BUTTON as SEAL_ENTER, RESTORE_BUTTON as SEAL_RESTORE, RETURN_BUTTON as SEAL_RETURN,
-    SealBackdrop, draw_button as draw_seal_button, draw_marks as draw_seal_marks, draw_seal_view,
+    CONDUIT_ENTER, SealBackdrop, draw_button as draw_seal_button, draw_marks as draw_seal_marks, draw_seal_view,
 )
 from game.themes import boundary_walls, low_wall_sprite, room_background, scene_for, themed_floor
 from game.layout import (
@@ -1659,7 +1659,9 @@ class View:
         if not draw_worker_status(self, game, context, color, link_symbols=self.top_down) and context:
             self.play_status_panel(78 + self.text_width(context, 18), color)
             self.text(58, STATUS_Y, context, 18, color)
-        if (seal := game.level.seal) and not game.state.cleared:
+        if game.conduit_at() and not game.state.cleared:
+            draw_seal_button(self, CONDUIT_ENTER, self.mouse_position, active=not game.failed)
+        elif (seal := game.level.seal) and not game.state.cleared:
             if game.state.seal_restored:
                 self.centered(WIDTH / 2, 27, f"{seal.name} 인장 완료", 16, TEAL)
             else:
@@ -1933,7 +1935,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
 
         def enter_inspection():
             nonlocal seal_look
-            if not game.level.seal or game.state.cleared or game.failed:
+            if (not game.level.seal and not game.conduit_at()) or game.state.cleared or game.failed:
                 return False
             seal_look = SealLook(FACING_DIRECTION[view.facing], view.now())
             view.mouse_position = None
@@ -1949,11 +1951,12 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         def confirm_inspection(*, buffer=True):
             nonlocal seal_look
             if (buffer and seal_look.direction != seal_look.target_direction
-                    and inspection_status(game, seal_look.target_direction)[0]):
+                    and inspection_prompt(game, seal_look.target_direction)[0]):
                 seal_look.buffer_restore(view.now())
                 return False
             previous = game.state
-            if not game.restore_seal(seal_look.direction):
+            confirm = game.discover_conduit if game.conduit_at() else game.restore_seal
+            if not confirm(seal_look.direction):
                 view.audio.play_ui("ui_error", cooldown=.25)
                 return False
             view.animate_devices(game, previous)
@@ -2148,7 +2151,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     elif (event.button == p.SDL_BUTTON_RIGHT and not game.state.cleared
                           and game.level.id != PRACTICE_ID):
                         view.inspect_cell(game, view.pick_cell(game, *view.mouse_position))
-                    elif (event.button == p.SDL_BUTTON_LEFT and not game.state.seal_restored
+                    elif (event.button == p.SDL_BUTTON_LEFT and (game.conduit_at() or not game.state.seal_restored)
                           and SEAL_ENTER.contains(view.mouse_position)):
                         screen_changed = enter_inspection()
                     elif event.button == p.SDL_BUTTON_LEFT and (target := game.workbench_target()):
@@ -2201,7 +2204,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         elif not game.state.cleared and not game.failed:
                             view.audio.play_ui("bump", cooldown=.24)
             if (seal_look is not None and seal_look.pending_until is not None
-                    and inspection_status(game, seal_look.direction)[0]):
+                    and inspection_prompt(game, seal_look.direction)[0]):
                 confirm_inspection(buffer=False)
             if front_end.screen == "playing":
                 play_menu.offer(game, view, intro_pages=introductions.get(game.level.id, ()))

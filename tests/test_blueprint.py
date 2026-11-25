@@ -17,7 +17,7 @@ from game.mechanics import fixed_devices, trace_magic, wire_obstructions
 from game.model import Game
 from game.navigation import find_path
 from game.play_menu import PlayMenu
-from game.seals import inspection_rooms, inspection_status
+from game.seals import inspection_prompt, inspection_rooms, inspection_status
 from game.tutorial import device_introductions, first_room_hint
 from tests.solutions import SOLUTIONS
 from tools.solve_levels import key
@@ -214,6 +214,9 @@ class BlueprintTests(unittest.TestCase):
 
     def test_close_after_first_stroke_starts_from_full_sheet_and_locks_input(self):
         game = Game(self.levels[0])
+        for action in PUSH_TO_PLATE[game.level.id]:
+            self.assertTrue(game.act(action), game.message)
+        self.assertTrue(game.discover_conduit("down"))
         editor = BlueprintEditor(game)
         self.draw(editor, game, WORKSHOP_BYPASS)
         editor.begin_close("apply")
@@ -378,6 +381,8 @@ class BlueprintTests(unittest.TestCase):
                     self.assertEqual(first_room_hint(game).title, "잔해로 발판 누르기")
                 for action in PUSH_TO_PLATE[level.id]:
                     self.assertTrue(game.act(action), game.message)
+                if level.id == "stage_01":
+                    self.assertTrue(game.discover_conduit("down"))
                 self.assertIn(plate, game.state.rubble)
                 self.assertTrue(game.plate_pressed(plate))
                 self.assertTrue(all(game.gate_status(pos) == "closed" for pos in level.paint_gates))
@@ -394,6 +399,20 @@ class BlueprintTests(unittest.TestCase):
         actions = blueprint_actions(game.level.id)
         for action in actions[:WORKSHOP_ACTIVATION - 1]:
             self.assertTrue(game.act(action), game.message)
+            if game.conduit_at():
+                hidden = BlueprintEditor(game)
+                self.draw(hidden, game, WORKSHOP_BYPASS)
+                self.assertEqual(hidden.wires, ())
+                self.assertIn((4, 4), hidden.walls)
+                with self.assertRaises(ValueError):
+                    game.validate_wiring((Wire(WORKSHOP_BYPASS),))
+                self.assertFalse(inspection_prompt(game, "up")[0])
+                self.assertFalse(game.discover_conduit("up"))
+                self.assertTrue(inspection_prompt(game, "down")[0])
+                moves = game.state.moves
+                self.assertTrue(game.discover_conduit("down"))
+                self.assertEqual(game.state.moves, moves)
+                self.assertNotIn((4, 4), BlueprintEditor(game).walls)
             if inspection_status(game, "down")[0]:
                 self.assertTrue(game.restore_seal("down"), game.message)
         self.assertTrue(game.state.seal_restored)
@@ -414,12 +433,16 @@ class BlueprintTests(unittest.TestCase):
         for action in actions[WORKSHOP_ACTIVATION:]:
             self.assertTrue(game.act(action), game.message)
         self.assertTrue(game.state.cleared)
+        game.restart()
+        self.assertIn((4, 4), BlueprintEditor(game).walls)
 
     def test_activated_trap_cuts_existing_wire_and_editor_can_route_around_it(self):
         level = self.levels[2]
         game = Game(level)
         actions = blueprint_actions(level.id)
         for turn, action in enumerate(actions[:CRYPT_ACTIVATION - 1], 1):
+            if port := game.conduit_at():
+                self.assertTrue(game.discover_conduit(port[1]))
             if routes := WIRING_TURNS[level.id].get(turn):
                 self.connect(game, *routes)
             self.assertTrue(game.act(action), game.message)
@@ -597,6 +620,8 @@ class BlueprintTests(unittest.TestCase):
                 actions = blueprint_actions(level.id)
                 initial_moves = game.state.moves
                 for turn, action in enumerate(actions, 1):
+                    if port := game.conduit_at():
+                        self.assertTrue(game.discover_conduit(port[1]))
                     if routes := WIRING_TURNS[level.id].get(turn):
                         if (level.id, turn) != ("stage_03", CRYPT_ACTIVATION):
                             self.assertFalse(game.act(action))

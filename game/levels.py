@@ -76,6 +76,7 @@ class Level:
     wire_limit: int | None = None
     wire_blocks: frozenset[Pos] = frozenset()
     wall_conduits: frozenset[Pos] = frozenset()
+    conduit_ports: dict[Pos, Pos] = field(default_factory=dict)
     wire_slots: int = 1
     # 양개문이 열리는 화면상 통과 방향을 지도 방향으로 지정한다.
     hinged_gates: dict[Pos, str] = field(default_factory=dict)

@@ -121,6 +121,14 @@ def scene_condition(game: "Game", line: Sightline) -> str | None:
     return None
 
 
+def inspection_prompt(game: "Game", direction: str | None) -> tuple[bool, str]:
+    if port := game.conduit_at():
+        if direction == port[1]:
+            return True, "황동관이 벽 너머까지 이어져요. E로 도면에 표시하세요."
+        return False, "벽에서 튀어나온 황동관을 찾아 바라보세요."
+    return inspection_status(game, direction)
+
+
 def inspection_status(game: "Game", direction: str | None) -> tuple[bool, str]:
     seal, state = game.level.seal, game.state
     if not seal:

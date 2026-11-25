@@ -91,7 +91,8 @@ class BlueprintEditor:
             self.visible = frozenset(cell for section in discovered if section is not None
                                      for cell in section.floor | section.walls)
         self.terminals = level.paint_plates | level.paint_gates
-        self.walls = level.wire_walls
+        self.conduits = game.known_conduits
+        self.walls = game.wire_walls
         self.active_traps = level.traps if game.state.active else frozenset()
         self.wires = game.state.wires
         self.history: list[tuple[Wire, ...]] = []
@@ -356,11 +357,17 @@ class BlueprintEditor:
             for cell in self.visible:
                 px, py = screen(cell)
                 tile = (px - half_x, py - half_y, px + half_x, py + half_y)
-                if cell in self.walls or cell in level.wall_conduits:
+                if cell in self.walls or cell in self.conduits:
                     box(tile, wall_color)
                 box(tile, grid_color, filled=False)
-                if cell in level.wall_conduits:
+                if cell in self.conduits:
                     box((px - 10 * sx, py - 10 * sy, px + 10 * sx, py + 10 * sy), conduit_color, filled=False)
+                    for port, wall in level.conduit_ports.items():
+                        if wall == cell:
+                            dx, dy = (port[0] - cell[0]) * sx, (cell[1] - port[1]) * sy
+                            for near, far in ((0, 3), (6, 9)):
+                                p.draw_line(px + near * dx, py + near * dy,
+                                            px + far * dx, py + far * dy, *conduit_color)
                 elif cell in level.paint_plates:
                     box((px - 13 * sx, py - 5 * sy, px + 13 * sx, py + 5 * sy), ink_color, filled=False)
                     p.draw_line(px - 15 * sx, py - 9 * sy, px + 15 * sx, py - 9 * sy, *ink_color)
@@ -491,14 +498,15 @@ class BlueprintEditor:
             trap_color = RED if active else GOLD
             draw_trap_mark(48, 104, 6, 5, trap_color, active=active)
             view.text(62, 104, trap_hint, 22, trap_color)
-            if game.level.wall_conduits & self.visible:
+            if self.conduits & self.visible:
                 x = 80 + view.text_width(trap_hint, 22)
                 box((x - 5, 99, x + 5, 109), TEAL, filled=False)
                 view.text(x + 14, 104, "벽 속 도선 통로", 22, TEAL)
         if self.section:
             help_text = "방에서 확인한 구역이 도면에 남아요."
-        elif game.level.id == "stage_01" and game.level.wall_conduits:
-            help_text = "발판에서 청록색 사각형을 거쳐 문까지 이어요."
+        elif game.level.id == "stage_01" and game.level.conduit_ports:
+            help_text = ("발판에서 표시한 황동관을 거쳐 문까지 이어요." if self.conduits
+                         else "방에서 황동관을 1인칭으로 살펴보세요.")
         else:
             help_text = "연필을 눌러 발판과 문을 이어요."
         view.text(42, 72, help_text, 22, INK)

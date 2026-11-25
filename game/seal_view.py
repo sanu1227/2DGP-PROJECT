@@ -4,7 +4,7 @@ from contextlib import ExitStack
 from ctypes import byref, c_float, c_int
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
-from math import cos, hypot, sin
+from math import cos, hypot, sin, tau
 
 import pico2d.pico2d as p
 
@@ -14,7 +14,7 @@ from game.levels import DIRECTIONS
 from game.play_effects import alpha_blend
 from game.scenery import texture_tint
 from game.seal_controls import nearest_heading
-from game.seals import inspection_status, scene_condition
+from game.seals import inspection_prompt, scene_condition
 from game.topdown import STAGE_THEMES, TopDownArt
 from game.topdown_terrain import materials_for, radial_layer
 
@@ -51,8 +51,13 @@ LIGHT = {
 }
 LOOK_NAMES = {"up": "북", "down": "남", "left": "서", "right": "동"}
 ENTER_BUTTON = Button("inspect", "F  1인칭 점검", (679, 5, 921, 45))
+CONDUIT_ENTER = Button("inspect", "F  벽 살펴보기", ENTER_BUTTON.bounds)
 RESTORE_BUTTON = Button("restore", "E  인장 복구", (1140, 48, 1334, 99))
+CONDUIT_MARK = Button("discover", "E  도면에 표시", RESTORE_BUTTON.bounds)
 RETURN_BUTTON = Button("return", "F  탑다운", (1350, 48, 1538, 99))
+BRASS = (185, 126, 63)
+BRASS_RIM = (235, 178, 95)
+PIPE_MOUTH = (42, 34, 26)
 TWO_PARTS = (
     ((0, .21), (-.154, .111), (-.163, -.068), (0, -.21)),
     ((0, .21), (.154, .111), (.163, -.068), (0, -.21)),
@@ -90,6 +95,7 @@ class Camera:
     position: tuple[int, int]
     yaw: float
     pitch: float = 0
+    focal: float = FOCAL
 
     @cached_property
     def basis(self):
@@ -105,10 +111,9 @@ class Camera:
         return (lateral, pitch_cos * eye_height - pitch_sin * forward,
                 pitch_sin * eye_height + pitch_cos * forward)
 
-    @staticmethod
-    def screen(point):
+    def screen(self, point):
         x, h, z = point[:3]
-        return WIDTH / 2 + FOCAL * x / z, HORIZON + FOCAL * h / z
+        return WIDTH / 2 + self.focal * x / z, HORIZON + self.focal * h / z
 
 
 def clip_near(points):
@@ -257,6 +262,44 @@ def gate_material(game):
             yield bounds, .54, color, .46
 
 
+def conduit_bounds(port, wall, near, far, half_width):
+    x, y = port
+    dx, dy = wall[0] - x, wall[1] - y
+    a, b = (x + near * dx, y + near * dy), (x + far * dx, y + far * dy)
+    return (min(a[0], b[0]) - abs(dy) * half_width,
+            min(a[1], b[1]) - abs(dx) * half_width,
+            max(a[0], b[0]) + abs(dy) * half_width,
+            max(a[1], b[1]) + abs(dx) * half_width)
+
+
+def conduit_parts(port, wall):
+    yield conduit_bounds(port, wall, .38, .52, .115), 1.16, BRASS, .93
+    yield conduit_bounds(port, wall, .34, .40, .145), 1.19, BRASS_RIM, .90
+    yield conduit_bounds(port, wall, .334, .35, .096), 1.14, PIPE_MOUTH, .95
+
+
+def conduit_faces(camera, port, wall):
+    x, y = port
+    dx, dy = wall[0] - x, wall[1] - y
+    angles = [index * tau / 12 for index in range(12)]
+
+    def ring(depth, radius):
+        return [(x + depth * dx - radius * dy * cos(angle),
+                 y + depth * dy + radius * dx * cos(angle),
+                 1.10 + radius * sin(angle)) for angle in angles]
+
+    base, rim = ring(.502, .14), ring(.36, .117)
+    for index, angle in enumerate(angles):
+        next_index = (index + 1) % len(angles)
+        face = surface(camera, (base[index], base[next_index], rim[next_index], rim[index]),
+                       tint(BRASS, .76 + .20 * sin(angle)))
+        if face:
+            yield face
+    for depth, radius, color in ((.35, .135, BRASS_RIM), (.345, .091, BRASS), (.34, .076, PIPE_MOUTH)):
+        if face := surface(camera, ring(depth, radius), color):
+            yield face
+
+
 def world_faces(camera, game):
     level, state = game.level, game.state
     for y in range(level.height):
@@ -277,6 +320,8 @@ def world_faces(camera, game):
         for points, shade in prism(camera, bounds, top, color, bottom=bottom[0] if bottom else 0):
             if face := surface(camera, points, shade):
                 yield face
+    for port, wall in level.conduit_ports.items():
+        yield from conduit_faces(camera, port, wall)
 
 
 def anchor(line, depth, u, v, offset=(0, 0)):
@@ -350,11 +395,17 @@ def fragment_faces(camera, game, ready):
 
 
 def draw_marks(view, game):
+    projection = view.play_projection(game)
+    section = view.work_section(game)
+    for port, wall in game.level.conduit_ports.items():
+        if section and port not in section.floor:
+            continue
+        for (left, top, right, bottom), _, color, _ in conduit_parts(port, wall):
+            polygon([projection.screen(point) for point in
+                     ((left, top), (right, top), (right, bottom), (left, bottom))], color)
     seal = game.level.seal
     if not seal or game.state.seal_restored:
         return
-    projection = view.play_projection(game)
-    section = view.work_section(game)
     for cell in seal.marks:
         if section and cell not in section.painted_floor:
             continue
@@ -454,7 +505,8 @@ class SealBackdrop:
         if not self.texture:
             self.paint(camera, view, game, ready, show_seals)
             return
-        pose = (game.level.id, camera.position, round(camera.yaw, 4), round(camera.pitch, 4), ready, show_seals)
+        pose = (game.level.id, camera.position, round(camera.yaw, 4), round(camera.pitch, 4),
+                camera.focal, ready, show_seals)
         if self.state is not game.state or self.pose != pose:
             previous = p.SDL_GetRenderTarget(p.renderer)
             sx, sy = c_float(), c_float()
@@ -492,19 +544,20 @@ class SealBackdrop:
 
 
 def draw_seal_view(view, game, look):
-    camera = Camera(game.state.player, look.yaw, look.pitch)
-    ready, notice = inspection_status(game, look.direction)
-    view.seal_backdrop.draw(camera, view, game, ready)
+    conduit = game.conduit_at()
+    camera = Camera(game.state.player, look.yaw, look.pitch, focal=FOCAL * .57 if conduit else FOCAL)
+    ready, notice = inspection_prompt(game, look.direction)
+    view.seal_backdrop.draw(camera, view, game, ready, show_seals=conduit is None)
 
     p.draw_rectangle(36, HEIGHT - 105, 435, HEIGHT - 30, *PANEL, filled=True)
     view.text(56, HEIGHT - 51, f"1인칭 점검   ·   {LOOK_NAMES[nearest_heading(look.yaw)]}쪽", 18, GOLD)
-    view.text(56, HEIGHT - 82, f"{game.level.seal.name} 인장", 26, INK)
+    view.text(56, HEIGHT - 82, "황동 배선관" if conduit else f"{game.level.seal.name} 인장", 26, INK)
     p.draw_rectangle(36, 28, WIDTH - 37, 119, *PANEL, filled=True)
     view.text(56, 87, "마우스 드래그 / 방향키 / WASD  둘러보기      Esc  탑다운", 18, MUTED)
-    view.text(56, 51, "시선이 맞으면 복구할게요." if look.pending_until is not None else notice,
+    view.text(56, 51, "시선이 맞으면 확인할게요." if look.pending_until is not None else notice,
               22, TEAL if ready else INK)
-    draw_button(view, RESTORE_BUTTON, look.pointer, active=ready)
+    draw_button(view, CONDUIT_MARK if conduit else RESTORE_BUTTON, look.pointer, active=ready)
     draw_button(view, RETURN_BUTTON, look.pointer)
-    if ready:
+    if ready and not conduit:
         sightline = next(line for line in game.level.seal.sightlines if line.cell == game.state.player)
         draw_ready_frame(camera, sightline, game.level.seal.glyph_scale)
