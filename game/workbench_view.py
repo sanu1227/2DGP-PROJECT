@@ -4,9 +4,10 @@ from dataclasses import dataclass, field
 from functools import cache, cached_property
 from json import loads
 from math import atan2, cos, hypot, pi, sin, tau
+from random import Random
 
 import pico2d.pico2d as p
-from PIL import Image
+from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 from game.field_art import ROOT as ART_ROOT
 from game.front_end import Button, bevel
@@ -71,6 +72,29 @@ class AssemblyPart:
     def alpha_mask(self):
         with Image.open(ART_ROOT / self.image_path) as image:
             return image.convert("RGBA").getchannel("A")
+
+    @cached_property
+    def loose_bitmap(self):
+        mask = self.alpha_mask
+        width, height = mask.size
+        random = Random(self.image_path)
+
+        def grain(step):
+            w, h = max(2, width // step), max(2, height // step)
+            return Image.frombytes("L", (w, h), random.randbytes(w * h)).resize(mask.size, Image.Resampling.BICUBIC)
+
+        with Image.open(ART_ROOT / self.image_path) as image:
+            relief = image.convert("L").filter(ImageFilter.GaussianBlur(6))
+        # 바깥 형태와 약한 굴곡만 남겨 장식과 뼈의 표면 무늬를 석분 아래 감춘다.
+        dust = Image.blend(grain(29), grain(6), .32)
+        surface = Image.blend(dust, relief, .10).point(lambda value: 69 + .57 * value)
+        above = mask.transform(mask.size, Image.Transform.AFFINE, (1, 0, -2, 0, 1, -5))
+        below = mask.transform(mask.size, Image.Transform.AFFINE, (1, 0, 2, 0, 1, 5))
+        bevel = ImageChops.subtract(below, above, offset=128).filter(ImageFilter.GaussianBlur(2))
+        surface = ImageChops.add(surface, bevel.point(lambda value: 128 + .33 * (value - 128)), offset=-128)
+        bitmap = ImageOps.colorize(surface, (32, 27, 28), (229, 210, 177))
+        bitmap.putalpha(mask)
+        return bitmap
 
     @cached_property
     def catch_bounds(self):
@@ -452,8 +476,9 @@ def draw_sprite(image, x, y, size, *, angle=0, opacity=1, stand=False, pivot=Non
             image.opacify(1)
 
 
-def draw_part(view, part, point=None, *, scale=1, angle=0, opacity=1, tint=None):
-    image = view.field_art.image(part.image_path)
+def draw_part(view, part, point=None, *, scale=1, angle=0, opacity=1, tint=None, loose=False):
+    image = (view.field_art.rgba_image(("loose_bone", part.image_path), part.loose_bitmap)
+             if loose else view.field_art.image(part.image_path))
     draw_sprite(image, *(point or part.anchor), max(image.w, image.h) * scale * part.image_scale,
                 angle=angle, opacity=opacity, tint=tint)
 
@@ -661,17 +686,21 @@ def draw_finished_guard(view, design, elapsed):
 
 
 def draw_bone_pile(view, session):
-    if not any(session.part_available(bone.index) and session.dragging != bone.index
-               for bone in session.design.bone_pile):
+    visible = [bone for bone in session.design.bone_pile
+               if session.part_available(bone.index) and session.dragging != bone.index]
+    if not visible:
         return
     hovered = session.pile_bone_at(session.pointer) if session.pointer is not None and session.dragging is None else None
     with alpha_blend():
-        radial_layer(390, 189, 223, 56, (8, 7, 9), 182)
-    for bone in session.design.bone_pile:
-        if session.part_available(bone.index) and session.dragging != bone.index:
-            tint = None if hovered == bone.index else (206, 199, 192)
-            draw_part(view, session.design.parts[bone.index], bone.center, scale=bone.scale,
-                      angle=bone.angle, tint=tint)
+        radial_layer(404, 222, 229, 65, (11, 8, 10), 132)
+        radial_layer(399, 241, 194, 80, (108, 81, 55), 28)
+    for bone in visible:
+        part = session.design.parts[bone.index]
+        x, y = bone.center
+        draw_part(view, part, (x + 7, y - 9), scale=bone.scale, angle=bone.angle,
+                  opacity=.48, tint=(8, 7, 9), loose=True)
+        tint = None if hovered == bone.index else (227, 221, 214)
+        draw_part(view, part, bone.center, scale=bone.scale, angle=bone.angle, tint=tint, loose=True)
 
 
 def draw_assembly(view, session, now):
@@ -732,7 +761,7 @@ def draw_assembly(view, session, now):
         point, angle = drag_pose(part, session.pointer, distance if snapped else None)
         if not design.bone_pile:
             stroke_outline(part, TEAL if snapped else GOLD, 172, point, angle=angle)
-        draw_part(view, part, point, angle=angle)
+        draw_part(view, part, point, angle=angle, loose=bool(design.bone_pile))
 
 
 def draw_workbench_view(view, game, session):

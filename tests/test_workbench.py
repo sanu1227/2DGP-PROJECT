@@ -19,7 +19,7 @@ def center(button):
     return (left + right) // 2, (bottom + top) // 2
 
 
-PILE_PICK_POINTS = ((348, 193), (428, 241), (276, 233), (500, 193), (432, 173), (360, 265))
+PILE_PICK_POINTS = ((345, 241), (438, 271), (294, 265), (513, 229), (435, 211), (375, 304))
 
 
 def pickup_point(session, index):
@@ -138,7 +138,7 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         for index, point in enumerate(PILE_PICK_POINTS):
             self.assertEqual(session.pile_bone_at(point), index)
         self.assertFalse(session.grab_part((180, 180)))
-        overlap = (420, 141)
+        overlap = (459, 196)
         self.assertTrue(session.grab_part(overlap))
         self.assertEqual(session.dragging, RIGHT_ARM)
         self.assertEqual(session.pile_bone_at(overlap), LEFT_LEG)
