@@ -31,6 +31,7 @@ GESTURES = {
 # 투명 여백을 포함한 아틀라스의 운반 자세에서 양 손 사이의 중심.
 TOPDOWN_HAND = {"down": (0, .69), "up": (0, .44), "left": (-.24, .55), "right": (.24, .55)}
 ISO_HAND = {"up": (.24, .57), "right": (.22, .59), "down": (-.22, .60), "left": (-.24, .58)}
+BREATH_SECONDS = 2.8
 
 
 def smooth(value):
@@ -96,10 +97,12 @@ class WorkerPose:
     grip: tuple
     item: str | None
     item_floor_scale: float
+    split_layers: bool = False
 
     def layers(self, top_down):
         dx, dy = self.shift
-        if self.upper == self.boots and self.shift == (0, 0):
+        # 호흡은 원위치에서도 발 레이어를 유지해 프레임 사이의 픽셀 흔들림을 막는다.
+        if not self.split_layers and self.upper == self.boots and self.shift == (0, 0):
             return ((self.upper, 0, 0, None),)
         seam, bottom = (212, 248) if top_down else (191, 256)
         return ((self.boots, 0, 0, (seam - 8, bottom)), (self.upper, dx, dy, (0, seam)))
@@ -118,7 +121,7 @@ class WorkerPose:
 
 
 def sample_pose(direction, body_size, rest_height, walk, carrying, action, now, *,
-                top_down, push=None, stride=0):
+                top_down, push=None, stride=0, idle_age=None):
     """상체를 움직여도 발은 밟고 있던 자리에 둔다."""
     hands = TOPDOWN_HAND if top_down else ISO_HAND
     hand_x, hand_row = hands[direction]
@@ -130,6 +133,7 @@ def sample_pose(direction, body_size, rest_height, walk, carrying, action, now, 
     item, floor_scale = carrying, 0
     bend = reach = 0
     rise = sway = 0
+    breathing = False
     if action:
         bend, reach = action.reaches(now)
         phase, contact = action.progress(now), action.contact
@@ -157,6 +161,11 @@ def sample_pose(direction, body_size, rest_height, walk, carrying, action, now, 
         bend = .14 * sin(pi * smooth((progress - .58) / .42))
         rise = .027 * sin(pi * progress)
         sway = .024 * sin(pi * stride)
+    elif walk == "idle" and idle_age is not None:
+        # 발 레이어는 고정하고 상체만 올린다. 운반 중에는 손과 짐도 따라간다.
+        breathing = True
+        phase = (idle_age / BREATH_SECONDS) % 1
+        rise = (.022 if carrying else .028) * sin(pi * phase) ** 2
 
     height = rest_height * (1 - .25 * bend)
     shift = (body_size * (.14 * reach * forward_x + sway),
@@ -164,7 +173,7 @@ def sample_pose(direction, body_size, rest_height, walk, carrying, action, now, 
     # 발 기준 높이로 변환해서 스프라이트 압축과 손에 든 물건이 함께 움직이게 한다.
     anchor = 1 if top_down else 220 / 256
     grip = (hand_x * body_size + shift[0], (anchor - hand_row) * body_size * height + shift[1])
-    return WorkerPose(upper, boots, height, shift, grip, item, floor_scale)
+    return WorkerPose(upper, boots, height, shift, grip, item, floor_scale, split_layers=breathing)
 
 
 def blueprint_pose(progress, size, feet, *, top_down):
