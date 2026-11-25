@@ -4,6 +4,10 @@ from dataclasses import dataclass, field
 import json
 from pathlib import Path
 import re
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from game.seals import Seal
 
 
 Pos = tuple[int, int]
@@ -71,9 +75,11 @@ class Level:
     paint_plates: frozenset[Pos] = frozenset()
     wire_limit: int | None = None
     wire_blocks: frozenset[Pos] = frozenset()
+    wall_conduits: frozenset[Pos] = frozenset()
     wire_slots: int = 1
     # 양개문이 열리는 화면상 통과 방향을 지도 방향으로 지정한다.
     hinged_gates: dict[Pos, str] = field(default_factory=dict)
+    seal: "Seal | None" = None
 
     @property
     def paint_gates(self) -> frozenset[Pos]:
@@ -81,7 +87,7 @@ class Level:
 
     @property
     def wire_walls(self) -> frozenset[Pos]:
-        return self.walls | self.wire_blocks
+        return (self.walls - self.wall_conduits) | self.wire_blocks
 
     @property
     def solid_devices(self) -> frozenset[Pos]:

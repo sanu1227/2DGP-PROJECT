@@ -14,6 +14,7 @@ from game.art import Art, MAGIC_BEAM_HEIGHT
 from game.scenery import draw_rubble_track, draw_scars, draw_tinted, floor_style, wall_style
 from game.navigation import IsoBoard, TopDownBoard, find_path
 from game.room_sections import room_section
+from game.seal_view import draw_marks as draw_seal_marks, draw_seal_view
 from game.themes import boundary_walls, low_wall_sprite, room_background, scene_for, themed_floor
 from game.layout import (
     WIDTH, HEIGHT, BOARD_BOTTOM, BOARD_TOP, ACTION_BADGE_BOTTOM_MAX,
@@ -1649,6 +1650,9 @@ class View:
         if not draw_worker_status(self, game, context, color, link_symbols=self.top_down) and context:
             self.play_status_panel(78 + self.text_width(context, 18), color)
             self.text(58, STATUS_Y, context, 18, color)
+        if (seal := game.level.seal) and not game.state.cleared:
+            label = f"{seal.name} 인장 완료" if game.state.seal_restored else "F  1인칭 점검"
+            self.centered(WIDTH / 2, 27, label, 16, TEAL if game.state.seal_restored else GOLD)
         self.text(WIDTH - 32 - self.text_width("Esc  메뉴", 16), 27, "Esc  메뉴", 16, MUTED)
         if self.show_coordinates:
             axes = "x 오른쪽 / y 아래" if self.top_down else "x 오른쪽 아래 / y 왼쪽 아래"
@@ -1795,6 +1799,7 @@ class View:
         if game.level.id == PRACTICE_ID:
             draw_guide(self, game)
             return
+        draw_seal_marks(self, game)
         if game.state.recording and game.state.replay_workers:
             section = self.work_section(game)
             worker = game.state.replay_workers.get(game.state.recording.origin)
@@ -1815,6 +1820,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
     front_end = None
     music = None
     blueprint_editor = None
+    seal_direction = None
     try:
         if not p.window or not p.renderer:
             raise RuntimeError("SDL 게임 창 또는 렌더러를 만들 수 없습니다.")
@@ -1832,8 +1838,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         saved_clear = None
 
         def enter_game(next_game, *, replay_intro=False):
-            nonlocal game
+            nonlocal game, seal_direction
             game = next_game
+            seal_direction = None
             view.top_down = top_down or game.level.id == PRACTICE_ID
             if replay_intro:
                 play_menu.introduced_rooms.discard(game.level.id)
@@ -1867,6 +1874,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             select_room(index + 1)
 
         def restart_room():
+            nonlocal seal_direction
+            seal_direction = None
             game.restart()
             feedback.enter(game, view.now())
             view.tutorial_phase = None
@@ -1973,6 +1982,34 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     if result is not None:
                         blueprint_editor.begin_close(result)
                         screen_changed = True
+                elif seal_direction is not None:
+                    if event.type != p.SDL_KEYDOWN or getattr(event, "repeat", False):
+                        continue
+                    if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
+                        seal_direction = None
+                        view.audio.play_ui("ui_back")
+                        screen_changed = True
+                    elif event.key == p.SDLK_r:
+                        restart_room()
+                        screen_changed = True
+                    elif (direction := actions.get(event.key)) in DIRECTIONS:
+                        seal_direction = direction
+                    elif event.key in (p.SDLK_e, p.SDLK_SPACE):
+                        previous = game.state
+                        if game.restore_seal(seal_direction):
+                            view.animate_devices(game, previous)
+                            view.audio.play_ui("ui_confirm")
+                            seal_direction = None
+                            screen_changed = True
+                        else:
+                            view.audio.play_ui("ui_error", cooldown=.25)
+                elif (event.type == p.SDL_KEYDOWN and event.key == p.SDLK_f and game.level.seal
+                      and not game.state.cleared and not game.failed and not getattr(event, "repeat", False)):
+                    seal_direction = FACING_DIRECTION[view.facing]
+                    view.mouse_position = None
+                    view.inspected = None
+                    view.audio.play_ui("ui_confirm")
+                    screen_changed = True
                 elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_ESCAPE:
                     play_menu.open(view)
                     view.audio.play_ui("ui_back")
@@ -2040,12 +2077,15 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             now = view.now()
             front_end.update(perf_counter())
             if running:
-                music.update(front_end.screen, quiet=play_menu.active or blueprint_editor is not None)
+                music.update(front_end.screen, quiet=play_menu.active or blueprint_editor is not None
+                             or seal_direction is not None)
                 view.audio.enter(game.level.id if front_end.screen == "playing" else None)
             if running and front_end.screen == "playing" and view.audio.pending:
                 view.audio.tick(view.now(), game.state.player, view.play_projection(game).screen)
             if blueprint_editor is not None:
                 blueprint_editor.draw(view, game)
+            elif seal_direction is not None:
+                draw_seal_view(view, game, seal_direction)
             elif front_end.screen == "playing":
                 practice = game.level.id == PRACTICE_ID
                 if (progress is not None and not practice and (track_progress or feedback.replay)

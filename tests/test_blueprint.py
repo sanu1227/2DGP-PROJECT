@@ -66,6 +66,58 @@ PUSH_TO_PLATE = {
 RELAY_OPENING = [*"right down down down right right right up".split(), *SOLUTIONS["stage_06"][8:12]]
 
 
+def blueprint_actions(room_id):
+    actions = SOLUTIONS[room_id]
+    if room_id == "stage_01":
+        actions = [*PUSH_TO_PLATE[room_id],
+                   *("left left up up right right interact left left down down down interact "
+                     "down down interact up right right right right").split()]
+    elif room_id == "stage_02":
+        actions = [*PUSH_TO_PLATE[room_id], "left", "down", *actions[3:]]
+        actions[16:17] = ["right", "right", "interact", "left", "left"]
+        actions[27:] = "up up up interact down down down left down down left down".split()
+        actions[26:27] = ["down", "interact", "up"]
+        actions[10:11] = ["down", "interact", "up"]
+    elif room_id == "stage_03":
+        actions = [*PUSH_TO_PLATE[room_id],
+                   *("right right right right right interact left left left left interact "
+                     "right right right right down down interact up up left left left left "
+                     "left left up up up right right down interact up right "
+                     "right right right interact left left left left interact "
+                     "right right right right up right interact left down left left left left down interact "
+                     "up left left down interact down down down right right down interact left left").split()]
+    elif room_id == "stage_04":
+        actions = ["right", "down", "down", *actions[3:37], "down", "right", "interact", "left", "up",
+                   *actions[38:48],
+                   *("down right interact left up left left interact right right down right "
+                     "interact right interact left left up up right interact left down left down "
+                     "down interact down right right down interact left left").split()]
+        actions[22:24] = ["left", "down"]
+    elif room_id == "stage_05":
+        actions = SEWER_ACTIONS
+    elif room_id == "stage_06":
+        actions = actions[:-2] + ["right", "down", "down", "left", "down"]
+        actions[89:92] = ["interact", "left", "left"]
+        actions[74:75] = ["right", "interact", "left"]
+        actions[41:42] = ["right", "interact", "left"]
+        actions[34:35] = ["right", "down", "interact", "up", "left"]
+        actions[86:88] = ["down", "left", "left", "up"]
+        actions[67:69] = ["down", "left", "left", "up"]
+        actions[:12] = RELAY_OPENING
+        actions[96:] = ("left up up up right up up interact left left down down down down right "
+                        "down down down down down").split()
+    elif room_id == "stage_07":
+        actions = [*actions[:9],
+                   *("right interact left left left interact right down "
+                     "down down down interact up up up interact "
+                     "up left interact right down").split(), *actions[24:39],
+                   "right", "down", "down", "interact", "up", "up", "left",
+                   *actions[42:49], "down", "right", "interact", "down", "right", "down",
+                   "interact", "left", "left", "left"]
+        actions[19:22] = "down left interact right up".split()
+    return actions
+
+
 class BlueprintGuideTests(unittest.TestCase):
     def test_opening_reaches_practice_and_room_one_explains_wiring(self):
         front = FrontEnd(audio=Mock())
@@ -439,57 +491,11 @@ class BlueprintTests(unittest.TestCase):
                 self.assertIsNone(level.action_limit)
                 self.assertTrue(level.paint_plates and level.paint_gates)
                 self.assertTrue(any(lesson.kind == "routed_wiring" for lesson in briefings[level.id]))
-                actions = SOLUTIONS[level.id]
-                if level.id == "stage_01":
-                    actions = [*PUSH_TO_PLATE[level.id],
-                               *("left left up up right right interact left left down down down interact "
-                                 "down down interact up right right right right").split()]
-                elif level.id == "stage_02":
+                if level.id == "stage_02":
                     # 이전 한도(43회)를 넘겨도 배선을 그리고 클리어할 수 있다.
                     for action in ("down", "up") * 22:
                         self.assertTrue(game.act(action), game.message)
-                    actions = [*PUSH_TO_PLATE[level.id], "left", "down", *actions[3:]]
-                    actions[16:17] = ["right", "right", "interact", "left", "left"]
-                    actions[27:] = "up up up interact down down down left down down left down".split()
-                    actions[26:27] = ["down", "interact", "up"]
-                    actions[10:11] = ["down", "interact", "up"]
-                elif level.id == "stage_03":
-                    actions = [*PUSH_TO_PLATE[level.id],
-                               *("right right right right right interact left left left left interact "
-                                 "right right right right down down interact up up left left left left "
-                                 "left left up up up right right down interact up right "
-                                 "right right right interact left left left left interact "
-                                 "right right right right up right interact left down left left left left down interact "
-                                 "up left left down interact down down down right right down interact left left").split()]
-                elif level.id == "stage_04":
-                    actions = ["right", "down", "down", *actions[3:37], "down", "right", "interact", "left", "up",
-                               *actions[38:48],
-                               *("down right interact left up left left interact right right down right "
-                                 "interact right interact left left up up right interact left down left down "
-                                 "down interact down right right down interact left left").split()]
-                    actions[22:24] = ["left", "down"]
-                elif level.id == "stage_05":
-                    actions = SEWER_ACTIONS
-                elif level.id == "stage_06":
-                    actions = actions[:-2] + ["right", "down", "down", "left", "down"]
-                    actions[89:92] = ["interact", "left", "left"]
-                    actions[74:75] = ["right", "interact", "left"]
-                    actions[41:42] = ["right", "interact", "left"]
-                    actions[34:35] = ["right", "down", "interact", "up", "left"]
-                    actions[86:88] = ["down", "left", "left", "up"]
-                    actions[67:69] = ["down", "left", "left", "up"]
-                    actions[:12] = RELAY_OPENING
-                    actions[96:] = ("left up up up right up up interact left left down down down down right "
-                                    "down down down down down").split()
-                elif level.id == "stage_07":
-                    actions = [*actions[:9],
-                               *("right interact left left left interact right down "
-                                 "down down down interact up up up interact "
-                                 "up left interact right down").split(), *actions[24:39],
-                               "right", "down", "down", "interact", "up", "up", "left",
-                               *actions[42:49], "down", "right", "interact", "down", "right", "down",
-                               "interact", "left", "left", "left"]
-                    actions[19:22] = "down left interact right up".split()
+                actions = blueprint_actions(level.id)
                 initial_moves = game.state.moves
                 for turn, action in enumerate(actions, 1):
                     if routes := WIRING_TURNS[level.id].get(turn):

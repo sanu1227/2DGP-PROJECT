@@ -63,7 +63,11 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
         ))
     rubble = level.rubble if state is None else state.rubble
     if rubble:
-        if level.rubble_track:
+        if level.seal and level.seal.slab:
+            stone = next(iter(rubble & level.rubble_track), level.seal.slab)
+            lessons.append(DeviceLesson("seal_slab", "인장 석판", "빈손으로 석판을 레일 끝까지 밀어요. "
+                                        "거울빛이 닿으면 점검할 수 있어요.", stone))
+        elif level.rubble_track:
             lessons.append(DeviceLesson("beam_switch", "차광 블록", "블록을 밀어 광선을 가려요.\n"
                                         "빛이 닿는 수신기에 따라 열리는 문이 달라져요.", min(rubble)))
         else:
@@ -107,6 +111,11 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
                                     "배치한 인부가 연결문을 열어 둬요.", min(winches)))
     if level.paint_plates:
         lessons.append(routing_lesson(level))
+    if level.seal:
+        lessons.append(DeviceLesson("inspection_seal", "1인칭 인장 점검",
+                                    "바닥 작업 표시에 서서 F를 눌러요.\n"
+                                    "방향키로 고개를 돌려 문양이 이어지면 E로 복구해요.",
+                                    level.seal.sightlines[0].cell))
     return tuple(lessons)
 
 
@@ -118,6 +127,8 @@ def routing_lesson(level: Level) -> DeviceLesson:
         lines.append("두 발판과 두 문을 따로 연결할 수 있어요. 두 선은 서로 닿으면 안 돼요.")
     elif len(level.paint_gates) > 1:
         lines.append("기존 선에서 다른 문까지 드래그하면 그 뒤쪽 연결이 바뀌어요.")
+    if level.wall_conduits:
+        lines.append("벽 속 도선 통로를 지나 두 선을 따로 이을 수 있어요.")
     return DeviceLesson("routed_wiring", "이 방의 배선 조건", "\n".join(lines), min(level.paint_plates))
 
 
@@ -150,6 +161,10 @@ def first_room_hint(game: Game) -> TutorialHint | None:
         step = 4 if state.installed == level.traps else 1
         return TutorialHint(step, "잔해로 발판 누르기", instruction, None, persistent=True)
     if state.installed == level.traps:
+        if level.seal and not state.seal_restored:
+            target = level.seal.sightlines[0].cell
+            return TutorialHint(4, "함정 인장 점검", "함정 칸에서 F로 점검하세요.\n"
+                                "문양이 이어지면 E로 복구하세요.", target, "F 점검", persistent=True)
         target = min(level.levers)
         if level.paint_plates and not state.wires:
             return TutorialHint(4, "발판과 문 연결", "B로 도면 열기\n발판과 문을 잇고 Enter",
