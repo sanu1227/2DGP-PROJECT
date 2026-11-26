@@ -115,6 +115,27 @@ def doorway_floor(art, board, level, pos, materials):
         stone(materials.cap, start, end, .54, (196, 198, 194))
 
 
+def workshop_doorway(art, board, pos, materials):
+    """배선문 양끝을 석벽에 묻고 문 위로 이어지는 윗돌을 그린다."""
+    sx, sy = board.screen(pos)
+    size = board.cell_size
+    # 양쪽 통로 바닥은 벽 안쪽에서도 드러나게 두고 문이 들어가는 홈만 어둡게 한다.
+    panel(art, materials.floor, sx - size * .36, sy - size * .36, size * .70, size * .72,
+          tint=(171, 166, 154))
+    panel(art, materials.face, sx - size * .23, sy - size * .36, size * .36, size * .72,
+          vertical=True, tint=(113, 117, 123))
+    p.draw_line(sx - size * .23, sy - size * .36, sx - size * .23, sy + size * .36, 55, 52, 48)
+
+    for offset in (-.54, .36):
+        panel(art, materials.face, sx - size * .36, sy + size * offset, size * .73, size * .18)
+
+    # 한 줄짜리 윗돌을 양끝 벽에 물려서 열린 상태에서도 석벽의 높이가 읽히게 한다.
+    panel(art, materials.face, sx + size * .10, sy - size * .57, size * .12, size * 1.14,
+          vertical=True, tint=(141, 139, 137))
+    panel(art, materials.cap, sx + size * .20, sy - size * .57, size * .17, size * 1.14,
+          vertical=True)
+
+
 def wall_rim(art, board, pos, floors, materials, *, partition=False, draw_relief=None):
     """바닥과 만나는 면은 밝은 윗돌과 어두운 벽면으로 표시한다."""
     x, y = pos
@@ -459,7 +480,10 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
                     if pos in recesses:
                         wall_recess(art, board, pos, recesses[pos], materials)
         for pos in level.gates.keys() & floors:
-            doorway_floor(art, board, level, pos, materials)
+            if level.id == "stage_01":
+                workshop_doorway(art, board, pos, materials)
+            else:
+                doorway_floor(art, board, level, pos, materials)
         spill = .18 if section else EXTERIOR_LIGHT_STRENGTH
         reference = section.board if board.camera_pose is not None else board
         mesh, triangles, animated = lighting_mesh(reference, floors, lights, background, spill, doorways)

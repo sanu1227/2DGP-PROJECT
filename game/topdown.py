@@ -147,7 +147,8 @@ class TopDownArt:
             if opacity != 1:
                 atlas.opacify(1)
 
-    def draw_gate(self, x, y, size, opening, angle=0, *, lighting=None, frame_depth=1, opacity=1, design=PRESSURE_GATE):
+    def draw_gate(self, x, y, size, opening, angle=0, *, lighting=None, frame_depth=1, opacity=1,
+                  design=PRESSURE_GATE, show_frame=True):
         panel_size = size * design.panel_span
         panel_depth = design.panel_depth * frame_depth
         if opening == 0:
@@ -162,9 +163,10 @@ class TopDownArt:
                       height_scale=panel_depth, section=(inset, .5), lighting=lighting, opacity=opacity)
             self.draw(design.panel, x + dx, y + dy, panel_size, angle=angle,
                       height_scale=panel_depth, section=(.5, 1 - inset), lighting=lighting, opacity=opacity)
-        self.draw(design.frame, x, y, size, angle=angle, height_scale=frame_depth,
-                  outline=outline_strength(lighting) * opacity,
-                  lighting=lighting, opacity=opacity)
+        if show_frame:
+            self.draw(design.frame, x, y, size, angle=angle, height_scale=frame_depth,
+                      outline=outline_strength(lighting) * opacity,
+                      lighting=lighting, opacity=opacity)
 
 
 def device_entries(game, gate_statuses, powered, exit_ready):
@@ -433,7 +435,10 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         device_size = size * DEVICE_SCALES.get(sprite, .68)
         if pos in level.gates:
             design = gate_art(level, pos)
-            if direction := level.hinged_gates.get(pos):
+            if level.id == "stage_01":
+                art.draw_gate(sx - size * .06, sy, size * 1.10, gate_openings[pos], pi / 2,
+                              lighting=light, frame_depth=.50, opacity=opacity, design=design, show_frame=False)
+            elif direction := level.hinged_gates.get(pos):
                 draw_hinged_gate(art, sx, sy, size * .88, gate_openings[pos], direction, design,
                                  lighting=light, opacity=opacity)
             else:
