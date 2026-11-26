@@ -25,7 +25,6 @@ CAMPAIGN_INSPECTIONS = {
     **{("stage_05", turn, (6, 4)): "up" for turn in (1, 2, 17, 18)},
     ("stage_06", 103, (3, 2)): "up",
     ("stage_07", 67, (11, 8)): "down",
-    ("stage_08", 2, (3, 3)): "up",
 }
 
 
@@ -143,15 +142,22 @@ class WallInspectionTests(unittest.TestCase):
                 self.assertTrue(level.wall_levers.keys() <= level.levers)
                 self.assertTrue(set(level.wall_levers.values()) <= level.walls)
                 self.assertTrue(level.inspection_mirrors <= level.mirrors - level.movable_mirrors)
-        for index, position in ((4, (6, 4)), (7, (3, 3))):
-            game = Game(levels[index])
-            game.state.player = position
-            mirror = next(iter(game.level.inspection_mirrors))
-            self.assertFalse(game.act("interact"))
-            self.assertIsNone(room_inspection_target(game, RoomLook("down")))
-            target = room_inspection_target(game, RoomLook("up"))
-            self.assertEqual((target.action, target.cell, target.ready), ("mirror", mirror, True))
-            self.assertTrue(game.rotate_inspection_mirror(mirror))
+        game = Game(levels[4])
+        game.state.player = (6, 4)
+        mirror = next(iter(game.level.inspection_mirrors))
+        self.assertFalse(game.act("interact"))
+        self.assertIsNone(room_inspection_target(game, RoomLook("down")))
+        target = room_inspection_target(game, RoomLook("up"))
+        self.assertEqual((target.action, target.cell, target.ready), ("mirror", mirror, True))
+        self.assertTrue(game.rotate_inspection_mirror(mirror))
+        game = Game(levels[7])
+        game.state.player = (3, 3)
+        self.assertIsNone(room_inspection_target(game, RoomLook("right")))
+        self.assertTrue(game.act("interact"))
+        game.state.player = (5, 8)
+        self.assertIsNone(room_inspection_target(game, RoomLook("down")))
+        target = room_inspection_target(game, RoomLook("right"))
+        self.assertEqual((target.action, target.cell), ("conduit", (6, 8)))
         game = Game(levels[0])
         game.state.player = (4, 3)
         self.assertIsNone(room_inspection_target(game, RoomLook("up")))

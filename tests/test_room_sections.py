@@ -46,9 +46,9 @@ class RoomSectionTests(TestCase):
         devices = (self.palace.mirrors | self.palace.receivers | self.palace.jobs | self.palace.traps
                    | self.palace.plates | self.palace.levers | set(self.palace.replay_workers.values()))
         expected = {
-            "광로 전실": {(3, 2), (3, 4)},
-            "인부 기록실": {(7, 1), (8, 1)},
-            "왕좌 수리실": {(3, 7), (8, 8), (10, 8)},
+            "광로 전실": {(4, 3), (3, 4)},
+            "인부 기록실": {(7, 1), (8, 2)},
+            "왕좌 수리실": {(7, 8), (8, 8), (10, 8)},
         }
         for name, visible in expected.items():
             room = rooms[name]

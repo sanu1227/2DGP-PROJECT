@@ -6,9 +6,9 @@ from game.levels import Level
 
 
 def fit_blueprint(level, plates, doors, budget, *, rubble=(), walls=(), slots=1, blocks=(), ports=(),
-                  hinged=(), wiring_required_for_exit=True, hint):
+                  hinged=(), movable_mirrors=(), wiring_required_for_exit=True, hint):
     rows = [list(row) for row in level.rows]
-    for glyph, positions in (("#", walls), ("R", rubble), ("F", plates), ("G", doors)):
+    for glyph, positions in (("#", walls), ("R", rubble), ("F", plates), ("G", doors), ("N", movable_mirrors)):
         for x, y in positions:
             rows[y][x] = glyph
     labels = dict(level.device_labels)
@@ -18,6 +18,7 @@ def fit_blueprint(level, plates, doors, budget, *, rubble=(), walls=(), slots=1,
                    plates=level.plates | set(plates), paint_plates=frozenset(plates),
                    gates=level.gates | dict.fromkeys(doors), device_labels=labels,
                    walls=level.walls | set(walls), rubble=level.rubble | set(rubble),
+                   movable_mirrors=level.movable_mirrors | set(movable_mirrors),
                    wire_limit=budget, wire_slots=slots, wire_blocks=frozenset(blocks),
                    wiring_required_for_exit=wiring_required_for_exit,
                    wall_conduits=level.wall_conduits | {wall for _, wall in ports},
@@ -53,6 +54,7 @@ def open_workspaces(level, size, bays, moves):
                    traps=frozenset(map(moved, level.traps)), receivers=frozenset(map(moved, level.receivers)),
                    mirrors=frozenset(map(moved, level.mirrors)),
                    movable_mirrors=frozenset(map(moved, level.movable_mirrors)),
+                   mirror_mounts=frozenset(map(moved, level.mirror_mounts)),
                    mirror_directions={moved(cell): direction for cell, direction in level.mirror_directions.items()},
                    sources={moved(cell): direction for cell, direction in level.sources.items()},
                    rubble=frozenset(map(moved, level.rubble)),
@@ -110,6 +112,9 @@ def blueprint_rooms(levels: list[Level], *, top_down=False) -> list[Level]:
                               (9, 6, 11, 7)),
                      {(2, 4): (5, 4), (2, 5): (2, 4), (3, 7): (2, 8), (5, 7): (6, 8),
                       (8, 6): (11, 9), (9, 6): (10, 7), (8, 7): (8, 9)}),
+        # 거울은 광로 밖에서 시작하고 복귀 발판은 석벽 건너편에 둔다.
+        "stage_08": ((12, 12), (),
+                     {(3, 2): (4, 3), (8, 1): (8, 2), (3, 7): (7, 8), (4, 7): (8, 7)}),
     }
     rooms = {
         "stage_01": dict(plates=((5, 3),), doors=((4, 5),), budget=3, rubble=((3, 3),),
@@ -143,8 +148,9 @@ def blueprint_rooms(levels: list[Level], *, top_down=False) -> list[Level]:
                          walls=((5, 2), (2, 5), (1, 6), (8, 6), (1, 7), (5, 7), (1, 8), (5, 8)),
                          blocks=((3, 5),), slots=2,
                          hint="물건과 인부가 누른 발판을 각각 필요한 문으로 이으세요."),
-        "stage_08": dict(plates=((3, 7),), doors=((3, 9),), budget=2,
-                         hint="거울로 전실을 열고 인부에게 네 걸음을 맡기세요. 수리를 마치면 복귀문을 배선하세요."),
+        "stage_08": dict(plates=((7, 8),), doors=((3, 9),), budget=5,
+                         ports=(((5, 8), (6, 8)), ((7, 8), (6, 8))), movable_mirrors=((4, 3),),
+                         hint="광원과 수신기에 거울을 맞추고 기록문의 잠금이 풀리는 동안 건너세요. 복귀문 도선은 석벽 안을 지납니다."),
     }
     trap_stations = {
         # 납골당의 출구 통로 옆과 배수로의 복귀 통로 옆 정비 칸.
@@ -159,7 +165,6 @@ def blueprint_rooms(levels: list[Level], *, top_down=False) -> list[Level]:
     }
     inspection_mirrors = {
         "stage_05": ((6, 3), "F로 고정 거울을 찾아 동쪽 문을 여세요. 뼈는 투입구로 보내고, 아래 발판은 배선하세요."),
-        "stage_08": ((3, 2), "F로 거울을 찾아 전실을 열고 인부에게 네 걸음을 맡기세요. 복귀문은 배선하세요."),
     }
     campaign = []
     for level in levels:
@@ -167,6 +172,11 @@ def blueprint_rooms(levels: list[Level], *, top_down=False) -> list[Level]:
             level = open_workspaces(level, *layout)
         if wiring := rooms.get(level.id):
             level = fit_blueprint(level, **wiring)
+        if level.id == "stage_08":
+            station = (8, 2)
+            seals, _ = level.echo_links[station]
+            level = replace(level, echo_links={station: (seals, 5)}, timed_echoes=frozenset({station}),
+                            mirror_mounts=frozenset({(3, 2), (4, 2), (3, 3), (4, 3)}))
         if top_down:
             if level.benches:
                 level = replace(level, first_person_assembly=True)

@@ -27,6 +27,20 @@ def draw_rubble_track(board, track):
             p.draw_circle(x + ax, y + ay, 2, 189, 157, 105, filled=True)
 
 
+def draw_mirror_mounts(board, mounts):
+    """거울을 밀 수 있는 칸의 황동 모서리."""
+    import pico2d.pico2d as p
+
+    for x, y in mounts:
+        for dx, dy in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+            corner = board.screen((x + .38 * dx, y + .38 * dy))
+            for endpoint in ((x + .23 * dx, y + .38 * dy), (x + .38 * dx, y + .23 * dy)):
+                end = board.screen(endpoint)
+                p.draw_line(corner[0], corner[1] - 1, end[0], end[1] - 1, 43, 31, 25)
+                p.draw_line(*corner, *end, 168, 120, 71)
+            p.draw_circle(*corner, 2, 207, 162, 96, filled=True)
+
+
 def _pattern(pos):
     """프로세스나 프레임과 무관한 좌표별 무늬 번호."""
     x, y = pos

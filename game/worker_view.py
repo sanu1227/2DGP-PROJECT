@@ -37,10 +37,11 @@ def recording_label(level, station):
 
 
 def pressed_worker_seals(game):
-    """연결된 해골 인부가 밟고 있는 문양만 고른다."""
+    """연결된 인부가 밟아서 문을 해제한 문양만 고른다."""
     return {seal for station, (seals, _) in game.level.echo_links.items()
             if station in game.level.replay_workers
-            for seal in seals.values() if game.state.replay_workers.get(station) == seal}
+            for gate, seal in seals.items() if game.state.replay_workers.get(station) == seal
+            and (station not in game.level.timed_echoes or game.echo_pressed(gate, game.state))}
 
 
 def draw_direction_arrow(x, y, action, color):

@@ -20,6 +20,7 @@ from game.model import Game
 from game.navigation import TopDownBoard, find_path
 from game.play_menu import PlayMenu
 from game.inspection_controls import conduit_prompt
+from game.worker_view import pressed_worker_seals
 from game.tutorial import device_lessons, first_room_hint
 from game.topdown import TopDownArt, device_entries
 from tests.solutions import SOLUTIONS
@@ -50,7 +51,12 @@ SEWER_ASSEMBLY = ("up right right interact right right up interact down right do
 SEWER_ACTIONS = [*SEWER_SEND, *SEWER_RETURN, *SEWER_PRESS_ENTRY, *SEWER_WEIGHT, *SEWER_ASSEMBLY,
                  *("left left left left left left left up up up up left up up interact down down right down "
                    "down down down down left left down").split()]
-PALACE_EXIT = ((3, 7), (3, 8), (3, 9))
+PALACE_EXIT = ((7, 8), (6, 8), (5, 8), (4, 8), (3, 8), (3, 9))
+PALACE_OPENING = "up right right right down down left up right up left interact down right right right right up".split()
+PALACE_RECORDING = "down down right right up left left left down down".split()
+PALACE_REPAIR = ("down right right right interact down down interact left interact up left up left down "
+                 "left left down left left").split()
+PALACE_EXIT_TURN = len(PALACE_OPENING + PALACE_RECORDING + PALACE_REPAIR) + 1
 VAULT_LOCKER = ((2, 4), (3, 4), (4, 4), (4, 5), (4, 6), (3, 6))
 VAULT_EXIT = ((7, 2), (7, 3), (7, 4), (7, 5), (8, 5), (9, 5), (9, 6))
 
@@ -66,7 +72,7 @@ WIRING_TURNS = {
     "stage_05": {SEWER_ENTRY_TURN: (SEWER_ENTRY,), SEWER_SUPPLIES_TURN: (SEWER_ENTRY, SEWER_SUPPLIES)},
     "stage_06": {33: (((6, 3), (7, 3), (7, 2), (8, 2), (9, 2)),), 110: (POWER_EXIT,)},
     "stage_07": {18: (VAULT_LOCKER,), 61: (VAULT_LOCKER, VAULT_EXIT)},
-    "stage_08": {len(SOLUTIONS["stage_08"]) - 1: (PALACE_EXIT,)},
+    "stage_08": {PALACE_EXIT_TURN: (PALACE_EXIT,)},
 }
 
 PUSH_TO_PLATE = {
@@ -80,7 +86,9 @@ RELAY_OPENING = [*"right down down down right right right up".split(), *SOLUTION
 
 def blueprint_actions(room_id):
     actions = SOLUTIONS[room_id]
-    if room_id == "stage_01":
+    if room_id == "stage_08":
+        actions = [*PALACE_OPENING, *PALACE_RECORDING, *PALACE_REPAIR, "down", "down"]
+    elif room_id == "stage_01":
         actions = [*PUSH_TO_PLATE[room_id],
                    *("left left up up right right interact left left down down down interact "
                      "down interact right right right right").split()]
@@ -673,3 +681,35 @@ class BlueprintTests(unittest.TestCase):
                     self.assertTrue(game.act(action), (turn, game.state.player, game.message))
                 self.assertTrue(game.state.cleared)
                 self.assertEqual(game.state.moves, initial_moves + len(actions))
+
+    def test_palace_requires_the_wall_conduit_and_crosses_the_recording_gate_on_one_turn(self):
+        game = Game(self.levels[-1])
+        clock_gate, seal = (7, 5), (9, 3)
+        game.state.player = (3, 3)
+        self.assertFalse(game.act("right"))
+        self.assertEqual(game.state.movable_mirrors, {(4, 3)})
+        game.restart()
+        for action in PALACE_OPENING + PALACE_RECORDING[:-1]:
+            self.assertTrue(game.act(action), game.message)
+        self.assertEqual(game.gate_status(clock_gate), "open")
+        self.assertIn(seal, pressed_worker_seals(game))
+        self.assertTrue(game.act("right"))
+        self.assertEqual(game.gate_status(clock_gate), "closed")
+        self.assertNotIn(seal, pressed_worker_seals(game))
+        self.assertTrue(game.undo())
+        self.assertTrue(game.act(PALACE_RECORDING[-1]))
+        self.assertEqual(game.gate_status(clock_gate), "held")
+
+        for action in PALACE_REPAIR[:-2]:
+            self.assertTrue(game.act(action), game.message)
+        self.assertIn((7, 8), game.state.rubble)
+        self.assertEqual(game.conduit_at(), ((6, 8), "right"))
+        self.assertFalse(game.discover_conduit("down"))
+        with self.assertRaisesRegex(ValueError, "회색 칸"):
+            game.validate_wiring((Wire(PALACE_EXIT),))
+        detour = ((7, 8), (7, 7), (6, 7), (5, 7), (4, 7), (3, 7), (3, 8), (3, 9))
+        with self.assertRaisesRegex(ValueError, "7/5"):
+            game.validate_wiring((Wire(detour),))
+        self.assertTrue(game.discover_conduit("right"))
+        self.connect(game, PALACE_EXIT)
+        self.assertEqual(game.gate_status((3, 9)), "open")

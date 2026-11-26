@@ -11,7 +11,7 @@ import pico2d.pico2d as p
 
 from game.model import DIRECTIONS, INTERACTION_HELP, PUSH_ACTIONS, Game
 from game.art import Art, MAGIC_BEAM_HEIGHT
-from game.scenery import draw_rubble_track, draw_scars, draw_tinted, floor_style, wall_style
+from game.scenery import draw_mirror_mounts, draw_rubble_track, draw_scars, draw_tinted, floor_style, wall_style
 from game.navigation import IsoBoard, TopDownBoard, find_path
 from game.room_sections import RoomCamera, explored_room, room_section
 from game.inspection_controls import InspectionLook, RoomLook, conduit_prompt
@@ -1321,6 +1321,8 @@ class View:
 
         self.device_reactions.draw(projection, level, now)
         draw_rubble_track(projection, level.rubble_track)
+        if level.mirror_mounts:
+            draw_mirror_mounts(projection, level.mirror_mounts)
         draw_echo_marks(game, projection)
         for station, (seals, _) in level.echo_links.items():
             labels.append((station, "기록 완료" if station in state.recorded_stations else recording_label(level, station)))

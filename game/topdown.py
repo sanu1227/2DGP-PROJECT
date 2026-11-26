@@ -14,7 +14,7 @@ from game.levels import DIRECTIONS
 from game.magic import mirror_output
 from game.mechanics import mirror_cells
 from game.play_effects import alpha_blend, beam_contacts, trap_motion
-from game.scenery import draw_rubble_track, texture_tint
+from game.scenery import draw_mirror_mounts, draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
 from game.topdown_terrain import Light, doorway_shadow, draw_room_reveals, draw_shadows, draw_terrain, materials_for
 from game.worker_animation import blueprint_pose
@@ -407,6 +407,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         view.device_reactions.draw(board, level, now)
     if not section or level.rubble_track <= section.floor:
         draw_rubble_track(board, level.rubble_track)
+    if level.mirror_mounts and (not section or level.mirror_mounts <= section.floor):
+        draw_mirror_mounts(board, level.mirror_mounts)
     if not section:
         draw_echo_trail(game, board)
     gate_angles = {pos: gate_angle(level.walls, pos) for pos in level.gates if pos not in level.hinged_gates}

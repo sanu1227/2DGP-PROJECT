@@ -109,7 +109,7 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
         seal = min(seals.values())
         title = "무게 발판" if seal in level.plates else "기록 문양"
         actor = "인부가" if has_worker else "분신이"
-        effect = (f"{actor} 이 칸을 밟으면 연결문이 잠깐 열려요." if station in level.timed_echoes
+        effect = (f"{actor} 이 칸을 밟으면 연결문이 열려요.\n바로 다음 걸음에 문을 건너세요." if station in level.timed_echoes
                   else f"{actor} 이 칸을 밟고 있는 동안 연결문이 열려요.")
         lessons.append(DeviceLesson("helper", title, effect, seal))
     winches = level.jobs - level.echo_links.keys()

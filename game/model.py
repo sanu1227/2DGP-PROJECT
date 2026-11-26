@@ -518,6 +518,8 @@ class Game:
         if state.recording or state.carrying:
             return False, "기록을 마치고 손을 비운 뒤 거울을 미세요."
         level = self.level
+        if source in level.mirror_mounts and target not in level.mirror_mounts:
+            return False, "거울은 바닥의 황동 받침 안에서 밀 수 있습니다."
         forbidden = (fixed_devices(level, state) | level.plates | level.gates.keys()
                      | level.drop_blocks | state.items.keys() | set(state.replay_workers.values()))
         if not self.walkable(target, state) or target in forbidden:

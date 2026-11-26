@@ -68,6 +68,7 @@ class Level:
     replay_workers: dict[Pos, Pos] = field(default_factory=dict)
     mirror_directions: dict[Pos, str] = field(default_factory=dict)
     movable_mirrors: frozenset[Pos] = frozenset()
+    mirror_mounts: frozenset[Pos] = frozenset()
     rubble_track: frozenset[Pos] = frozenset()
     paint_plates: frozenset[Pos] = frozenset()
     wire_limit: int | None = None
