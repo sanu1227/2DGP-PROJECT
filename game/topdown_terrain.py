@@ -78,12 +78,12 @@ def radial_layer(x, y, width, height, color, alpha):
     p.SDL_RenderGeometry(p.renderer, None, mesh, len(vertices), triangles, len(indices))
 
 
-def panel(art, name, left, bottom, width, height, *, vertical=False):
+def panel(art, name, left, bottom, width, height, *, vertical=False, tint=None):
     x, y = left + width / 2, bottom + height / 2
     if vertical:
-        art.draw(name, x, y, height, height_scale=width / height, angle=pi / 2)
+        art.draw(name, x, y, height, height_scale=width / height, angle=pi / 2, tint=tint)
     else:
-        art.draw(name, x, y, width, height_scale=height / width)
+        art.draw(name, x, y, width, height_scale=height / width, tint=tint)
 
 
 def wall_rim(art, board, pos, floors, materials, *, partition=False):
@@ -96,9 +96,13 @@ def wall_rim(art, board, pos, floors, materials, *, partition=False):
     face = round(size * (.40 if y == 0 else .35 if partition else .31))
     north, west, east, south = ((x, y - 1) in floors, (x - 1, y) in floors,
                                  (x + 1, y) in floors, (x, y + 1) in floors)
-    if west:
+    wrap_ends = partition and north and south
+    if wrap_ends and west and east:
+        art.draw(materials.corner, sx, sy, size)
+        return
+    if west and not wrap_ends:
         panel(art, materials.cap, left, bottom, rim, size, vertical=True)
-    if east:
+    if east and not wrap_ends:
         panel(art, materials.cap, left + size - rim, bottom, rim, size, vertical=True)
     if north:
         panel(art, materials.face, left, bottom + size - rim - face * .5, size, face * .5)
@@ -117,6 +121,13 @@ def wall_rim(art, board, pos, floors, materials, *, partition=False):
             panel(art, materials.corner, corner, bottom + face, rim, rim)
         if not north and (x + direction, y - 1) in floors:
             panel(art, materials.corner, corner, bottom + size - rim, rim, rim)
+
+    if wrap_ends and (west or east):
+        # 가로 몰딩 위에 끝 단면을 올려 한 타일에서 뚝 끊기는 줄무늬를 감싼다.
+        end = left if west else left + size - rim
+        side = round(rim * .54)
+        panel(art, materials.face, end, bottom, rim, size, vertical=True, tint=(166, 173, 181))
+        panel(art, materials.cap, end + (side if west else 0), bottom, rim - side, size, vertical=True)
 
 
 def floor_shadows(center, size, north, west, east):
