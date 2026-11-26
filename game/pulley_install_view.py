@@ -1,8 +1,8 @@
 """정비실 함정 덮개를 들어 올리는 도르래 배치 작업."""
 
 from ctypes import c_int
-from dataclasses import dataclass, field
-from functools import cache
+from dataclasses import dataclass, field, replace
+from functools import cache, cached_property
 from math import cos, hypot, pi, sin
 
 from PIL import Image, ImageDraw
@@ -20,20 +20,13 @@ from game.worker_animation import smooth
 
 NARROW, WIDE = "narrow", "wide"
 PARTS = (NARROW, WIDE)
-SOLUTION = {"upper": NARROW, "lower": WIDE}
 RADII = {NARROW: .17, WIDE: .25, "fixed": .19}
 PITCH, FOCAL_LENGTH = -.18, FOCAL * .64
 PROJECTOR = Camera((0, 0), HEADINGS["up"], pitch=PITCH, focal=FOCAL_LENGTH)
-SLOT_AXLES = {"upper": (.02, 2.55, .92), "lower": (-.33, 1.98, .63), "wall": (1.02, 2.58, .94)}
-SHELF_AXLES = {NARROW: (1.37, 2.19, .59), WIDE: (1.18, 1.27, .67)}
-SLOT_TURNS = {"upper": 1, "lower": 0, "wall": -1}
-SHELF_TURNS = {NARROW: -1, WIDE: 1}
 TURN_ANGLE = pi / 4
 GRAB_SECONDS, TURN_SECONDS, SEAT_SECONDS = .16, .15, .24
 REACH_SECONDS, RELEASE_SECONDS = .13, .22
-FIXED = (.43, 3.05, 1.44)
 BEAM_HEIGHT = 1.78
-PULL_HANDLE = (.68, 1.62, .51)
 HANDLE_TRAVEL = .43
 PULL_THRESHOLD, BLOCKED_STROKE = .93, .46
 HANDLE_RETURN_SECONDS, LATCH_SECONDS = .28, .17
@@ -65,22 +58,94 @@ def pulley_size(point, radius):
     return right - left, top - bottom
 
 
-PART_HOME = {part: tuple(map(round, project(point))) for part, point in SHELF_AXLES.items()}
-SLOTS = {slot: tuple(map(round, project(point))) for slot, point in SLOT_AXLES.items()}
-pull_x, pull_y = map(round, project(PULL_HANDLE))
-PULL = Button("pull_handle", "", (pull_x - 27, pull_y - 27, pull_x + 27, pull_y + 27))
-PULL_PIXELS = pull_y - project((PULL_HANDLE[0], PULL_HANDLE[1], PULL_HANDLE[2] - HANDLE_TRAVEL))[1]
 ROPE_TRACE = (255, 220, 133)
 CHAIN_TRACE = (188, 232, 242)
 
 
-def mount_at(point):
-    if point is not None:
+@dataclass(frozen=True)
+class PulleyLayout:
+    upper: tuple[float, float, float] = (.02, 2.55, .92)
+    lower: tuple[float, float, float] = (-.33, 1.98, .63)
+    wall: tuple[float, float, float] = (1.02, 2.58, .94)
+    fixed: tuple[float, float, float] = (.43, 3.05, 1.44)
+    handle: tuple[float, float, float] = (.68, 1.62, .51)
+    turns: tuple[int, int, int] = (1, 0, -1)
+    wide_above: bool = False
+    wide_at_back: bool = False
+
+    @cached_property
+    def axles(self):
+        return {"upper": self.upper, "lower": self.lower, "wall": self.wall}
+
+    @cached_property
+    def slots(self):
+        return {slot: tuple(map(round, project(point))) for slot, point in self.axles.items()}
+
+    @cached_property
+    def slot_turns(self):
+        return dict(zip(self.axles, self.turns))
+
+    @cached_property
+    def shelf(self):
+        parts = reversed(PARTS) if self.wide_at_back else PARTS
+        return dict(zip(parts, ((1.37, 2.19, .59), (1.18, 1.27, .67))))
+
+    @cached_property
+    def part_home(self):
+        return {part: tuple(map(round, project(point))) for part, point in self.shelf.items()}
+
+    @cached_property
+    def solution(self):
+        return {"upper": WIDE, "lower": NARROW} if self.wide_above else {"upper": NARROW, "lower": WIDE}
+
+    @cached_property
+    def pull(self):
+        x, y = map(round, project(self.handle))
+        return Button("pull_handle", "", (x - 27, y - 27, x + 27, y + 27))
+
+    @cached_property
+    def pull_pixels(self):
+        return project(self.handle)[1] - project(raised(self.handle, -HANDLE_TRAVEL))[1]
+
+    def closest_slot(self, point):
         x, y = point
-        distance, slot = min((hypot(x - sx, y - sy), slot) for slot, (sx, sy) in SLOTS.items())
-        if distance <= SNAP_RADIUS:
-            return slot
-    return None
+        return min((hypot(x - sx, y - sy), slot) for slot, (sx, sy) in self.slots.items())
+
+    def mount_at(self, point):
+        if point is None:
+            return None
+        distance, slot = self.closest_slot(point)
+        return slot if distance <= SNAP_RADIUS else None
+
+
+DEFAULT_LAYOUT = PulleyLayout()
+SHELF_TURNS = {NARROW: -1, WIDE: 1}
+ROOM_LAYOUTS = {
+    "stage_02": (replace(DEFAULT_LAYOUT, upper=(.09, 2.58, 1.02), lower=(-.40, 1.98, .57),
+                         fixed=(.55, 2.99, 1.48), wall=(.96, 2.68, .76), turns=(-1, 0, 1),
+                         wide_above=True, wide_at_back=True),),
+    "stage_03": (
+        replace(DEFAULT_LAYOUT, upper=(.04, 2.76, 1.12), lower=(-.41, 2.17, .62),
+                fixed=(.51, 3.05, 1.51), handle=(.61, 1.55, .59), turns=(0, -1, 1)),
+        replace(DEFAULT_LAYOUT, upper=(.16, 2.50, .97), lower=(-.28, 1.84, .50),
+                fixed=(.61, 2.93, 1.42), handle=(.76, 1.65, .55), turns=(0, 1, -1),
+                wide_above=True, wide_at_back=True),
+    ),
+    "stage_04": (replace(DEFAULT_LAYOUT, upper=(-.04, 2.42, 1.08), lower=(-.47, 1.87, .67),
+                         fixed=(.40, 2.98, 1.48), wall=(1.05, 2.72, 1.13), turns=(-1, 1, 0)),),
+    "stage_05": (replace(DEFAULT_LAYOUT, upper=(.20, 2.69, 1.05), lower=(-.23, 2.05, .52),
+                         fixed=(.66, 3.08, 1.52), handle=(.77, 1.74, .47), turns=(1, -1, 0),
+                         wide_above=True),),
+    "stage_06": (replace(DEFAULT_LAYOUT, upper=(.13, 2.61, .88), lower=(-.29, 1.90, .59),
+                         fixed=(.57, 2.95, 1.49), handle=(.57, 1.51, .48), turns=(-1, 0, 1),
+                         wide_at_back=True),),
+    "stage_07": (replace(DEFAULT_LAYOUT, upper=(.01, 2.71, 1.05), lower=(-.43, 2.12, .56),
+                         fixed=(.48, 3.10, 1.54), wall=(1.01, 2.56, .75), turns=(0, 1, -1),
+                         wide_above=True),),
+    "stage_08": (replace(DEFAULT_LAYOUT, upper=(.11, 2.48, 1.13), lower=(-.37, 1.82, .61),
+                         fixed=(.62, 3.02, 1.51), wall=(1.06, 2.71, 1.14), handle=(.75, 1.59, .52),
+                         turns=(1, -1, 0), wide_at_back=True),),
+}
 
 
 @dataclass
@@ -101,6 +166,13 @@ class TrapInstallView:
     handle_released_at: float | None = None
     handle_released_stroke: float = 0.
     latched_at: float | None = None
+    layout: PulleyLayout = DEFAULT_LAYOUT
+
+    @classmethod
+    def open(cls, level, target):
+        layouts = ROOM_LAYOUTS.get(level.id, (DEFAULT_LAYOUT,))
+        index = sorted(level.traps).index(target)
+        return cls(target, layout=layouts[index % len(layouts)])
 
     def slot_of(self, part):
         return next((slot for slot, installed in self.placed.items() if installed == part), None)
@@ -109,7 +181,7 @@ class TrapInstallView:
         if part == self.held:
             return self.pointer
         slot = self.slot_of(part)
-        return SLOTS[slot] if slot else PART_HOME[part]
+        return self.layout.slots[slot] if slot else self.layout.part_home[part]
 
     def handle_busy(self, now):
         return (self.handle_start_y is not None or self.latched_at is not None or
@@ -122,26 +194,22 @@ class TrapInstallView:
         for part in PARTS:
             x, y = self.position(part)
             slot = self.slot_of(part)
-            axle = SLOT_AXLES[slot] if slot else SHELF_AXLES[part]
+            axle = self.layout.axles[slot] if slot else self.layout.shelf[part]
             radius = max(pulley_size(axle, RADII[part])) * .5
             if hypot(point[0] - x, point[1] - y) <= radius + 12:
                 self.held = part
                 self.held_at = self.turned_at = now
-                self.held_turn = SLOT_TURNS[slot] if slot else SHELF_TURNS[part]
+                self.held_turn = self.layout.slot_turns[slot] if slot else SHELF_TURNS[part]
                 self.turning_from = self.held_turn * TURN_ANGLE
                 self.misaligned = None
                 return True
         return False
 
-    def closest_slot(self):
-        x, y = self.position(self.held)
-        return min((hypot(x - sx, y - sy), slot) for slot, (sx, sy) in SLOTS.items())
-
     def hovered_slot(self):
-        return mount_at(self.position(self.held)) if self.held is not None else None
+        return self.layout.mount_at(self.pointer) if self.held is not None else None
 
     def fits_axis(self, slot):
-        return (self.held_turn - SLOT_TURNS[slot]) % 4 == 0
+        return (self.held_turn - self.layout.slot_turns[slot]) % 4 == 0
 
     def turn(self, steps, now):
         if self.held is not None and steps:
@@ -155,13 +223,13 @@ class TrapInstallView:
 
     def held_axle(self, now):
         origin = self.slot_of(self.held)
-        start = SLOT_AXLES[origin] if origin else SHELF_AXLES[self.held]
+        start = self.layout.axles[origin] if origin else self.layout.shelf[self.held]
         start_depth = camera_space(start)[2]
         pickup = smooth((now - self.held_at - REACH_SECONDS) / GRAB_SECONDS)
         towards_hand = start_depth * (1. - .30 * pickup)
-        distance, slot = self.closest_slot()
+        distance, slot = self.layout.closest_slot(self.position(self.held))
         approach = pickup * smooth(1. - distance / 132)
-        insert_depth = camera_space(SLOT_AXLES[slot])[2] - .23
+        insert_depth = camera_space(self.layout.axles[slot])[2] - .23
         depth = towards_hand + (insert_depth - towards_hand) * approach
         screen = tuple(a + (b - a) * pickup for a, b in zip(project(start), self.position(self.held)))
         return point_at_depth(screen, depth)
@@ -212,7 +280,7 @@ class TrapInstallView:
                 and (self.seating is None or now >= self.seating[2] + SEAT_SECONDS))
 
     def load_issue(self):
-        if self.placed == SOLUTION:
+        if self.placed == self.layout.solution:
             return None
         if "lower" not in self.placed:
             return "missing_lid"
@@ -222,7 +290,7 @@ class TrapInstallView:
 
     def grab_handle(self, point, now):
         self.pointer = point
-        if not PULL.contains(point) or not self.ready_to_pull(now):
+        if not self.layout.pull.contains(point) or not self.ready_to_pull(now):
             return False
         self.handle_start_y = point[1]
         self.handle_grabbed_at = now
@@ -232,7 +300,7 @@ class TrapInstallView:
     def handle_stroke(self, now):
         if self.handle_start_y is not None:
             limit = 1. if self.load_issue() is None else BLOCKED_STROKE
-            return max(0., min(limit, (self.handle_start_y - self.pointer[1]) / PULL_PIXELS))
+            return max(0., min(limit, (self.handle_start_y - self.pointer[1]) / self.layout.pull_pixels))
         if self.latched_at is not None:
             return 1.
         if self.handle_released_at is not None:
@@ -324,7 +392,7 @@ def opening_face(points, opening, color, material=None):
         polygon([point[:2] for point in visible], color, texture, [point[2:] for point in visible] if texture else None)
 
 
-def draw_floor_trap(view, lift, stone):
+def draw_floor_trap(view, lift, stone, lower):
     border = (-.59, 1.31, .48, 2.74)
     opening = (-.49, 1.42, .38, 2.61)
     left, near, right, far = border
@@ -360,13 +428,13 @@ def draw_floor_trap(view, lift, stone):
         face(top_corners(cover, lid_top), (117, 97, 73))
     draw_mapped_texture(lid.texture, (224, 210, 191),
                         lambda u, v: (-.483 + .858 * u, 2.600 - 1.171 * v, lid_top + .002))
-    return -.33, 1.98, lid_top + .036
+    return lower[0], lower[1], lid_top + .036
 
 
-def draw_workshop_hardware(view, game, lift):
+def draw_workshop_hardware(view, game, lift, layout):
     stone = material_region(view, game, "wall")
     wood = material_region(view, game, "floor")
-    lid_eye = draw_floor_trap(view, lift, stone)
+    lid_eye = draw_floor_trap(view, lift, stone, layout.lower)
     for x in (.93, 1.44):
         draw_box((x, 1.20, x + .05, 1.29), .02, .40, (118, 92, 69), wood)
     draw_box((.88, 1.15, 1.54, 2.52), .33, .41, (166, 131, 98), wood)
@@ -377,7 +445,7 @@ def draw_workshop_hardware(view, game, lift):
         sx, sy = project((x, 2.915, BEAM_HEIGHT + .057))
         p.draw_circle(sx, sy, 5, 107, 78, 50, filled=True)
         p.draw_circle(sx - 1, sy + 1, 2, 174, 139, 91, filled=True)
-    x, z, h = SLOT_AXLES["wall"]
+    x, z, h = layout.wall
     draw_box((x + .02, z - .07, x + .30, z + .08), h - .045, h + .045, (99, 88, 78))
     draw_box((x + .25, z - .10, x + .35, z + .12), h - .14, h + .14, (116, 96, 73), stone)
     for screw in (-.098, .098):
@@ -393,22 +461,23 @@ def draw_trap_install_view(view, game, session):
     x, y = session.target
     camera = Camera((x, y + .74), HEADINGS["up"], pitch=PITCH, focal=FOCAL_LENGTH)
     view.inspection_backdrop.draw(camera, view, game)
-    lid_eye = draw_workshop_hardware(view, game, lift)
+    layout = session.layout
+    lid_eye = draw_workshop_hardware(view, game, lift, layout)
     axles = {
-        "upper": raised(SLOT_AXLES["upper"], .17 * lift),
-        "lower": raised(SLOT_AXLES["lower"], .35 * lift),
-        "wall": SLOT_AXLES["wall"],
+        "upper": raised(layout.upper, .17 * lift),
+        "lower": raised(layout.lower, .35 * lift),
+        "wall": layout.wall,
     }
     selected = session.hovered_slot()
-    focus = (selected or mount_at(session.pointer)) if not session.handle_busy(now) else None
+    focus = layout.mount_at(session.pointer) if not session.handle_busy(now) else None
     stroke = session.handle_stroke(now)
     handle, drive, branch = draw_rigging(session, axles, lid_eye, now, stroke)
     grip = gripping_part(session, axles, now)
     handled = grip[0] if grip is not None else None
-    draw_pulley(view, "fixed", FIXED, 0., -2.6 * lift)
+    draw_pulley(view, "fixed", layout.fixed, 0., -2.6 * lift)
     for slot, point in axles.items():
         part = session.placed.get(slot)
-        yaw = SLOT_TURNS[slot] * TURN_ANGLE
+        yaw = layout.slot_turns[slot] * TURN_ANGLE
         if part is not None and part != session.held:
             if part == handled:
                 continue
@@ -418,12 +487,14 @@ def draw_trap_install_view(view, game, session):
         else:
             aligned = selected == slot and session.fits_axis(slot)
             blocked = session.misaligned == slot or (selected == slot and not aligned)
-            draw_mount(point, yaw, slot == "lower", aligned, blocked)
+            expected = layout.solution.get(slot)
+            draw_mount(point, yaw, expected == WIDE, aligned, blocked,
+                       clearance=RADII[expected] if expected and layout is not DEFAULT_LAYOUT else None)
 
     draw_rigging_trace(session, axles, lid_eye, focus, stroke, drive, branch)
     for part in PARTS:
         if part != session.held and session.slot_of(part) is None:
-            draw_pulley(view, part, SHELF_AXLES[part], SHELF_TURNS[part] * TURN_ANGLE)
+            draw_pulley(view, part, layout.shelf[part], SHELF_TURNS[part] * TURN_ANGLE)
     if grip is not None:
         part, axle, yaw, separation, spin = grip
         contacts = grip_contacts(axle, RADII[part], yaw)
@@ -473,7 +544,7 @@ def gripping_part(session, axles, now):
         return None
     axle = session.seated_axle(part, axles[slot], now)
     spin = session.lift(now) * (1.7 if slot == "lower" else 3.)
-    return part, axle, SLOT_TURNS[slot] * TURN_ANGLE, retreat, spin
+    return part, axle, session.layout.slot_turns[slot] * TURN_ANGLE, retreat, spin
 
 
 def handle_hand_reach(session, now):
@@ -502,12 +573,13 @@ def grip_contacts(axle, radius, yaw):
 
 
 def draw_rigging(session, axles, lid_eye, now, stroke):
-    fx, fz, fy = FIXED
+    layout = session.layout
+    fx, fz, fy = layout.fixed
     ux, uz, uy = axles["upper"]
     lx, lz, ly = axles["lower"]
     fixed_left = (fx - RADII["fixed"], fz, fy)
-    grip = raised(PULL_HANDLE, -HANDLE_TRAVEL * stroke)
-    draw_rope(((fx, 3.02, BEAM_HEIGHT), FIXED), lit=False)
+    grip = raised(layout.handle, -HANDLE_TRAVEL * stroke)
+    draw_rope(((fx, 3.02, BEAM_HEIGHT), layout.fixed), lit=False)
     upper = session.placed.get("upper")
     lower = session.placed.get("lower")
     guide = session.placed.get("wall")
@@ -516,27 +588,28 @@ def draw_rigging(session, axles, lid_eye, now, stroke):
     if upper_active:
         radius = RADII[upper]
         drive = pulley_rope(axles["upper"], radius, (ux - radius, 3.02, BEAM_HEIGHT), fixed_left,
-                            yaw=SLOT_TURNS["upper"] * TURN_ANGLE)
+                            yaw=layout.slot_turns["upper"] * TURN_ANGLE)
     else:
         drive = ((ux + .08, uz - .04, uy + .09), (ux + .10, uz + .07, uy + .15), fixed_left)
     if guide is not None and guide != session.held:
         wall_axis = axles["wall"]
-        angle = SLOT_TURNS["wall"] * TURN_ANGLE
+        angle = layout.slot_turns["wall"] * TURN_ANGLE
         guide_left = wheel_point(wall_axis, angle, -(RADII[guide] + .013), 0., 0.)
-        drive += pulley_rope(FIXED, RADII["fixed"], fixed_left, guide_left, below=False)[1:]
+        drive += pulley_rope(layout.fixed, RADII["fixed"], fixed_left, guide_left, below=False)[1:]
         drive += pulley_rope(wall_axis, RADII[guide], guide_left, grip, yaw=angle)[1:]
     else:
-        drive += pulley_rope(FIXED, RADII["fixed"], fixed_left, grip, below=False)[1:]
+        drive += pulley_rope(layout.fixed, RADII["fixed"], fixed_left, grip, below=False)[1:]
     if lower_active:
         radius = RADII[lower]
-        branch = pulley_rope(axles["lower"], radius, (lx - radius, 3.02, BEAM_HEIGHT), axles["upper"])
+        branch = pulley_rope(axles["lower"], radius, (lx - radius, 3.02, BEAM_HEIGHT), axles["upper"],
+                             yaw=layout.slot_turns["lower"] * TURN_ANGLE)
     else:
         branch = ((lx + .18, lz, ly + .16), axles["upper"])
     draw_rope(drive)
     draw_rope(branch, lit=lower_active)
     draw_chain(axles["lower"], lid_eye)
     draw_eye(lid_eye, .068, False)
-    hovered = session.pointer is not None and PULL.contains(session.pointer) and session.ready_to_pull(now)
+    hovered = session.pointer is not None and layout.pull.contains(session.pointer) and session.ready_to_pull(now)
     draw_eye(grip, .073, hovered)
     return grip, drive, branch
 
@@ -702,9 +775,17 @@ def wheel_ring(point, yaw, radius, axle):
     return tuple(wheel_point(point, yaw, radius * x, radius * y, axle) for x, y in RIM_STEPS)
 
 
-def draw_mount(point, yaw, reinforced, aligned, blocked):
+def draw_mount(point, yaw, reinforced, aligned, blocked, *, clearance=None):
     color = TEAL if aligned else ((202, 143, 81) if blocked else (157, 119, 79))
     radius = .104 if reinforced else .079
+    if clearance is not None:
+        # 바퀴 가장자리를 받치는 두 금속 턱의 간격이 맞는 바퀴 크기를 보여 준다.
+        for side in (-1, 1):
+            inner = side * (clearance + .018)
+            outer = inner + side * .032
+            face(tuple(wheel_point(point, yaw, x, y, .048)
+                       for x, y in ((inner, -.054), (outer, -.054), (outer, .054), (inner, .054))),
+                 (150, 118, 85))
     near = wheel_ring(point, yaw, radius, -.083)
     back = wheel_ring(point, yaw, radius * 1.1, .045)
     face(back[:-1], (81, 58, 42))

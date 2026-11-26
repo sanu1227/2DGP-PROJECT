@@ -1,17 +1,21 @@
 """1번 방에서 실제 부품을 끼워야 기존 함정이 설치되는지 검사한다."""
 
 import unittest
-from math import dist
+from math import dist, hypot
 
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import load_levels
 from game.model import Game
 from game.pulley_hands import FOREARM_LENGTH, UPPER_ARM_LENGTH, arm_joints
 from game.pulley_install_view import (
-    NARROW, PART_HOME, PULL, PULL_PIXELS, SLOT_AXLES, SLOTS, SOLUTION, WIDE,
-    TrapInstallView, camera_space, mount_at, traced_sections,
+    DEFAULT_LAYOUT, NARROW, ROOM_LAYOUTS, WIDE, TrapInstallView, camera_space, traced_sections,
 )
 from game.trap_work_view import BALANCE_SECONDS, FORCE_FALL, FORCE_RISE, SAFE_FORCE, TrapLeverView
+
+
+PART_HOME, SLOTS = DEFAULT_LAYOUT.part_home, DEFAULT_LAYOUT.slots
+PULL, PULL_PIXELS = DEFAULT_LAYOUT.pull, DEFAULT_LAYOUT.pull_pixels
+SLOT_AXLES, SOLUTION = DEFAULT_LAYOUT.axles, DEFAULT_LAYOUT.solution
 
 
 class TrapInstallTests(unittest.TestCase):
@@ -133,7 +137,29 @@ class TrapInstallTests(unittest.TestCase):
                 self.assertFalse(work.release_handle(pulled, 1.2))
                 self.assertEqual(work.lift(1.2), 0.)
                 self.assertFalse(work.advance(2.))
-        self.assertEqual({mount_at(pos) for pos in SLOTS.values()}, set(SLOTS))
+        self.assertEqual({DEFAULT_LAYOUT.mount_at(pos) for pos in SLOTS.values()}, set(SLOTS))
+
+    def test_each_layout_uses_its_own_pickup_mounts_and_handle(self):
+        layouts = [DEFAULT_LAYOUT, *(layout for variants in ROOM_LAYOUTS.values() for layout in variants)]
+        self.assertEqual(len(set(layouts)), 9)
+        for layout in layouts:
+            with self.subTest(layout=layout):
+                work = TrapInstallView((2, 4), layout=layout)
+                for index, (slot, part) in enumerate(layout.solution.items()):
+                    now = 2. * index
+                    self.assertTrue(work.grab(layout.part_home[part], now))
+                    self.assertEqual(work.held, part)
+                    work.pointer = layout.slots[slot]
+                    self.assertEqual(work.hovered_slot(), slot)
+                    work.turn(layout.slot_turns[slot] - work.held_turn, now + .3)
+                    self.assertTrue(work.place(work.pointer, now + .6))
+                self.assertEqual(work.placed, layout.solution)
+                left, bottom, right, top = layout.pull.bounds
+                handle = ((left + right) // 2, (bottom + top) // 2)
+                self.assertTrue(all(hypot(handle[0] - x, handle[1] - y) > 58 for x, y in layout.slots.values()))
+                self.assertTrue(work.grab_handle(handle, 3.))
+                self.assertTrue(work.release_handle((handle[0], handle[1] - round(layout.pull_pixels)), 3.3))
+                self.assertTrue(work.advance(3.6))
 
     def test_trace_follows_the_connections_from_the_hovered_mount(self):
         side_route = {"wall": NARROW, "lower": WIDE}

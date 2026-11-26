@@ -51,7 +51,7 @@ from game.worker_view import (
 )
 from game.worker_animation import CarryHandoff, GESTURES, WorkerAction, blueprint_pose, sample_pose, smooth
 from game.workbench_view import SNAP_SECONDS, WorkbenchView, draw_workbench_view
-from game.pulley_install_view import PULL as PULLEY_PULL, TrapInstallView, draw_trap_install_view
+from game.pulley_install_view import TrapInstallView, draw_trap_install_view
 from game.trap_work_view import RETURN_SECONDS as TRAP_RETURN_SECONDS, TrapLeverView, draw_trap_lever_view
 from game.music import BackgroundMusic
 
@@ -1929,7 +1929,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
 
         def enter_trap_work(operation, target):
             nonlocal trap_work
-            trap_work = TrapInstallView(target) if operation == "install" else TrapLeverView(target)
+            trap_work = TrapInstallView.open(game.level, target) if operation == "install" else TrapLeverView(target)
             view.mouse_position = None
             view.inspected = None
             view.audio.play_ui("ui_confirm")
@@ -2120,7 +2120,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                                     view.audio.cue("install", view.now(), gain=.68)
                                 else:
                                     view.audio.play_ui("ui_error")
-                            elif PULLEY_PULL.contains(point):
+                            elif trap_work.layout.pull.contains(point):
                                 if trap_work.grab_handle(point, view.now()):
                                     view.audio.play_ui("ui_move")
                             elif trap_work.grab(point, view.now()):
