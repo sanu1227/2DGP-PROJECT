@@ -16,15 +16,15 @@ class RoomSectionTests(TestCase):
 
     @staticmethod
     def sections_for(level):
-        return sections(level.id, level.width, level.height, level.walls)
+        return sections(level.id, level.width, level.height, level.walls, frozenset(level.gates))
 
     def test_every_floor_has_a_room_and_rooms_share_only_real_doorways(self):
         expected = (
-            (5, {(4, 3), (3, 4), (5, 5), (8, 5)}),
+            (4, {(4, 3), (5, 5), (8, 5)}),
             (5, {(7, 4), (5, 4), (3, 6), (5, 7)}),
-            (5, {(4, 6), (7, 2), (8, 7), (2, 8)}),
+            (4, {(7, 2), (8, 7), (2, 8)}),
             (4, {(4, 3), (3, 6), (8, 5)}),
-            (4, {(6, 3), (7, 5), (6, 7)}),
+            (3, {(6, 3), (7, 5)}),
         )
         for level, (count, thresholds) in zip(self.levels[3:], expected):
             with self.subTest(stage=level.id):
@@ -35,6 +35,7 @@ class RoomSectionTests(TestCase):
                 self.assertEqual(len(groups), count)
                 shared = {pos for pos in floor if sum(pos in room.floor for room in groups) > 1}
                 self.assertEqual(shared, thresholds)
+                self.assertLessEqual(shared, level.gates.keys())
                 for room in groups:
                     for pos in room.floor:
                         if any(cell in floor - room.floor for cell in neighbors(pos)):
@@ -47,8 +48,7 @@ class RoomSectionTests(TestCase):
         expected = {
             "광로 전실": {(3, 2), (3, 4)},
             "인부 기록실": {(7, 1), (8, 1)},
-            "왕좌 수리실": {(8, 8), (10, 8)},
-            "복귀 회랑": {(3, 7)},
+            "왕좌 수리실": {(3, 7), (8, 8), (10, 8)},
         }
         for name, visible in expected.items():
             room = rooms[name]
@@ -59,12 +59,13 @@ class RoomSectionTests(TestCase):
 
     def test_next_puzzle_devices_stay_outside_the_current_area(self):
         checks = (
-            (self.levels[3], (1, 1), {(2, 4), (3, 4), (4, 3)}, {(5, 2), (4, 8), (11, 6)}),
+            (self.levels[3], (1, 1), {(2, 4), (3, 4), (4, 3), (4, 8)}, {(5, 2), (11, 6)}),
             (self.levels[3], (3, 6), {(3, 5), (5, 5), (4, 8)}, {(5, 2), (6, 6), (11, 6)}),
             (self.levels[4], (6, 4), {(5, 3), (5, 4), (6, 3), (6, 5), (7, 3), (7, 4)},
              {(3, 2), (2, 1), (2, 5), (11, 4), (7, 6), (10, 6)}),
             (self.levels[4], (3, 3), {(3, 2), (2, 1), (2, 5)}, {(6, 3), (7, 3), (11, 4)}),
-            (self.levels[5], (5, 4), {(4, 4), (4, 5), (5, 5), (9, 4), (7, 2)}, {(8, 1), (10, 7), (3, 1)}),
+            (self.levels[5], (1, 3), {(4, 4), (4, 5), (4, 6), (5, 4), (5, 5), (9, 4), (7, 2)},
+             {(8, 1), (10, 7), (2, 10)}),
             (self.levels[6], (2, 1), {(1, 2), (3, 2), (4, 3)}, {(5, 4), (4, 6), (10, 7)}),
             (self.levels[6], (5, 5), {(4, 6), (6, 5), (7, 2)}, {(1, 2), (10, 7)}),
         )
@@ -96,7 +97,8 @@ class RoomSectionTests(TestCase):
         pair = explored_room(game)
         self.assertEqual(pair.floor, entrance.floor | storage.floor)
         self.assertNotIn(((4, 3), (5, 3)), pair.doorways)
-        self.assertIn(((3, 4), (3, 5)), pair.doorways)
+        self.assertEqual(workshop, entrance)
+        self.assertIn((3, 5), pair.floor)
         self.assertTrue(game.undo())
         self.assertIs(explored_room(game), pair)
         for action in ("left", "down", "down"):
@@ -127,7 +129,7 @@ class RoomSectionTests(TestCase):
         for cell in second.floor:
             self.assertEqual(mid.pick(*mid.screen(cell)), cell)
 
-        game.visited_cells.add((3, 5))
+        game.visited_cells.add((6, 5))
         third = explored_room(game)
         interrupted, reveals = camera.update(game, third, 1 + elapsed)
         self.assertEqual((interrupted.origin, interrupted.cell_size), (mid.origin, mid.cell_size))
@@ -141,15 +143,15 @@ class RoomSectionTests(TestCase):
         self.assertIs(reset, start)
         self.assertEqual(reveals, ())
 
-    def test_return_doorway_extends_terrain_through_the_tile_edge(self):
-        room = self.rooms[(5, 7)]
-        self.assertEqual(room.doorways, (((6, 7), (7, 7)),))
-        self.assertEqual(room.doorway_masonry, {(7, 6), (7, 8)})
-        extension = room.doorway_masonry | {(7, 7)}
+    def test_doorway_extends_terrain_through_the_tile_edge(self):
+        room = self.rooms[self.palace.start]
+        self.assertEqual(room.doorways, (((6, 3), (7, 3)),))
+        self.assertEqual(room.doorway_masonry, {(7, 2), (7, 4)})
+        extension = room.doorway_masonry | {(7, 3)}
         self.assertLessEqual(extension, room.terrain)
         self.assertTrue(extension.isdisjoint(room.floor | room.walls))
 
-        shadows = [doorway_shadow(x, 7, room.doorways) for x in (6, 6.5, 7, 7.25)]
+        shadows = [doorway_shadow(x, 3, room.doorways) for x in (6, 6.5, 7, 7.25)]
         self.assertEqual(shadows[0], 0)
         self.assertEqual(shadows[-1], 1)
         self.assertTrue(all(near < far for near, far in zip(shadows, shadows[1:])))

@@ -26,7 +26,7 @@ SECTION_LAYOUTS = {
         ((7, 4), (5, 4), (3, 6), (5, 7)),
     ),
     "stage_06": (
-        (((1, 3), "서쪽 조작실"), ((5, 4), "중앙 광로"), ((8, 2), "북쪽 재료실"),
+        (((1, 3), "조작실과 중앙 광로"), ((5, 4), "중앙 광로"), ((8, 2), "북쪽 재료실"),
          ((9, 7), "남쪽 함정실"), ((2, 10), "복귀 회랑")),
         ((4, 6), (7, 2), (8, 7), (2, 8)),
     ),
@@ -105,20 +105,26 @@ class RoomSection:
 
 
 @lru_cache(maxsize=4)
-def sections(stage, width, height, walls):
+def sections(stage, width, height, walls, gates):
     rooms, thresholds = SECTION_LAYOUTS[stage]
+    thresholds = tuple(cell for cell in thresholds if cell in gates)
     floor = {(x, y) for y in range(height) for x in range(width)} - walls
     unassigned = floor.difference(thresholds)
-    cells_by_room = [set() for _ in rooms]
+    cells_by_room = []
     owners = {}
-    for number, (anchor, _) in enumerate(rooms):
+    for anchor, name in rooms:
+        if anchor not in unassigned:
+            continue
+        number = len(cells_by_room)
+        cells = set()
+        cells_by_room.append((name, cells))
         pending = [anchor]
         while pending:
             cell = pending.pop()
             if cell in unassigned:
                 unassigned.remove(cell)
                 owners[cell] = number
-                cells_by_room[number].add(cell)
+                cells.add(cell)
                 pending.extend(neighbors(cell))
 
     # 공용 문턱은 진행 순서상 앞쪽 구역에 속한다.
@@ -126,15 +132,15 @@ def sections(stage, width, height, walls):
     for sill, numbers in shared.items():
         owners[sill] = min(numbers)
         for number in numbers:
-            cells_by_room[number].add(sill)
+            cells_by_room[number][1].add(sill)
 
     bounds = []
-    for cells in cells_by_room:
+    for _, cells in cells_by_room:
         xs, ys = zip(*cells)
         bounds.append((max(xs) - min(xs) + 1, max(ys) - min(ys) + 1))
     frame = tuple(map(max, zip(*bounds)))
     zones = []
-    for (_, name), cells in zip(rooms, cells_by_room):
+    for name, cells in cells_by_room:
         hidden = floor - cells
         perimeter = {pos for pos in walls
                      if any(abs(pos[0] - x) + abs(pos[1] - y) <= 2 for x, y in cells)}
@@ -146,7 +152,7 @@ def sections(stage, width, height, walls):
 
 def room_section(level, cell):
     if level.id in SECTION_LAYOUTS and level.paint_gates:
-        return sections(level.id, level.width, level.height, level.walls).get(cell)
+        return sections(level.id, level.width, level.height, level.walls, frozenset(level.gates)).get(cell)
 
 
 @lru_cache(maxsize=64)
@@ -166,7 +172,7 @@ def explored_room(game) -> RoomSection | None:
     current = room_section(level, game.state.player)
     if current is None:
         return None
-    by_cell = sections(level.id, level.width, level.height, level.walls)
+    by_cell = sections(level.id, level.width, level.height, level.walls, frozenset(level.gates))
     rooms = {by_cell[cell] for cell in game.visited_cells if cell in by_cell}
     rooms.add(current)
     return _merge_sections(frozenset(rooms))
