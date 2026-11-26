@@ -5,7 +5,8 @@ import unittest
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import load_levels
 from game.model import Game
-from game.trap_work_view import BALANCE_SECONDS, LOCK_PIN, PART_HOME, SAFE_FORCE, SOCKET, TrapInstallView, TrapLeverView
+from game.pulley_install_view import NARROW, PART_HOME, PULL_SECONDS, SLOTS, SOLUTION, WIDE, TrapInstallView
+from game.trap_work_view import BALANCE_SECONDS, SAFE_FORCE, TrapLeverView
 
 
 class TrapInstallTests(unittest.TestCase):
@@ -29,24 +30,35 @@ class TrapInstallTests(unittest.TestCase):
         self.assertFalse(game.state.active)
         self.assertFalse(game.install_trap(trap))
 
-    def test_drag_preserves_grip_and_only_snaps_near_socket(self):
+    def test_incomplete_and_reversed_rigging_can_be_corrected(self):
         work = TrapInstallView((2, 4))
-        home_x, home_y = PART_HOME
-        slot_x, slot_y = SOCKET
-        left, bottom, right, top = LOCK_PIN.bounds
-        lock = ((left + right) // 2, (bottom + top) // 2)
-        self.assertFalse(work.grab(SOCKET))
-        self.assertIsNone(work.release(SOCKET, 0))
-        self.assertFalse(work.can_lock(lock))
-        self.assertTrue(work.grab((home_x + 35, home_y + 20)))
-        self.assertEqual(work.part_position(0), PART_HOME)
-        self.assertFalse(work.release((slot_x + 140, slot_y + 20), 0))
-        self.assertEqual(work.part_position(0), PART_HOME)
-        self.assertTrue(work.grab((home_x + 35, home_y + 20)))
-        self.assertTrue(work.release((slot_x + 55, slot_y + 20), 0))
-        self.assertTrue(work.can_lock(lock))
-        self.assertEqual(work.part_position(0), (slot_x + 20, slot_y))
-        self.assertEqual(work.part_position(1), SOCKET)
+        upper, lower = SLOTS["upper"], SLOTS["lower"]
+        x, y = PART_HOME[NARROW]
+        self.assertIsNone(work.pull(0))
+        self.assertFalse(work.grab(upper, 0))
+        self.assertTrue(work.grab((x + 12, y + 8), 0))
+        self.assertEqual(work.position(NARROW), PART_HOME[NARROW])
+        self.assertFalse(work.release((100, 100)))
+        self.assertTrue(work.grab(PART_HOME[NARROW], 0))
+        self.assertTrue(work.release(lower))
+        self.assertIsNone(work.pull(0))
+        self.assertTrue(work.grab(PART_HOME[WIDE], 0))
+        self.assertTrue(work.release(upper))
+
+        self.assertFalse(work.pull(1))
+        self.assertGreater(work.lift(1 + PULL_SECONDS / 2), 0.)
+        self.assertFalse(work.grab(upper, 1.1))
+        self.assertFalse(work.advance(2))
+        self.assertEqual(work.lift(2), 0.)
+        self.assertTrue(work.grab(upper, 2))
+        self.assertTrue(work.release(lower))
+        self.assertEqual(work.placed, SOLUTION)
+
+        self.assertTrue(work.pull(2))
+        self.assertFalse(work.advance(2.2))
+        self.assertTrue(work.advance(3))
+        work.completed_at = 3
+        self.assertFalse(work.advance(4))
 
     def test_lever_resets_progress_when_marker_leaves_the_green_band(self):
         lever = TrapLeverView((6, 5), holding_space=True, updated_at=0.)

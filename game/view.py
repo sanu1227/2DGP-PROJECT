@@ -51,10 +51,8 @@ from game.worker_view import (
 )
 from game.worker_animation import CarryHandoff, GESTURES, WorkerAction, blueprint_pose, sample_pose, smooth
 from game.workbench_view import SNAP_SECONDS, WorkbenchView, draw_workbench_view
-from game.trap_work_view import (
-    RETURN_SECONDS as TRAP_RETURN_SECONDS, TrapInstallView, TrapLeverView,
-    draw_trap_install_view, draw_trap_lever_view,
-)
+from game.pulley_install_view import PULL as PULLEY_PULL, TrapInstallView, draw_trap_install_view
+from game.trap_work_view import RETURN_SECONDS as TRAP_RETURN_SECONDS, TrapLeverView, draw_trap_lever_view
 from game.music import BackgroundMusic
 
 INK = (226, 230, 219)
@@ -1950,6 +1948,14 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 view.animate_devices(game, previous)
                 view.audio.play_ui("ui_confirm")
 
+        def test_pulleys():
+            now = view.now()
+            passed = trap_work.pull(now)
+            if passed is not None:
+                view.audio.cue("lever", now, gain=.70)
+                if not passed:
+                    view.audio.play_ui("ui_error")
+
         def confirm_workbench():
             now = view.now()
             if not workbench.can_confirm(game, now):
@@ -2028,7 +2034,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 trap_work = None
                 screen_changed = True
             events = p.get_events()
-            if isinstance(trap_work, TrapLeverView) and trap_work.advance(view.now()):
+            if trap_work is not None and trap_work.advance(view.now()):
                 confirm_trap_work()
             for event in events:
                 if event.type == p.SDL_QUIT:
@@ -2113,13 +2119,13 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             leave_trap_work()
                             screen_changed = True
                         elif isinstance(trap_work, TrapInstallView):
-                            if trap_work.can_lock(point):
-                                confirm_trap_work()
-                            elif trap_work.grab(point):
+                            if PULLEY_PULL.contains(point):
+                                test_pulleys()
+                            elif trap_work.grab(point, view.now()):
                                 view.audio.play_ui("ui_move")
                     elif (event.type == p.SDL_MOUSEBUTTONUP and event.button == p.SDL_BUTTON_LEFT
                           and isinstance(trap_work, TrapInstallView)):
-                        fitted = trap_work.release((event.x, HEIGHT - 1 - event.y), view.now())
+                        fitted = trap_work.release((event.x, HEIGHT - 1 - event.y))
                         if fitted:
                             view.audio.cue("install", view.now(), gain=.68)
                         elif fitted is False:
@@ -2131,6 +2137,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         elif event.key == p.SDLK_r:
                             restart_room()
                             screen_changed = True
+                        elif event.key in (p.SDLK_e, p.SDLK_SPACE) and isinstance(trap_work, TrapInstallView):
+                            test_pulleys()
                         elif event.key == p.SDLK_SPACE and isinstance(trap_work, TrapLeverView):
                             trap_work.holding_space = True
                     elif (event.type == p.SDL_KEYUP and event.key == p.SDLK_SPACE
