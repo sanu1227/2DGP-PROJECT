@@ -348,7 +348,11 @@ class BlueprintTests(unittest.TestCase):
         self.connect(game, STORAGE)
         editor = BlueprintEditor(game)
         section = ((3, 3), (3, 2), (2, 2))
-        self.draw(editor, game, section)
+        self.mouse(editor, game, section[0], p.SDL_MOUSEBUTTONDOWN)
+        for cell in section[1:]:
+            self.mouse(editor, game, cell, p.SDL_MOUSEMOTION)
+        self.assertEqual(editor.preview_wire_length(game), 4)
+        self.mouse(editor, game, section[-1], p.SDL_MOUSEBUTTONUP)
         revised = (Wire(section[::-1] + STORAGE[3:]),)
         self.assertEqual(editor.wires, revised)
         self.assertEqual(game.state.wires, (Wire(STORAGE),))
@@ -372,8 +376,10 @@ class BlueprintTests(unittest.TestCase):
 
         self.mouse(editor, game, (3, 3), p.SDL_MOUSEMOTION)
         self.assertEqual(editor.stroke, [start, (2, 3), (3, 3)])
+        self.assertEqual(editor.preview_wire_length(game), 2)
         self.mouse(editor, game, (2, 3), p.SDL_MOUSEMOTION)
         self.assertEqual(editor.stroke, [start, (2, 3)])
+        self.assertEqual(editor.preview_wire_length(game), 1)
         self.assertEqual(len(editor.ink), len(editor.stroke))
 
     def test_eraser_button_removes_one_draft_wire_and_undo_restores_it(self):
@@ -621,8 +627,10 @@ class BlueprintTests(unittest.TestCase):
         long_exit = ((1, 5), (1, 4), (2, 4), (2, 5), *SEWER_ENTRY[2:])
         editor = BlueprintEditor(game)
         self.draw(editor, game, SEWER_SUPPLIES)
+        self.assertEqual(editor.preview_wire_length(game), 3)
         self.draw(editor, game, long_exit)
         self.assertIn("도선 8/7칸", editor.notice)
+        self.assertEqual(editor.preview_wire_length(game), 8)
         self.assertEqual(editor.wires, (Wire(SEWER_SUPPLIES),))
         self.assertEqual(game.state.wires, ())
 

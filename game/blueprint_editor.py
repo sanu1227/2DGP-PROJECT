@@ -479,12 +479,9 @@ class BlueprintEditor:
         view.text(42, 906, "마력 도면", 48, INK)
         view.text(320, 902, game.level.title, 22, MUTED)
         self.draw_tools(view)
-        view.text(1041, 902, "Tab 누르는 동안 방 보기", 18, TEAL)
-        used = sum(wire.length for wire in self.wires)
-        limit = game.level.wire_limit
-        budget = f"도선 {used} / {limit}칸" if limit is not None else f"도선 {used}칸"
-        counter = f"{budget}     연결 {len(self.wires)} / {game.level.wire_slots}"
-        view.text(1557 - view.text_width(counter, 22), 902, counter, 22, TEAL)
+        view.text(1041, 919, "Tab 누르는 동안 방 보기", 16, TEAL)
+        view.text(1041, 895, f"연결 {len(self.wires)}/{game.level.wire_slots}개", 16, MUTED)
+        self.draw_wire_budget(view, game, left=1240)
 
         if self.notice:
             view.text(42, 104, self.notice, 22, GOLD)
@@ -510,6 +507,37 @@ class BlueprintEditor:
         view.text(42, 72, help_text, 22, INK)
         view.text(42, 38, "기존 선에서 이어 그리면 일부 수정  ·  지우개 또는 우클릭으로 삭제", 18, MUTED)
         self.draw_buttons(view)
+
+    def preview_wire_length(self, game):
+        used = sum(wire.length for wire in self.wires)
+        if len(self.stroke) < 2:
+            return used
+        if self.owner is None:
+            return used + len(self.stroke) - 1
+        if path := self.revised_path(game):
+            return used - self.owner.length + len(path) - 1
+        return used
+
+    def draw_wire_budget(self, view, game, *, left):
+        right = left + 318
+        used, limit = self.preview_wire_length(game), game.level.wire_limit
+        if limit is None:
+            bevel((left, 882, right, 941), (24, 44, 46), (77, 126, 120))
+            view.text(left + 16, 911, f"도선 {used}칸", 22, INK)
+            view.text(right - 16 - view.text_width("제한 없음", 18), 911, "제한 없음", 18, MUTED)
+            return
+
+        remaining = limit - used
+        accent = RED if remaining < 0 else GOLD if remaining == 0 else TEAL
+        balance = f"{-remaining}칸 초과" if remaining < 0 else f"남은 {remaining}칸"
+        bevel((left, 882, right, 941), (24, 44, 46), accent)
+        view.text(left + 16, 919, f"도선 {used}/{limit}칸", 26, INK)
+        view.text(right - 16 - view.text_width(balance, 26), 919, balance, 26, accent)
+        start, end = left + 16, right - 16
+        box((start, 894, end, 902), (49, 67, 70))
+        filled = round((end - start) * min(used / max(1, limit), 1))
+        if filled:
+            box((start, 894, start + filled, 902), accent)
 
     def draw_tools(self, view):
         for button in self.tools:
@@ -568,6 +596,7 @@ class PracticeBlueprintEditor(BlueprintEditor):
         self.draw_paper(view, game.level)
         view.text(42, 906, "연습방", 48, INK)
         view.text(824, 906, "마력 도면", 48, INK)
+        self.draw_wire_budget(view, game, left=448)
         for pos, label in ((next(iter(game.level.paint_plates)), "발판"),
                            (next(iter(game.level.paint_gates)), "문")):
             x, y = self.room.screen(pos)
