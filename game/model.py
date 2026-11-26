@@ -48,7 +48,7 @@ class State:
     recorded_stations: set[Pos] = field(default_factory=set)
     wires: tuple[Wire, ...] = ()
     discovered_conduits: frozenset[Pos] = frozenset()
-    coffin_open: bool = False
+    bone_trap_disabled: bool = False
 
 
 class Game:
@@ -126,9 +126,9 @@ class Game:
         """지금 선택할 수 있는 조합대에 뼈를 놓거나 병사를 조합한다."""
         return self._turn("interact", device=("workbench", bench))
 
-    def take_coffin_bone(self, coffin: Pos) -> bool:
-        """1인칭 석관에서 꺼낸 뼈를 기존 줍기와 같은 한 행동으로 기록한다."""
-        return self._turn("interact", device=("coffin", coffin))
+    def take_trapped_bone(self, bone_trap: Pos) -> bool:
+        """1인칭 함정을 잠그고 꺼낸 뼈를 한 행동으로 기록한다."""
+        return self._turn("interact", device=("bone_trap", bone_trap))
 
     def _turn(self, action: str, *, device: tuple[str, Pos] | None = None) -> bool:
         if self.state.cleared:
@@ -268,11 +268,11 @@ class Game:
         operation, _, target = self._interaction(self.state)
         return target if operation == "workbench" else None
 
-    def coffin_target(self) -> Pos | None:
-        if self.level.coffin != self.state.player or self.state.coffin_open or self.failed or self.state.cleared:
+    def bone_trap_target(self) -> Pos | None:
+        if self.level.bone_trap != self.state.player or self.state.bone_trap_disabled or self.failed or self.state.cleared:
             return None
         operation, _, target = self._interaction(self.state)
-        return target if operation == "coffin" else None
+        return target if operation == "bone_trap" else None
 
     def plate_pressed(self, pos: Pos, state: State | None = None) -> bool:
         state = self.state if state is None else state
@@ -384,8 +384,8 @@ class Game:
         if pos in state.items:
             if state.carrying is not None:
                 return None, "손이 찼습니다. 먼저 내려놓으세요."
-            if pos == self.level.coffin and not state.coffin_open and state.items[pos] == "bone":
-                return "coffin", "E: 석관 열기"
+            if pos == self.level.bone_trap and not state.bone_trap_disabled and state.items[pos] == "bone":
+                return "bone_trap", "E: 가시 함정 살펴보기"
             return "pickup", f"E: {ITEM_NAMES[state.items[pos]]} 줍기"
         if pos in state.movable_mirrors:
             return (None, "거울은 빈손으로 돌리세요.") if state.carrying else ("rotate", "E / Space: 거울 90도 회전 · 화살표 방향으로 빛 방출")
@@ -528,9 +528,9 @@ class Game:
         else:
             operation, message, pos = self._interaction(state)
         if device is not None and (operation, pos) != device:
-            name = "조합대" if device[0] == "workbench" else "석관"
+            name = "조합대" if device[0] == "workbench" else "가시 함정"
             return False, f"현재 위치의 {name}에서 작업하세요."
-        if operation in ("workbench", "coffin") and device is None:
+        if operation in ("workbench", "bone_trap") and device is None:
             return False, message
         if operation is None:
             return False, message
@@ -563,10 +563,10 @@ class Game:
             state.items[self.level.chutes[pos]] = "bone"
             state.carrying = None
             return True, "뼈 묶음을 연결된 배출구로 보냈습니다."
-        if operation in ("pickup", "coffin"):
+        if operation in ("pickup", "bone_trap"):
             state.carrying = state.items.pop(pos)
-            if operation == "coffin":
-                state.coffin_open = True
+            if operation == "bone_trap":
+                state.bone_trap_disabled = True
             return True, f"운반 중: {ITEM_NAMES[state.carrying]}"
         if operation == "install":
             state.installed.add(pos)

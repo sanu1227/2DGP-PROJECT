@@ -8,7 +8,6 @@ import pico2d.pico2d as p
 
 from game.device_links import device_links, device_lighting, draw_device_links
 from game.device_outline import DeviceOutlines, OUTLINE_COLOR
-from game.field_art import COFFIN_BASE
 from game.hinged_gate import draw_hinged_gate
 from game.layout import HEIGHT
 from game.levels import DIRECTIONS
@@ -358,9 +357,9 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     if section:
         rubble = {pos: pose for pos, pose in rubble.items() if pos in section.floor}
         items = {pos: kind for pos, kind in items.items() if pos in section.floor}
-    coffin = level.coffin if not section or level.coffin in section.floor else None
-    if coffin is not None and not state.coffin_open:
-        items = {pos: kind for pos, kind in items.items() if pos != coffin}
+    bone_trap = level.bone_trap if not section or level.bone_trap in section.floor else None
+    if bone_trap is not None and not state.bone_trap_disabled:
+        items = {pos: kind for pos, kind in items.items() if pos != bone_trap}
     links = device_links(level)
     hovered = None
     if view.mouse_position:
@@ -424,15 +423,11 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         art.draw(sprites.get(sprite, sprite), x + prop_size * .45 * sin(sway), y, prop_size, angle=sway)
         view.room_atmosphere.draw(sprite, x, y, prop_size, now, top_down=True, gust=gust)
 
-    if coffin is not None:
-        x, y = board.screen(coffin)
-        if state.coffin_open:
-            base = view.field_art.image(COFFIN_BASE)
-            width = size * .69
-            base.draw(x, y + size * .29, width, width * base.h / base.w)
-        else:
-            art.draw(sprites["sarcophagus"], x, y + size * .28, size * .69,
-                     outline=outline_strength(None, emphasized=coffin in (hovered, interaction)))
+    if bone_trap is not None:
+        x, y = board.screen(bone_trap)
+        sprite = "workshop_trap_installed" if state.bone_trap_disabled else "workshop_trap_active"
+        art.draw(sprite, x, y + size * .26, size * .62,
+                 outline=outline_strength(None, emphasized=bone_trap in (hovered, interaction)))
 
     visible = section.floor if section else None
     view.room_debris.draw(board, now, visible=visible)
