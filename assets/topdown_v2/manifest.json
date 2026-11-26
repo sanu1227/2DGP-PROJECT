@@ -19,6 +19,7 @@
     "device_magic": "atlases/device_magic.png",
     "device_recording": "atlases/device_recording.png",
     "device_gates": "atlases/device_gates.png",
+    "device_light_gates": "atlases/device_light_gates.png",
     "standalone_chute": "atlases/standalone_chute.png",
     "trap_installed_grid": "atlases/trap_installed_grid.png",
     "trap_active_grid": "atlases/trap_active_grid.png",
@@ -1344,6 +1345,20 @@
       42,
       248,
       172
+    ],
+    "depth_light_gate_open": [
+      "device_light_gates",
+      4,
+      17,
+      248,
+      222
+    ],
+    "depth_light_gate_panel": [
+      "device_light_gates",
+      260,
+      58,
+      248,
+      139
     ]
   }
 }

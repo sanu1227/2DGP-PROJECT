@@ -81,10 +81,11 @@ const sheets = {
   ],
   device_recording: ['recording_plate', 'recording_plate_active'],
   device_gates: ['depth_gate_open', 'depth_gate_panel'],
+  device_light_gates: ['depth_light_gate_open', 'depth_light_gate_panel'],
 };
 const sheetColumns = {
   workshop_finish_terrain: 3, room_08: 3, device_mechanisms: 3, device_magic: 3,
-  device_recording: 2, device_gates: 2,
+  device_recording: 2, device_gates: 2, device_light_gates: 2,
 };
 const terrainSheets = new Set(['terrain', 'workshop_finish_terrain', 'rooms_02_03',
   'rooms_04_05', 'rooms_06_07', 'room_08']);

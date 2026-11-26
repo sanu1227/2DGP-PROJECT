@@ -226,10 +226,11 @@ def material_at(level, state):
 
 
 def gate_material(game):
-    for (x, y) in game.level.gates:
+    for (x, y), control in game.level.gates.items():
         horizontal = (x - 1, y) in game.level.walls and (x + 1, y) in game.level.walls
         opened = game.gate_status((x, y)) == "open"
-        color = (96, 113, 113)
+        light_gate = control in game.level.receivers
+        color = (75, 116, 125) if light_gate else (96, 113, 113)
         offsets = (-.43, .43) if opened else (-.43, -.285, .285, .43)
         for offset in offsets:
             if horizontal:
@@ -237,6 +238,10 @@ def gate_material(game):
             else:
                 bounds = (x - .075, y + offset - .032, x + .075, y + offset + .032)
             yield bounds, 2.38, color
+            if light_gate and abs(offset) > .40:
+                left, top, right, bottom = bounds
+                crystal = (left - .020, top - .018, right + .020, bottom + .018)
+                yield crystal, 1.48, (118, 211, 194) if opened else (82, 149, 156), 1.26
         if horizontal:
             bounds = (x - .46, y - .095, x + .46, y + .095)
         else:

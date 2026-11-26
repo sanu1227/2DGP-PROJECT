@@ -12,6 +12,7 @@ from game.blueprint_editor import BUTTONS, BlueprintEditor, PAPER_BOUNDS, TAKE_O
 from game.blueprint_rooms import blueprint_rooms
 from game.circuit_art import CircuitFeedback
 from game.front_end import FrontEnd
+from game.hinged_gate import LIGHT_GATE_FRAME, LIGHT_GATE_PANEL
 from game.layout import HEIGHT
 from game.levels import DIRECTIONS, Wire, load_levels
 from game.mechanics import fixed_devices, trace_magic, wire_obstructions
@@ -20,6 +21,7 @@ from game.navigation import TopDownBoard, find_path
 from game.play_menu import PlayMenu
 from game.inspection_controls import conduit_prompt
 from game.tutorial import device_introductions, first_room_hint
+from game.topdown import TopDownArt, device_entries
 from tests.solutions import SOLUTIONS
 from tools.solve_levels import key
 
@@ -172,6 +174,25 @@ class BlueprintTests(unittest.TestCase):
         game = Game(self.levels[4])
         game.visited_cells.update((SEWER_ENTRY[0], SEWER_SUPPLIES[0]))
         return game
+
+    def test_light_gate_keeps_its_own_art_and_label_in_every_state(self):
+        level = self.levels[5]
+        wire_gate = next(iter(level.paint_gates))
+        light_gate = next(pos for pos, control in level.gates.items() if control in level.receivers)
+        game = Game(level)
+        art = TopDownArt()
+        self.assertEqual(art.sprites[LIGHT_GATE_FRAME][0], "device_light_gates")
+        self.assertEqual(art.sprites[LIGHT_GATE_PANEL][0], "device_light_gates")
+        for opening, status in ((0., "closed"), (.5, "held"), (1., "open")):
+            entries = device_entries(game, {wire_gate: status, light_gate: status}, set(), False)
+            self.assertTrue(entries[wire_gate][1].startswith("배선문"))
+            self.assertTrue(entries[light_gate][1].startswith("광선문"))
+            for is_light, frame, panel in ((True, LIGHT_GATE_FRAME, LIGHT_GATE_PANEL),
+                                           (False, "depth_gate_open", "depth_gate_panel")):
+                with patch.object(art, "draw") as draws:
+                    art.draw_gate(0, 0, 90, opening, light_gate=is_light)
+                self.assertEqual([call.args[0] for call in draws.call_args_list],
+                                 [panel] * {0.: 1, .5: 2, 1.: 0}[opening] + [frame])
 
     def mouse(self, editor, game, cell, kind, button=p.SDL_BUTTON_LEFT):
         return self.pointer_at(editor, game, editor.paper.screen(cell), kind, button)

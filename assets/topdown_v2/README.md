@@ -16,4 +16,6 @@
 
 `device_gates` 시트는 연결문의 고정 석재 기둥과 움직이는 철제 문짝을 담습니다. 문짝이 기둥으로 들어가면 가운데 바닥이 드러납니다. 두 방향 모두 문짝은 문틀의 축을 따릅니다.
 
+`device_light_gates` 시트는 빛 수신기에 연결된 광선문의 청록 수정 기둥과 마력 격자를 담습니다. 기존 문 아틀라스를 화풍 참고로 사용해 내장 ImageGen으로 제작했습니다. [광선문 원화 프롬프트](source/device_light_gates.prompt.txt)
+
 `node tools/art/build-topdown-v2.mjs`로 원화에서 아틀라스와 `manifest.json`을 다시 만들 수 있습니다. 기존 아트 제작용 Sharp 패키지를 사용합니다.

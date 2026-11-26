@@ -8,7 +8,7 @@ import pico2d.pico2d as p
 
 from game.device_links import device_links, device_lighting, draw_device_links
 from game.device_outline import DeviceOutlines, OUTLINE_COLOR
-from game.hinged_gate import draw_hinged_gate
+from game.hinged_gate import LIGHT_GATE_FRAME, LIGHT_GATE_PANEL, draw_hinged_gate
 from game.layout import HEIGHT
 from game.levels import DIRECTIONS
 from game.magic import mirror_output
@@ -153,22 +153,24 @@ class TopDownArt:
             if opacity != 1:
                 atlas.opacify(1)
 
-    def draw_gate(self, x, y, size, opening, angle=0, *, lighting=None, frame_depth=1, opacity=1):
-        panel_size = size * .61
-        panel_depth = 1.24 * frame_depth
+    def draw_gate(self, x, y, size, opening, angle=0, *, lighting=None, frame_depth=1, opacity=1, light_gate=False):
+        frame = LIGHT_GATE_FRAME if light_gate else "depth_gate_open"
+        panel = LIGHT_GATE_PANEL if light_gate else "depth_gate_panel"
+        panel_size = size * (.66 if light_gate else .61)
+        panel_depth = (1.35 if light_gate else 1.24) * frame_depth
         if opening == 0:
-            self.draw("depth_gate_panel", x, y, panel_size, angle=angle,
+            self.draw(panel, x, y, panel_size, angle=angle,
                       height_scale=panel_depth, lighting=lighting, opacity=opacity)
         elif opening < 1:
             # 문짝 양 끝을 문기둥 안에서 잘라내며 가운데 통로를 연다.
             inset = opening / 2
             offset = panel_size * (1 + opening) / 4
             dx, dy = offset * cos(angle), offset * sin(angle)
-            self.draw("depth_gate_panel", x - dx, y - dy, panel_size, angle=angle,
+            self.draw(panel, x - dx, y - dy, panel_size, angle=angle,
                       height_scale=panel_depth, section=(inset, .5), lighting=lighting, opacity=opacity)
-            self.draw("depth_gate_panel", x + dx, y + dy, panel_size, angle=angle,
+            self.draw(panel, x + dx, y + dy, panel_size, angle=angle,
                       height_scale=panel_depth, section=(.5, 1 - inset), lighting=lighting, opacity=opacity)
-        self.draw("depth_gate_open", x, y, size, angle=angle, height_scale=frame_depth,
+        self.draw(frame, x, y, size, angle=angle, height_scale=frame_depth,
                   outline=outline_strength(lighting, emphasized=opening > 0) * opacity,
                   lighting=lighting, opacity=opacity)
 
@@ -202,7 +204,9 @@ def device_entries(game, gate_statuses, powered, exit_ready):
         label, color = {"open": ("열림", TEAL), "held": ("대기", GOLD), "closed": ("닫힘", RED)}[status]
         if status == "open" and level.gates[pos] in level.timed_echoes:
             label = "지금 통과"
-        entries[pos] = "gate_open", f"연결문 · {label}", color
+        control = level.gates[pos]
+        name = "광선문" if control in level.receivers else "배선문" if control is None else "연결문"
+        entries[pos] = "gate_open", f"{name} · {label}", color
     for pos in level.sources:
         entries[pos] = "source", "광원", GOLD
     for pos in mirror_cells(level, state):
@@ -437,12 +441,14 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         style = {"outline": outline * opacity, "lighting": light, "opacity": opacity}
         device_size = size * DEVICE_SCALES.get(sprite, .68)
         if pos in level.gates:
+            light_gate = level.gates[pos] in level.receivers
             if direction := level.hinged_gates.get(pos):
-                wood = view.field_art.image("fieldwork_v1/door_wood.png")
-                draw_hinged_gate(art, wood, sx, sy, size * .88, gate_openings[pos], direction, materials)
+                wood = None if light_gate else view.field_art.image("fieldwork_v1/door_wood.png")
+                draw_hinged_gate(art, wood, sx, sy, size * .88, gate_openings[pos], direction, materials,
+                                 light_gate=light_gate)
             else:
                 art.draw_gate(sx, sy, size * .88, gate_openings[pos], gate_angles[pos], lighting=light,
-                              frame_depth=.66, opacity=opacity)
+                              frame_depth=.66, opacity=opacity, light_gate=light_gate)
             view.draw_gate_dust(board, pos, now)
             if gate_statuses[pos] == "held":
                 p.draw_circle(sx, sy, max(2, round(size * .044)), *GOLD, filled=True)
