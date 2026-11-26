@@ -144,8 +144,6 @@ def blueprint_rooms(levels: list[Level], *, top_down=False) -> list[Level]:
         if top_down:
             if level.benches:
                 level = replace(level, first_person_assembly=True)
-            if level.id == "stage_02":
-                level = replace(level, bone_trap=(8, 2))
             if level.id == "stage_04":
                 level = replace(level, wire_slots=2, wire_limit=12,
                                 wall_conduits=frozenset({(6, 7)}),

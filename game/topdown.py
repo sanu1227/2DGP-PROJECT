@@ -357,9 +357,6 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     if section:
         rubble = {pos: pose for pos, pose in rubble.items() if pos in section.floor}
         items = {pos: kind for pos, kind in items.items() if pos in section.floor}
-    bone_trap = level.bone_trap if not section or level.bone_trap in section.floor else None
-    if bone_trap is not None and not state.bone_trap_disabled:
-        items = {pos: kind for pos, kind in items.items() if pos != bone_trap}
     links = device_links(level)
     hovered = None
     if view.mouse_position:
@@ -422,12 +419,6 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         sway = view.room_atmosphere.banner(now, gust) if sprite == "treasure_banner" else 0
         art.draw(sprites.get(sprite, sprite), x + prop_size * .45 * sin(sway), y, prop_size, angle=sway)
         view.room_atmosphere.draw(sprite, x, y, prop_size, now, top_down=True, gust=gust)
-
-    if bone_trap is not None:
-        x, y = board.screen(bone_trap)
-        sprite = "workshop_trap_installed" if state.bone_trap_disabled else "workshop_trap_active"
-        art.draw(sprite, x, y + size * .26, size * .62,
-                 outline=outline_strength(None, emphasized=bone_trap in (hovered, interaction)))
 
     visible = section.floor if section else None
     view.room_debris.draw(board, now, visible=visible)

@@ -30,18 +30,14 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
     """현재 방의 물건과 장치에서 실제로 할 수 있는 행동을 설명한다."""
     lessons = []
     items = level.initial_items if state is None else state.items
-    armed_trap = level.bone_trap if state is None or not state.bone_trap_disabled else None
     for kind, instruction in (
         ("part", "함정 하나를 고치는 데 부품 하나가 필요해요."),
         ("bone", "해골 병사를 만드는 재료예요."),
         ("soldier", "초소에 바로 배치할 수 있는 병사예요."),
     ):
-        target = min((pos for pos, item in items.items() if item == kind and pos != armed_trap), default=None)
+        target = min((pos for pos, item in items.items() if item == kind), default=None)
         if target is not None:
             lessons.append(DeviceLesson(kind, ITEM_NAMES[kind], instruction, target))
-    if armed_trap is not None:
-        lessons.append(DeviceLesson("bone_trap", "가시 함정", "함정 앞에서 E를 눌러요.\n"
-                                    "가시가 내려갔을 때 레버를 눌러 고정하세요.", armed_trap))
     if level.traps and level.levers:
         lessons.append(DeviceLesson("trap", "함정", "부품을 들고 함정 칸에서 설치해요.", min(level.traps)))
         lever_hint = "함정을 모두 설치한 뒤 레버 옆에서\n빈손으로 레버를 당겨요."
