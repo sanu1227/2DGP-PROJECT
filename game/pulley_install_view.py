@@ -14,9 +14,7 @@ from game.inspection_controls import HEADINGS
 from game.inspection_view import Camera, EYE, FOCAL, HORIZON, TEAL, UV_QUAD, polygon, texture_regions
 from game.layout import HEIGHT, WIDTH
 from game.levels import Pos
-from game.play_effects import alpha_blend
 from game.pulley_hands import draw_arm, draw_arms
-from game.topdown_terrain import radial_layer
 from game.trap_work_view import SPRITES, draw_work_frame
 from game.worker_animation import smooth
 
@@ -82,7 +80,6 @@ class TrapInstallView:
     completed_at: float | None = None
     placed: dict[str, str] = field(default_factory=dict)
     held: str | None = None
-    offset: tuple[int, int] = (0, 0)
     held_at: float = 0.
     held_turn: int = 0
     turning_from: float = 0.
@@ -101,7 +98,7 @@ class TrapInstallView:
 
     def position(self, part):
         if part == self.held:
-            return self.pointer[0] - self.offset[0], self.pointer[1] - self.offset[1]
+            return self.pointer
         slot = self.slot_of(part)
         return SLOTS[slot] if slot else PART_HOME[part]
 
@@ -119,7 +116,7 @@ class TrapInstallView:
             axle = SLOT_AXLES[slot] if slot else SHELF_AXLES[part]
             radius = max(pulley_size(axle, RADII[part])) * .5
             if hypot(point[0] - x, point[1] - y) <= radius + 12:
-                self.held, self.offset = part, (point[0] - x, point[1] - y)
+                self.held = part
                 self.held_at = self.turned_at = now
                 self.held_turn = SLOT_TURNS[slot] if slot else SHELF_TURNS[part]
                 self.turning_from = self.held_turn * TURN_ANGLE
@@ -164,25 +161,31 @@ class TrapInstallView:
         screen = tuple(a + (b - a) * pickup for a, b in zip(project(start), self.position(self.held)))
         return point_at_depth(screen, depth)
 
-    def release(self, point, now):
+    def cancel_grab(self):
+        if self.held is None:
+            return False
+        self.held = None
+        self.misaligned = None
+        return True
+
+    def place(self, point, now):
         self.pointer = point
         if self.held is None:
             return None
         part = self.held
         destination = self.hovered_slot()
         origin = self.slot_of(part)
-        from_axle = self.held_axle(now) if destination else None
-        self.held = None
-        if destination is not None and not self.fits_axis(destination):
+        if destination is None:
+            if point[0] < 1040:
+                return False
+            if origin is not None:
+                del self.placed[origin]
+            return self.cancel_grab()
+        if not self.fits_axis(destination):
             self.misaligned = destination
             return False
-        if destination == origin:
-            return destination is not None
-        if destination is None:
-            if origin and point[0] >= 1040:
-                del self.placed[origin]
-                return True
-            return False
+        from_axle = self.held_axle(now)
+        self.cancel_grab()
         displaced = self.placed.get(destination)
         if origin is not None:
             del self.placed[origin]
@@ -289,29 +292,73 @@ def material_region(view, game, name):
     return atlas, tuple((x + width * u, y + height * v) for u, v in UV_QUAD)
 
 
+def opening_face(points, opening, color, material=None):
+    """구멍 아래쪽 면이 바닥 테두리 밖에 그려지지 않도록 자른다."""
+    texture, coordinates = material if material is not None else (None, UV_QUAD)
+    visible = [(*project(point), *uv) for point, uv in zip(points, coordinates)]
+    for (ax, ay), (bx, by) in zip(opening, opening[1:] + opening[:1]):
+        if not visible:
+            return
+        clipped = []
+        previous = visible[-1]
+        x0, y0 = previous[:2]
+        d0 = (bx - ax) * (y0 - ay) - (by - ay) * (x0 - ax)
+        for current in visible:
+            x1, y1 = current[:2]
+            d1 = (bx - ax) * (y1 - ay) - (by - ay) * (x1 - ax)
+            if (d0 >= 0) != (d1 >= 0):
+                fraction = d0 / (d0 - d1)
+                clipped.append(tuple(a + (b - a) * fraction for a, b in zip(previous, current)))
+            if d1 >= 0:
+                clipped.append(current)
+            previous, d0 = current, d1
+        visible = clipped
+    if len(visible) >= 3:
+        polygon([point[:2] for point in visible], color, texture, [point[2:] for point in visible] if texture else None)
+
+
+def draw_floor_trap(view, lift, stone):
+    border = (-.59, 1.31, .48, 2.74)
+    opening = (-.49, 1.42, .38, 2.61)
+    left, near, right, far = border
+    il, iz, ir, ifar = opening
+    for bounds in ((left, near, il, far), (ir, near, right, far),
+                   (il, near, ir, iz), (il, ifar, ir, far)):
+        face(top_corners(bounds, .009), (184, 166, 145), *stone)
+    trim = (-.525, 1.385, .415, 2.646)
+    face(top_corners(trim, .012), (75, 61, 49))
+    top_edge = top_corners(opening, .013)
+    silhouette = tuple(map(project, top_edge))
+    polygon(silhouette, (34, 30, 28))
+    pit_floor = top_corners(opening, -.23)
+    opening_face(pit_floor, silhouette, (101, 88, 74), stone)
+    for start, end, color in ((3, 2, (136, 119, 102)), (0, 3, (111, 95, 80)), (2, 1, (124, 106, 90))):
+        wall = (pit_floor[start], pit_floor[end], top_edge[end], top_edge[start])
+        opening_face(wall, silhouette, color, stone)
+    for z in (1.74, 2.05, 2.36):
+        opening_face(top_corners((-.42, z, .31, z + .037), -.205), silhouette, (113, 91, 65))
+    for x in (-.45, .34):
+        opening_face(top_corners((x - .02, 1.46, x + .02, 2.57), -.11), silhouette, (121, 99, 73))
+    for x in (-.507, .397):
+        for z in (1.404, 2.626):
+            sx, sy = project((x, z, .013))
+            p.draw_circle(sx, sy, 3 if z < 2 else 2, 161, 127, 84, filled=True)
+
+    cover = (-.486, 1.425, .376, 2.604)
+    lid_top = .025 + .38 * lift
+    lid = view.field_art.rgba_image("pulley_lid_face", lid_bitmap())
+    if lift > .08:
+        draw_box(cover, lid_top - .055, lid_top, (117, 97, 73))
+    else:
+        face(top_corners(cover, lid_top), (117, 97, 73))
+    face(top_corners((-.459, 1.455, .348, 2.576), lid_top + .002), (218, 203, 181), lid.texture)
+    return -.33, 1.98, lid_top + .036
+
+
 def draw_workshop_hardware(view, game, lift):
     stone = material_region(view, game, "wall")
     wood = material_region(view, game, "floor")
-    ground = (-1.11, 1.22, .43, 2.77)
-    with alpha_blend():
-        polygon(tuple(map(project, top_corners((-1.18, 1.15, .52, 2.83), .015))),
-                (14, 11, 17), alpha=115)
-        radial_layer(*project((-.31, 1.41, .01)), 280, 49, (11, 10, 14), 174)
-    draw_box(ground, .02, .17, (136, 126, 114), stone)
-    face(top_corners((-.98, 1.34, .30, 2.64), .172), (29, 28, 32))
-    with alpha_blend():
-        radial_layer(*project((-.33, 1.99, .174)), 138, 32, (216, 132, 58), round(60 * lift))
-    for x in (-.97, .30):
-        draw_box((x - .025, 1.36, x + .025, 2.60), .16, .20, (121, 102, 78))
-    cover = (-1.04, 1.27, .38, 2.71)
-    lid_top = .24 + .35 * lift
-    draw_box(cover, lid_top - .08, lid_top, (123, 120, 111), stone)
-    lid = view.field_art.rgba_image("pulley_lid_face", lid_bitmap())
-    face(top_corners((-.96, 1.33, .30, 2.65), lid_top + .002), (222, 207, 184), lid.texture)
-    for x in (-.98, .32):
-        for z in (1.36, 2.62):
-            sx, sy = project((x, z, lid_top + .006))
-            p.draw_circle(sx, sy, 4 if z < 2 else 3, 174, 138, 87, filled=True)
+    lid_eye = draw_floor_trap(view, lift, stone)
     for x in (.93, 1.44):
         draw_box((x, 1.20, x + .05, 1.29), .02, .40, (118, 92, 69), wood)
     draw_box((.88, 1.15, 1.54, 2.52), .33, .41, (166, 131, 98), wood)
@@ -322,7 +369,7 @@ def draw_workshop_hardware(view, game, lift):
         sx, sy = project((x, 2.915, BEAM_HEIGHT + .057))
         p.draw_circle(sx, sy, 5, 107, 78, 50, filled=True)
         p.draw_circle(sx - 1, sy + 1, 2, 174, 139, 91, filled=True)
-    return -.33, 1.98, lid_top + .035
+    return lid_eye
 
 
 def draw_trap_install_view(view, game, session):
@@ -388,15 +435,16 @@ def draw_trap_install_view(view, game, session):
     elif session.pull_notice == "short":
         hint = "중간에 손을 놓았어요. 손잡이를 아래로 더 당겨 보세요."
     elif selected is not None and session.fits_axis(selected):
-        hint = "축 방향이 맞았어요. 마우스를 놓아 끼우세요."
-    elif session.held is not None or session.misaligned is not None:
-        hint = "도르래를 든 채 마우스 휠로 돌려 고리의 축 방향을 맞추세요."
+        hint = "축 방향이 맞았어요. 클릭해서 끼우세요."
+    elif session.held is not None:
+        hint = ("축 방향이 달라요. Q/E로 돌려 맞추세요." if session.misaligned is not None else
+                "Q/E로 도르래를 돌리고, 클릭해서 끼우세요. 우클릭으로 내려놓을 수 있어요.")
     elif session.ready_to_pull(now):
         hint = "줄 손잡이를 마우스로 잡고 아래로 드래그하세요."
     elif len(session.placed) == len(SLOTS):
         hint = "도르래가 고리 안쪽으로 들어가고 있어요."
     else:
-        hint = "오른쪽 작업대에서 도르래를 집고, 휠로 축을 맞춰 고리에 끼우세요."
+        hint = "오른쪽 작업대의 도르래를 클릭해서 집으세요."
     draw_work_frame(view, session, "함정 도르래 설치", hint)
 
 

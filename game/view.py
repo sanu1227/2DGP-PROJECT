@@ -2105,15 +2105,22 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 elif trap_work is not None:
                     if event.type == p.SDL_MOUSEMOTION:
                         trap_work.pointer = (event.x, HEIGHT - 1 - event.y)
-                    elif event.type == p.SDL_MOUSEWHEEL and isinstance(trap_work, TrapInstallView):
-                        trap_work.turn(event.y, view.now())
+                    elif (event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_RIGHT
+                          and isinstance(trap_work, TrapInstallView)):
+                        if trap_work.cancel_grab():
+                            view.audio.play_ui("ui_back")
                     elif event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT:
                         point = (event.x, HEIGHT - 1 - event.y)
                         if RETURN_BUTTON.contains(point):
                             leave_trap_work()
                             screen_changed = True
                         elif isinstance(trap_work, TrapInstallView):
-                            if PULLEY_PULL.contains(point):
+                            if trap_work.held is not None:
+                                if trap_work.place(point, view.now()):
+                                    view.audio.cue("install", view.now(), gain=.68)
+                                else:
+                                    view.audio.play_ui("ui_error")
+                            elif PULLEY_PULL.contains(point):
                                 if trap_work.grab_handle(point, view.now()):
                                     view.audio.play_ui("ui_move")
                             elif trap_work.grab(point, view.now()):
@@ -2124,12 +2131,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         if trap_work.handle_start_y is not None:
                             if trap_work.release_handle(point, now):
                                 view.audio.cue("lever", now, gain=.70)
-                            continue
-                        fitted = trap_work.release(point, now)
-                        if fitted:
-                            view.audio.cue("install", now, gain=.68)
-                        elif fitted is False:
-                            view.audio.play_ui("ui_error")
                     elif event.type == p.SDL_KEYDOWN:
                         if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
                             leave_trap_work()
@@ -2137,6 +2138,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         elif event.key == p.SDLK_r:
                             restart_room()
                             screen_changed = True
+                        elif event.key in (p.SDLK_q, p.SDLK_e) and isinstance(trap_work, TrapInstallView):
+                            trap_work.turn(-1 if event.key == p.SDLK_q else 1, view.now())
                         elif event.key == p.SDLK_SPACE and isinstance(trap_work, TrapLeverView):
                             trap_work.holding_space = True
                     elif (event.type == p.SDL_KEYUP and event.key == p.SDLK_SPACE
