@@ -1,5 +1,6 @@
 """정비실 함정 덮개를 들어 올리는 도르래 배치 작업."""
 
+from ctypes import c_int
 from dataclasses import dataclass, field
 from functools import cache
 from math import cos, hypot, pi, sin
@@ -10,7 +11,8 @@ import pico2d.pico2d as p
 from game.field_art import ROOT
 from game.front_end import Button
 from game.inspection_controls import HEADINGS
-from game.inspection_view import Camera, FOCAL, TEAL, UV_QUAD, polygon, texture_regions
+from game.inspection_view import Camera, EYE, FOCAL, HORIZON, TEAL, UV_QUAD, polygon, texture_regions
+from game.layout import HEIGHT, WIDTH
 from game.levels import Pos
 from game.play_effects import alpha_blend
 from game.topdown_terrain import radial_layer
@@ -26,6 +28,10 @@ PITCH, FOCAL_LENGTH = -.37, FOCAL * .64
 PROJECTOR = Camera((0, 0), HEADINGS["up"], pitch=PITCH, focal=FOCAL_LENGTH)
 SLOT_AXLES = {"upper": (.02, 2.55, 1.07), "lower": (-.33, 1.98, .72)}
 SHELF_AXLES = {NARROW: (1.37, 2.19, .59), WIDE: (1.18, 1.27, .67)}
+SLOT_TURNS = {"upper": 1, "lower": 0}
+SHELF_TURNS = {NARROW: -1, WIDE: 1}
+TURN_ANGLE = pi / 4
+GRAB_SECONDS, TURN_SECONDS, SEAT_SECONDS = .16, .15, .24
 FIXED = (.43, 3.05, 1.44)
 BEAM_HEIGHT = 1.78
 PULL_HANDLE = (.43 + RADII["fixed"], 3.05, .67)
@@ -34,9 +40,21 @@ PULL_SECONDS = .64
 COVER_BOX = (34, 125, 222, 200)
 
 
-def project(point):
+def camera_space(point):
     x, z, height = point
-    return PROJECTOR.screen(PROJECTOR.space((x, -z, height)))
+    return PROJECTOR.space((x, -z, height))
+
+
+def project(point):
+    return PROJECTOR.screen(camera_space(point))
+
+
+def point_at_depth(screen, depth):
+    x, y = screen
+    view_height = (y - HORIZON) * depth / FOCAL_LENGTH
+    return ((x - WIDTH / 2) * depth / FOCAL_LENGTH,
+            depth * cos(PITCH) - view_height * sin(PITCH),
+            EYE + view_height * cos(PITCH) + depth * sin(PITCH))
 
 
 def pulley_size(point, radius):
@@ -60,6 +78,12 @@ class TrapInstallView:
     placed: dict[str, str] = field(default_factory=dict)
     held: str | None = None
     offset: tuple[int, int] = (0, 0)
+    held_at: float = 0.
+    held_turn: int = 0
+    turning_from: float = 0.
+    turned_at: float = 0.
+    misaligned: str | None = None
+    seating: tuple[str, tuple[float, float, float], float] | None = None
     pulled_at: float | None = None
     test_passed: bool = False
 
@@ -86,25 +110,60 @@ class TrapInstallView:
             radius = max(pulley_size(axle, RADII[part])) * .5
             if hypot(point[0] - x, point[1] - y) <= radius + 12:
                 self.held, self.offset = part, (point[0] - x, point[1] - y)
+                self.held_at = self.turned_at = now
+                self.held_turn = SLOT_TURNS[slot] if slot else SHELF_TURNS[part]
+                self.turning_from = self.held_turn * TURN_ANGLE
+                self.misaligned = None
                 self.pulled_at = None
                 return True
         return False
 
+    def closest_slot(self):
+        x, y = self.position(self.held)
+        return min((hypot(x - sx, y - sy), slot) for slot, (sx, sy) in SLOTS.items())
+
     def hovered_slot(self):
         if self.held is None:
             return None
-        x, y = self.position(self.held)
-        return next((slot for slot, (sx, sy) in SLOTS.items()
-                     if hypot(x - sx, y - sy) <= SNAP_RADIUS), None)
+        distance, slot = self.closest_slot()
+        return slot if distance <= SNAP_RADIUS else None
 
-    def release(self, point):
+    def fits_axis(self, slot):
+        return (self.held_turn - SLOT_TURNS[slot]) % 4 == 0
+
+    def turn(self, steps, now):
+        if self.held is not None and steps:
+            self.turning_from = self.held_angle(now)
+            self.held_turn += steps
+            self.turned_at = now
+
+    def held_angle(self, now):
+        mix = smooth((now - self.turned_at) / TURN_SECONDS)
+        return self.turning_from + (self.held_turn * TURN_ANGLE - self.turning_from) * mix
+
+    def held_axle(self, now):
+        origin = self.slot_of(self.held)
+        start = SLOT_AXLES[origin] if origin else SHELF_AXLES[self.held]
+        start_depth = camera_space(start)[2]
+        towards_hand = start_depth * (1. - .30 * smooth((now - self.held_at) / GRAB_SECONDS))
+        distance, slot = self.closest_slot()
+        approach = smooth(1. - distance / 132)
+        insert_depth = camera_space(SLOT_AXLES[slot])[2] - .23
+        depth = towards_hand + (insert_depth - towards_hand) * approach
+        return point_at_depth(self.position(self.held), depth)
+
+    def release(self, point, now):
         self.pointer = point
         if self.held is None:
             return None
         part = self.held
         destination = self.hovered_slot()
         origin = self.slot_of(part)
+        from_axle = self.held_axle(now) if destination else None
         self.held = None
+        if destination is not None and not self.fits_axis(destination):
+            self.misaligned = destination
+            return False
         if destination == origin:
             return destination is not None
         if destination is None:
@@ -118,10 +177,19 @@ class TrapInstallView:
             if displaced is not None:
                 self.placed[origin] = displaced
         self.placed[destination] = part
+        self.seating = part, from_axle, now
         return True
 
+    def seated_axle(self, part, axle, now):
+        if self.seating is None or self.seating[0] != part:
+            return axle
+        _, origin, started = self.seating
+        mix = smooth((now - started) / SEAT_SECONDS)
+        return tuple(a + (b - a) * mix for a, b in zip(origin, axle))
+
     def ready_to_pull(self, now):
-        return self.held is None and len(self.placed) == len(SLOTS) and not self.testing(now)
+        return (self.held is None and len(self.placed) == len(SLOTS) and not self.testing(now)
+                and (self.seating is None or now >= self.seating[2] + SEAT_SECONDS))
 
     def pull(self, now):
         if not self.ready_to_pull(now):
@@ -231,23 +299,23 @@ def draw_trap_install_view(view, game, session):
     }
     draw_rigging(session, axles, lift, lid_eye, now)
     selected = session.hovered_slot()
-    draw_pulley(view, "fixed", FIXED, -2.6 * lift)
+    draw_pulley(view, "fixed", FIXED, 0., -2.6 * lift)
     for slot, point in axles.items():
         part = session.placed.get(slot)
+        yaw = SLOT_TURNS[slot] * TURN_ANGLE
         if part is not None and part != session.held:
-            draw_pulley(view, part, point, lift * (1.7 if slot == "lower" else 3.))
+            draw_pulley(view, part, session.seated_axle(part, point, now), yaw,
+                        lift * (1.7 if slot == "lower" else 3.))
         else:
-            draw_eye(point, .095 if slot == "lower" else .063, selected == slot)
+            aligned = selected == slot and session.fits_axis(slot)
+            blocked = session.misaligned == slot or (selected == slot and not aligned)
+            draw_mount(point, yaw, slot == "lower", aligned, blocked)
 
     for part in PARTS:
         if part != session.held and session.slot_of(part) is None:
-            draw_pulley(view, part, SHELF_AXLES[part], 0.)
+            draw_pulley(view, part, SHELF_AXLES[part], SHELF_TURNS[part] * TURN_ANGLE)
     if session.held is not None:
-        part = session.held
-        origin = session.slot_of(part)
-        axle = SLOT_AXLES[origin] if origin is not None else SHELF_AXLES[part]
-        drop_axle = SLOT_AXLES[selected] if selected is not None else axle
-        draw_pulley(view, part, drop_axle, 0., position=session.position(part))
+        draw_pulley(view, session.held, session.held_axle(now), session.held_angle(now))
 
     if session.completed_at is not None:
         hint = "덮개가 열렸어요. 건너편 레버에서 함정을 가동하세요."
@@ -255,10 +323,16 @@ def draw_trap_install_view(view, game, session):
         hint = "덮개가 올라가고 있어요."
     elif session.pulled_at is not None:
         hint = "덮개 쪽 고리가 버티지 못해요. 도르래 자리를 바꿔 보세요."
+    elif selected is not None and session.fits_axis(selected):
+        hint = "축 방향이 맞았어요. 마우스를 놓아 끼우세요."
+    elif session.held is not None or session.misaligned is not None:
+        hint = "도르래를 든 채 마우스 휠로 돌려 고리의 축 방향을 맞추세요."
     elif session.ready_to_pull(now):
         hint = "줄 손잡이를 클릭하거나 E를 눌러 당겨 보세요."
+    elif len(session.placed) == len(SLOTS):
+        hint = "도르래가 고리 안쪽으로 들어가고 있어요."
     else:
-        hint = "오른쪽 작업대의 도르래를 빈 고리에 하나씩 걸어 보세요."
+        hint = "오른쪽 작업대에서 도르래를 집고, 휠로 축을 맞춰 고리에 끼우세요."
     draw_work_frame(view, session, "함정 도르래 설치", hint)
 
 
@@ -273,7 +347,8 @@ def draw_rigging(session, axles, lift, lid_eye, now):
     lower = session.placed.get("lower")
     if upper and upper != session.held:
         radius = RADII[upper]
-        wrap_rope(axles["upper"], radius, (ux - radius, 3.02, BEAM_HEIGHT), fixed_left)
+        wrap_rope(axles["upper"], radius, (ux - radius, 3.02, BEAM_HEIGHT), fixed_left,
+                  yaw=SLOT_TURNS["upper"] * TURN_ANGLE)
     else:
         draw_rope((fixed_left, (ux + .10, uz + .07, uy + .15), axles["upper"]), lit=False)
     wrap_rope(FIXED, RADII["fixed"], fixed_left, grip, below=False)
@@ -300,11 +375,10 @@ def draw_rope(points, *, lit=True):
         p.draw_line(x1 - 1, y1, x2 - 1, y2, *((222, 173, 105) if lit else (150, 116, 81)))
 
 
-def wrap_rope(point, radius, start, end, *, below=True):
-    x, z, y = point
+def wrap_rope(point, radius, start, end, *, below=True, yaw=0.):
     radius += .013
     sign = -1 if below else 1
-    arc = tuple((x - radius * cos(pi * i / 16), z, y + sign * radius * sin(pi * i / 16))
+    arc = tuple(wheel_point(point, yaw, -radius * cos(pi * i / 16), sign * radius * sin(pi * i / 16), 0.)
                 for i in range(17))
     draw_rope((start, *arc, end))
 
@@ -354,10 +428,96 @@ def pulley_bitmap(part):
     return image
 
 
-def draw_pulley(view, part, point, angle, *, position=None):
+RIM_STEPS = tuple((cos(i * 2 * pi / 20), sin(i * 2 * pi / 20)) for i in range(21))
+FACE_DIVISIONS = 5
+FACE_GRID = tuple((x / FACE_DIVISIONS, y / FACE_DIVISIONS)
+                  for y in range(FACE_DIVISIONS + 1) for x in range(FACE_DIVISIONS + 1))
+
+
+@cache
+def face_mesh_indices():
+    stride = FACE_DIVISIONS + 1
+    indices = []
+    for y in range(FACE_DIVISIONS):
+        for x in range(FACE_DIVISIONS):
+            top = y * stride + x
+            bottom = top + stride
+            indices.extend((top, bottom, top + 1, top + 1, bottom, bottom + 1))
+    return (c_int * len(indices))(*indices)
+
+
+def wheel_point(point, yaw, horizontal, vertical, axle):
+    x, z, y = point
+    c, s = cos(yaw), sin(yaw)
+    return x + c * horizontal + s * axle, z - s * horizontal + c * axle, y + vertical
+
+
+def wheel_ring(point, yaw, radius, axle):
+    return tuple(wheel_point(point, yaw, radius * x, radius * y, axle) for x, y in RIM_STEPS)
+
+
+def draw_mount(point, yaw, reinforced, aligned, blocked):
+    color = TEAL if aligned else ((202, 143, 81) if blocked else (157, 119, 79))
+    radius = .104 if reinforced else .079
+    near = wheel_ring(point, yaw, radius, -.083)
+    back = wheel_ring(point, yaw, radius * 1.1, .045)
+    face(back[:-1], (81, 58, 42))
+    for i in range(len(RIM_STEPS) - 1):
+        face((near[i], near[i + 1], back[i + 1], back[i]), (101, 75, 53))
+    face(near[:-1], color)
+    face(wheel_ring(point, yaw, radius * .57, -.084)[:-1], (41, 32, 31))
+    pin_back = wheel_point(point, yaw, 0., 0., -.086)
+    pin_tip = wheel_point(point, yaw, 0., 0., -.25)
+    x1, y1 = project(pin_back)
+    x2, y2 = project(pin_tip)
+    for offset in range(-3, 4):
+        p.draw_line(x1 + offset, y1, x2 + offset, y2, *color)
+    face(wheel_ring(point, yaw, .026, -.251)[:-1], (207, 169, 117))
+
+
+def draw_pulley(view, part, point, yaw, spin=0.):
     radius = RADII[part]
-    x, y = position if position is not None else project(point)
-    width, height = pulley_size(point, radius)
+    half = radius * .28
+    layers = ((-half, radius), (-half * .55, radius), (-half * .30, radius * .83),
+              (half * .30, radius * .83), (half * .55, radius), (half, radius))
+    rings = [wheel_ring(point, yaw, r, offset) for offset, r in layers]
+    metal = (118, 146, 158) if part == WIDE else (176, 130, 82)
+    x, z, y = point
+    facing_x, facing_y = -x * cos(yaw) + z * sin(yaw), EYE - y
+    sides = []
+    for band, (near, far) in enumerate(zip(rings, rings[1:])):
+        for i, ((cx, cy), (nx, ny)) in enumerate(zip(RIM_STEPS, RIM_STEPS[1:])):
+            # 카메라에 보이는 원통 표면만 그린 뒤 중심 깊이 순으로 합성한다.
+            radial_x, radial_y = (cx + nx) * .5, (cy + ny) * .5
+            if facing_x * radial_x + facing_y * radial_y <= 0:
+                continue
+            quad = (near[i], far[i], far[i + 1], near[i + 1])
+            light = (.60 if band == 2 else .81) + radial_y * .19 - radial_x * .12
+            shade = tuple(round(channel * light) for channel in metal)
+            sides.append((sum(camera_space(vertex)[2] for vertex in quad), quad, shade))
+    for _, quad, color in sorted(sides, key=lambda entry: -entry[0]):
+        face(quad, color)
+
+    side = -half if x * sin(yaw) + z * cos(yaw) >= 0 else half
     sprite = view.field_art.rgba_image(("pulley", part), pulley_bitmap(part))
-    p.SDL_SetTextureScaleMode(sprite.texture, p.SDL_ScaleModeLinear)
-    sprite.rotate_draw(angle, x, y, width * 1.08, height * 1.08)
+    draw_wheel_face(sprite.texture, point, yaw, spin, side, radius * 1.14)
+    axle_tip = side + (.055 if side > 0 else -.055)
+    stem = wheel_ring(point, yaw, radius * .115, side)
+    tip = wheel_ring(point, yaw, radius * .115, axle_tip)
+    for i in range(len(RIM_STEPS) - 1):
+        face((stem[i], tip[i], tip[i + 1], stem[i + 1]), (131, 95, 58))
+    face(tip[:-1], (194, 153, 99))
+
+
+def draw_wheel_face(texture, point, yaw, spin, side, extent):
+    # 경사진 면을 나눠 그려 가까이 들었을 때도 원이 찌그러지지 않게 한다.
+    p.SDL_SetTextureScaleMode(texture, p.SDL_ScaleModeLinear)
+    c, s = cos(spin), sin(spin)
+    shade = p.SDL_Color(253, 250, 241, 255)
+    mesh = (p.SDL_Vertex * len(FACE_GRID))()
+    for index, (u, v) in enumerate(FACE_GRID):
+        x, y = (2 * u - 1) * extent, (1 - 2 * v) * extent
+        sx, sy = project(wheel_point(point, yaw, x * c - y * s, x * s + y * c, side))
+        mesh[index] = p.SDL_Vertex(p.SDL_FPoint(sx, HEIGHT - 1 - sy), shade, p.SDL_FPoint(u, v))
+    indices = face_mesh_indices()
+    p.SDL_RenderGeometry(p.renderer, texture, mesh, len(mesh), indices, len(indices))

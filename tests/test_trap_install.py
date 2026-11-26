@@ -5,7 +5,9 @@ import unittest
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import load_levels
 from game.model import Game
-from game.pulley_install_view import NARROW, PART_HOME, PULL_SECONDS, SLOTS, SOLUTION, WIDE, TrapInstallView
+from game.pulley_install_view import (
+    NARROW, PART_HOME, PULL_SECONDS, SLOT_AXLES, SLOTS, SOLUTION, WIDE, TrapInstallView, camera_space,
+)
 from game.trap_work_view import BALANCE_SECONDS, SAFE_FORCE, TrapLeverView
 
 
@@ -38,12 +40,17 @@ class TrapInstallTests(unittest.TestCase):
         self.assertFalse(work.grab(upper, 0))
         self.assertTrue(work.grab((x + 12, y + 8), 0))
         self.assertEqual(work.position(NARROW), PART_HOME[NARROW])
-        self.assertFalse(work.release((100, 100)))
+        self.assertFalse(work.release((100, 100), 0))
         self.assertTrue(work.grab(PART_HOME[NARROW], 0))
-        self.assertTrue(work.release(lower))
+        self.assertFalse(work.release(lower, .1))
+        self.assertEqual(work.misaligned, "lower")
+        self.assertFalse(work.placed)
+        self.assertTrue(work.grab(PART_HOME[NARROW], .2))
+        work.turn(1, .3)
+        self.assertTrue(work.release(lower, .4))
         self.assertIsNone(work.pull(0))
         self.assertTrue(work.grab(PART_HOME[WIDE], 0))
-        self.assertTrue(work.release(upper))
+        self.assertTrue(work.release(upper, .5))
 
         self.assertFalse(work.pull(1))
         self.assertGreater(work.lift(1 + PULL_SECONDS / 2), 0.)
@@ -51,13 +58,18 @@ class TrapInstallTests(unittest.TestCase):
         self.assertFalse(work.advance(2))
         self.assertEqual(work.lift(2), 0.)
         self.assertTrue(work.grab(upper, 2))
-        self.assertTrue(work.release(lower))
+        work.turn(-1, 2.1)
+        self.assertTrue(work.release(lower, 2.2))
         self.assertEqual(work.placed, SOLUTION)
 
-        self.assertTrue(work.pull(2))
-        self.assertFalse(work.advance(2.2))
-        self.assertTrue(work.advance(3))
-        work.completed_at = 3
+        front = work.seated_axle(WIDE, SLOT_AXLES["lower"], 2.2)
+        self.assertLess(camera_space(front)[2], camera_space(SLOT_AXLES["lower"])[2])
+        self.assertEqual(work.seated_axle(WIDE, SLOT_AXLES["lower"], 2.5), SLOT_AXLES["lower"])
+        self.assertIsNone(work.pull(2.3))
+        self.assertTrue(work.pull(2.5))
+        self.assertFalse(work.advance(2.7))
+        self.assertTrue(work.advance(3.2))
+        work.completed_at = 3.2
         self.assertFalse(work.advance(4))
 
     def test_lever_resets_progress_when_marker_leaves_the_green_band(self):

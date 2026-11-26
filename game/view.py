@@ -2113,6 +2113,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 elif trap_work is not None:
                     if event.type == p.SDL_MOUSEMOTION:
                         trap_work.pointer = (event.x, HEIGHT - 1 - event.y)
+                    elif event.type == p.SDL_MOUSEWHEEL and isinstance(trap_work, TrapInstallView):
+                        trap_work.turn(event.y, view.now())
                     elif event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT:
                         point = (event.x, HEIGHT - 1 - event.y)
                         if RETURN_BUTTON.contains(point):
@@ -2125,7 +2127,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                                 view.audio.play_ui("ui_move")
                     elif (event.type == p.SDL_MOUSEBUTTONUP and event.button == p.SDL_BUTTON_LEFT
                           and isinstance(trap_work, TrapInstallView)):
-                        fitted = trap_work.release((event.x, HEIGHT - 1 - event.y))
+                        fitted = trap_work.release((event.x, HEIGHT - 1 - event.y), view.now())
                         if fitted:
                             view.audio.cue("install", view.now(), gain=.68)
                         elif fitted is False:
