@@ -13,11 +13,10 @@ from unittest.mock import patch
 
 import pico2d.pico2d as p
 
-from game import view
+from game import topdown, view
 from game.levels import load_levels
 from game.mechanics import trace_magic
 from game.model import Game
-from game.receiver_feedback import ReceiverFeedback
 from tests.smoke_gate_animation import save_frame
 from tests.smoke_play_menu import key
 from tests.solutions import SOLUTIONS
@@ -26,12 +25,12 @@ FOLDER = Path('docs/screenshots/receiver-feedback')
 
 
 def input_checks(level):
-    level = replace(level, id='receiver_probe', start=(3, 3), exit=(6, 6), action_limit=None,
+    level = replace(level, id='receiver_probe', start=(3, 2), exit=(6, 6), action_limit=None,
                     sources={(1, 3): 'right'}, mirrors=frozenset({(3, 3)}), receivers=frozenset({(3, 5)}),
                     width=8, height=8, walls=frozenset(), rubble=frozenset(), traps=frozenset(), posts=frozenset(), benches=frozenset(),
                     levers=frozenset(), gates={}, chutes={}, plates=frozenset(), initial_items={},
                     device_labels={(3, 5): 'M1'})
-    # 실제 run 입력 분기를 통과한다. 같은 연결은 다시 시작하지 않고, 30ms 재연결은 새 파동 하나만 만든다.
+    # 연속 입력 뒤에도 광선이 수신기까지 돌아온 프레임에서만 파동을 시작한다.
     steps = [
         # 시각, 입력, 논리 수신, 표시 수신, 수신 파동 진행률
         (0, None, False, False, 1), (1, p.SDLK_e, True, False, 1), (1.2, None, True, False, 1),
@@ -40,20 +39,21 @@ def input_checks(level):
         (11.2, p.SDLK_ESCAPE, True, False, 1),
         (11.31, None, True, True, 0), (12.02, None, True, True, 1),
         (12.1, p.SDLK_e, False, True, 1), (12.13, (p.SDLK_e,) * 3, True, True, 1),
-        (12.2, p.SDLK_z, True, True, 1), (12.3, p.SDLK_BACKSPACE, True, True, 1),
-        (12.4, p.SDLK_r, False, False, 1), (12.5, p.SDLK_e, True, False, 1),
-        (12.6, p.SDLK_1, False, False, 1),
+        (12.2, p.SDLK_z, True, False, 1), (12.3, p.SDLK_BACKSPACE, True, False, 1),
+        (12.7, None, True, True, 0), (12.8, p.SDLK_r, False, False, 1),
+        (12.9, p.SDLK_e, True, False, 1), (13.0, p.SDLK_1, False, False, 1),
     ]
-    frame, now, drawn = -1, 0, 0
-    labels, current = [], []
-    draw, text, feedback_draw = view.View.draw, view.View.text, ReceiverFeedback.draw
+    frame, now = -1, 0
+    receiver_sprites, current = [], []
+    draw = view.View.draw
+    draw_sprite = topdown.TopDownArt.draw
+    draw_beams = topdown.draw_beams
 
     def events():
-        nonlocal frame, now, drawn
+        nonlocal frame, now
         frame += 1
         now, code, *_ = steps[frame]
-        drawn = 0
-        labels.clear()
+        receiver_sprites.clear()
         return [] if code is None else [key(value) for value in (code if isinstance(code, tuple) else (code,))]
 
     def checked_draw(display, game, *args):
@@ -62,18 +62,18 @@ def input_checks(level):
         draw(display, game, *args)
         assert game.state == state, '수신 연출이 게임 상태를 변경했습니다.'
 
-    def checked_text(display, x, y, value, *args):
-        labels.append(value)
-        text(display, x, y, value, *args)
+    def checked_sprite(art, sprite, *args, **kwargs):
+        name = sprite.removeprefix("depth_")
+        if name in ("receiver", "receiver_powered"):
+            receiver_sprites.append(name)
+        draw_sprite(art, sprite, *args, **kwargs)
 
-    def checked_feedback(effect, *args):
-        nonlocal drawn
+    def checked_beams(*args):
         before, after = c_int(), c_int()
         p.SDL_GetRenderDrawBlendMode(p.renderer, byref(before))
-        feedback_draw(effect, *args)
+        draw_beams(*args)
         p.SDL_GetRenderDrawBlendMode(p.renderer, byref(after))
-        assert before.value == after.value, '수신기의 합성 방식이 다른 그림에 남았습니다.'
-        drawn += 1
+        assert before.value == after.value, '광선 합성 방식이 다른 그림에 남았습니다.'
 
     def check_frame():
         if frame < 0:
@@ -81,9 +81,8 @@ def input_checks(level):
         display, game = current
         _, _, powered, visible_power, expected_progress = steps[frame]
         assert bool(trace_magic(game.level, game.state)[1]) == powered
-        assert drawn == int(visible_power), (frame, drawn)
-        label = 'M1 수신 완료' if visible_power else 'M1 수신 대기'
-        assert label in labels, (frame, labels)
+        sprite = "receiver_powered" if visible_power else "receiver"
+        assert receiver_sprites == [sprite], (frame, receiver_sprites)
         progress = display.receiver_feedback.progress(game, (3, 5), display.now())
         assert abs(progress - expected_progress) < 1e-8, (frame, progress)
         if not powered or expected_progress == 1:
@@ -94,8 +93,9 @@ def input_checks(level):
     with (patch.object(p, 'get_events', events), patch.object(p, 'update_canvas', check_frame),
           patch.object(view, 'perf_counter', side_effect=lambda: now),
           patch.object(view.PlayMenu, 'offer', return_value=None),
-          patch.object(view.View, 'draw', checked_draw), patch.object(view.View, 'text', checked_text),
-          patch.object(ReceiverFeedback, 'draw', checked_feedback)):
+          patch.dict(topdown.STAGE_THEMES, {level.id: 5}),
+          patch.object(view.View, 'draw', checked_draw), patch.object(topdown.TopDownArt, 'draw', checked_sprite),
+          patch.object(topdown, 'draw_beams', checked_beams)):
         view.run([level], show_title=False, smoke_frames=len(steps))
 
 
@@ -121,8 +121,9 @@ def capture_rooms(levels):
                 save_frame(FOLDER / 'waiting.png')
             previous = game.state
             assert game.act(action)
-            display.receiver_feedback.changed(game, previous, 10)
-            for name, now in [('arrival', 10.12), ('powered', 11)]:
+            with patch.object(view, 'perf_counter', return_value=10):
+                display.animate_devices(game, previous)
+            for name, now in [('arrival', 10.31), ('powered', 11.1)]:
                 with patch.object(view, 'perf_counter', return_value=now):
                     display.draw(game, index, len(levels))
                 for receiver in game.level.receivers:
@@ -138,4 +139,5 @@ if __name__ == '__main__':
     levels = load_levels()
     input_checks(levels[4])
     capture_rooms(levels)
-    print('Receiver feedback OK: input, stable power, cutoff, 30ms reconnect, pause/resume, undo, restart, room change, blend restoration and rooms 5/6/8 clicks.')
+    print('Receiver feedback OK: input, stable power, cutoff and reconnection, pause/resume, ignored undo keys, '
+          'restart, room change, blend restoration and rooms 5/6/8 clicks.')
