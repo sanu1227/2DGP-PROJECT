@@ -24,7 +24,7 @@ SOLUTION = {"upper": NARROW, "lower": WIDE}
 RADII = {NARROW: .17, WIDE: .25, "fixed": .19}
 PITCH, FOCAL_LENGTH = -.18, FOCAL * .64
 PROJECTOR = Camera((0, 0), HEADINGS["up"], pitch=PITCH, focal=FOCAL_LENGTH)
-SLOT_AXLES = {"upper": (.02, 2.55, .92), "lower": (-.33, 1.98, .63), "wall": (.73, 2.58, .94)}
+SLOT_AXLES = {"upper": (.02, 2.55, .92), "lower": (-.33, 1.98, .63), "wall": (1.02, 2.58, .94)}
 SHELF_AXLES = {NARROW: (1.37, 2.19, .59), WIDE: (1.18, 1.27, .67)}
 SLOT_TURNS = {"upper": 1, "lower": 0, "wall": -1}
 SHELF_TURNS = {NARROW: -1, WIDE: 1}
@@ -70,6 +70,8 @@ SLOTS = {slot: tuple(map(round, project(point))) for slot, point in SLOT_AXLES.i
 pull_x, pull_y = map(round, project(PULL_HANDLE))
 PULL = Button("pull_handle", "", (pull_x - 27, pull_y - 27, pull_x + 27, pull_y + 27))
 PULL_PIXELS = pull_y - project((PULL_HANDLE[0], PULL_HANDLE[1], PULL_HANDLE[2] - HANDLE_TRAVEL))[1]
+ROPE_TRACE = (255, 220, 133)
+CHAIN_TRACE = (188, 232, 242)
 
 
 def mount_at(point):
@@ -397,10 +399,10 @@ def draw_trap_install_view(view, game, session):
         "lower": raised(SLOT_AXLES["lower"], .35 * lift),
         "wall": SLOT_AXLES["wall"],
     }
-    focus = mount_at(session.pointer) if session.held is None and not session.handle_busy(now) else None
-    stroke = session.handle_stroke(now)
-    handle = draw_rigging(session, axles, lid_eye, now, focus, stroke)
     selected = session.hovered_slot()
+    focus = (selected or mount_at(session.pointer)) if not session.handle_busy(now) else None
+    stroke = session.handle_stroke(now)
+    handle, drive, branch = draw_rigging(session, axles, lid_eye, now, stroke)
     grip = gripping_part(session, axles, now)
     handled = grip[0] if grip is not None else None
     draw_pulley(view, "fixed", FIXED, 0., -2.6 * lift)
@@ -418,6 +420,7 @@ def draw_trap_install_view(view, game, session):
             blocked = session.misaligned == slot or (selected == slot and not aligned)
             draw_mount(point, yaw, slot == "lower", aligned, blocked)
 
+    draw_rigging_trace(session, axles, lid_eye, focus, stroke, drive, branch)
     for part in PARTS:
         if part != session.held and session.slot_of(part) is None:
             draw_pulley(view, part, SHELF_AXLES[part], SHELF_TURNS[part] * TURN_ANGLE)
@@ -446,11 +449,8 @@ def draw_trap_install_view(view, game, session):
             hint = "끝까지 당겼어요. 손을 놓아 덮개를 고정하세요."
         else:
             hint = "손잡이를 잡은 채 아래로 끝까지 당기세요."
-    elif selected is not None and session.fits_axis(selected):
-        hint = "축 방향이 맞았어요. 클릭해서 끼우세요."
     elif session.held is not None:
-        hint = ("축 방향이 달라요. Q/E로 돌려 맞추세요." if session.misaligned is not None else
-                "Q/E로 도르래를 돌리고, 클릭해서 끼우세요. 우클릭으로 내려놓을 수 있어요.")
+        hint = "Q/E로 도르래를 돌리고, 클릭해서 끼우세요. 우클릭으로 내려놓을 수 있어요."
     elif len(session.placed) == len(PARTS):
         hint = "줄 손잡이를 마우스로 잡고 아래로 드래그하세요."
     else:
@@ -501,7 +501,7 @@ def grip_contacts(axle, radius, yaw):
             (right[0], center + (right[1] - center) * bend))
 
 
-def draw_rigging(session, axles, lid_eye, now, focus, stroke):
+def draw_rigging(session, axles, lid_eye, now, stroke):
     fx, fz, fy = FIXED
     ux, uz, uy = axles["upper"]
     lx, lz, ly = axles["lower"]
@@ -513,41 +513,91 @@ def draw_rigging(session, axles, lid_eye, now, focus, stroke):
     guide = session.placed.get("wall")
     upper_active = upper is not None and upper != session.held
     lower_active = lower is not None and lower != session.held
-    traced_upper = focus == "upper" or stroke > .03
-    traced_lower = focus == "lower" or (stroke > .03 and upper_active and lower_active)
-    traced_wall = focus == "wall" or stroke > .03
     if upper_active:
         radius = RADII[upper]
-        wrap_rope(axles["upper"], radius, (ux - radius, 3.02, BEAM_HEIGHT), fixed_left,
-                  yaw=SLOT_TURNS["upper"] * TURN_ANGLE, traced=traced_upper)
+        drive = pulley_rope(axles["upper"], radius, (ux - radius, 3.02, BEAM_HEIGHT), fixed_left,
+                            yaw=SLOT_TURNS["upper"] * TURN_ANGLE)
     else:
-        draw_rope((fixed_left, (ux + .10, uz + .07, uy + .15), axles["upper"]), lit=False, traced=traced_upper)
+        drive = ((ux + .08, uz - .04, uy + .09), (ux + .10, uz + .07, uy + .15), fixed_left)
     if guide is not None and guide != session.held:
         wall_axis = axles["wall"]
         angle = SLOT_TURNS["wall"] * TURN_ANGLE
         guide_left = wheel_point(wall_axis, angle, -(RADII[guide] + .013), 0., 0.)
-        wrap_rope(FIXED, RADII["fixed"], fixed_left, guide_left, below=False, traced=traced_wall)
-        wrap_rope(wall_axis, RADII[guide], guide_left, grip, yaw=angle, traced=traced_wall)
+        drive += pulley_rope(FIXED, RADII["fixed"], fixed_left, guide_left, below=False)[1:]
+        drive += pulley_rope(wall_axis, RADII[guide], guide_left, grip, yaw=angle)[1:]
     else:
-        wrap_rope(FIXED, RADII["fixed"], fixed_left, grip, below=False, traced=traced_wall)
+        drive += pulley_rope(FIXED, RADII["fixed"], fixed_left, grip, below=False)[1:]
     if lower_active:
         radius = RADII[lower]
-        wrap_rope(axles["lower"], radius, (lx - radius, 3.02, BEAM_HEIGHT), axles["upper"], traced=traced_lower)
+        branch = pulley_rope(axles["lower"], radius, (lx - radius, 3.02, BEAM_HEIGHT), axles["upper"])
     else:
-        draw_rope((axles["upper"], (lx + .18, lz, ly + .16)), lit=False, traced=focus == "upper")
-    draw_chain(axles["lower"], lid_eye, traced_lower)
+        branch = ((lx + .18, lz, ly + .16), axles["upper"])
+    draw_rope(drive)
+    draw_rope(branch, lit=lower_active)
+    draw_chain(axles["lower"], lid_eye)
     draw_eye(lid_eye, .068, False)
     hovered = session.pointer is not None and PULL.contains(session.pointer) and session.ready_to_pull(now)
     draw_eye(grip, .073, hovered)
-    return grip
+    return grip, drive, branch
 
 
-def draw_chain(start, end, traced):
+def traced_sections(focus, pulling, placed, held=None):
+    """현재 장착된 도르래를 거쳐 이어지는 줄과 사슬만 표시한다."""
+    upper, lower, wall = (placed.get(slot) for slot in ("upper", "lower", "wall"))
+    has_upper = upper is not None and upper != held
+    has_lower = lower is not None and lower != held
+    has_guide = wall is not None and wall != held
+    from_handle = pulling or focus == "upper" or (focus == "wall" and has_guide)
+    load_route = has_lower and (focus == "lower" or (from_handle and has_upper))
+    return from_handle or (load_route and has_upper), focus == "upper" or load_route, focus == "lower" or load_route
+
+
+def draw_rigging_trace(session, axles, lid_eye, focus, stroke, drive, branch):
+    show_drive, show_branch, show_chain = traced_sections(focus, stroke > .03, session.placed, session.held)
+    if show_drive:
+        draw_trace(drive, ROPE_TRACE)
+    if show_branch:
+        draw_trace(branch, ROPE_TRACE)
+    if show_chain:
+        draw_trace((axles["lower"], lid_eye), CHAIN_TRACE)
+        draw_chain(axles["lower"], lid_eye, traced=True)
+    if focus is not None:
+        draw_trace_end(axles[focus], CHAIN_TRACE if focus == "lower" else ROPE_TRACE, radius=9)
+
+
+def draw_trace(points, color):
+    projected = tuple(map(project, points))
+    # 화면 위에서 폭을 유지해 멀리 있는 줄도 배경과 분리되게 한다.
+    segments = []
+    for (x1, y1), (x2, y2) in zip(projected, projected[1:]):
+        dx, dy = x2 - x1, y2 - y1
+        length = hypot(dx, dy)
+        if length > .1:
+            segments.append((x1, y1, x2, y2, -dy / length, dx / length))
+    for radius, shade in ((5, (37, 28, 25)), (2, color)):
+        for x1, y1, x2, y2, nx, ny in segments:
+            for offset in range(-radius, radius + 1):
+                p.draw_line(x1 + nx * offset, y1 + ny * offset,
+                            x2 + nx * offset, y2 + ny * offset, *shade)
+        for x, y in projected[1:-1]:
+            p.draw_circle(x, y, radius, *shade, filled=True)
+    for endpoint in (points[0], points[-1]):
+        draw_trace_end(endpoint, color)
+
+
+def draw_trace_end(point, color, radius=7):
+    x, y = project(point)
+    p.draw_circle(x, y, radius + 3, 34, 28, 29, filled=True)
+    p.draw_circle(x, y, radius, *color, filled=True)
+    p.draw_circle(x, y, radius - 3, 50, 40, 34, filled=True)
+
+
+def draw_chain(start, end, traced=False):
     x1, y1 = project(start)
     x2, y2 = project(end)
     count = max(2, round(hypot(x2 - x1, y2 - y1) / 9))
-    link = (208, 170, 115) if traced else (132, 120, 108)
-    for i in range(count + 1):
+    link = CHAIN_TRACE if traced else (132, 120, 108)
+    for i in range(1 if traced else 0, count if traced else count + 1):
         mix = i / count
         x, y = x1 + (x2 - x1) * mix, y1 + (y2 - y1) * mix
         p.draw_circle(x, y, 5, 39, 32, 29, filled=True)
@@ -557,9 +607,9 @@ def draw_chain(start, end, traced):
             p.draw_circle(x, y, 4, *link)
 
 
-def draw_rope(points, *, lit=True, traced=False):
-    base = (188, 145, 89) if traced else ((163, 118, 77) if lit else (102, 78, 57))
-    edge = (250, 206, 125) if traced else ((222, 173, 105) if lit else (150, 116, 81))
+def draw_rope(points, *, lit=True):
+    base = (163, 118, 77) if lit else (102, 78, 57)
+    edge = (222, 173, 105) if lit else (150, 116, 81)
     for first, second in zip(points, points[1:]):
         x1, y1 = project(first)
         x2, y2 = project(second)
@@ -571,12 +621,12 @@ def draw_rope(points, *, lit=True, traced=False):
         p.draw_line(x1 - 1, y1, x2 - 1, y2, *edge)
 
 
-def wrap_rope(point, radius, start, end, *, below=True, yaw=0., traced=False):
+def pulley_rope(point, radius, start, end, *, below=True, yaw=0.):
     radius += .013
     sign = -1 if below else 1
     arc = tuple(wheel_point(point, yaw, -radius * cos(pi * i / 16), sign * radius * sin(pi * i / 16), 0.)
                 for i in range(17))
-    draw_rope((start, *arc, end), traced=traced)
+    return (start, *arc, end)
 
 
 def draw_eye(point, radius, highlight):

@@ -9,7 +9,7 @@ from game.model import Game
 from game.pulley_hands import FOREARM_LENGTH, UPPER_ARM_LENGTH, arm_joints
 from game.pulley_install_view import (
     NARROW, PART_HOME, PULL, PULL_PIXELS, SLOT_AXLES, SLOTS, SOLUTION, WIDE,
-    TrapInstallView, camera_space, mount_at,
+    TrapInstallView, camera_space, mount_at, traced_sections,
 )
 from game.trap_work_view import BALANCE_SECONDS, FORCE_FALL, FORCE_RISE, SAFE_FORCE, TrapLeverView
 
@@ -134,6 +134,22 @@ class TrapInstallTests(unittest.TestCase):
                 self.assertEqual(work.lift(1.2), 0.)
                 self.assertFalse(work.advance(2.))
         self.assertEqual({mount_at(pos) for pos in SLOTS.values()}, set(SLOTS))
+
+    def test_trace_follows_the_connections_from_the_hovered_mount(self):
+        side_route = {"wall": NARROW, "lower": WIDE}
+        for focus, pulling, placed, held, expected in (
+            (None, False, SOLUTION, None, (False, False, False)),
+            ("upper", False, {}, None, (True, True, False)),
+            ("lower", False, {}, None, (False, False, True)),
+            ("wall", False, SOLUTION, None, (False, False, False)),
+            ("wall", False, side_route, None, (True, False, False)),
+            ("lower", False, side_route, None, (False, True, True)),
+            ("lower", False, SOLUTION, None, (True, True, True)),
+            ("lower", False, SOLUTION, WIDE, (False, False, True)),
+            (None, True, side_route, None, (True, False, False)),
+        ):
+            with self.subTest(focus=focus, pulling=pulling, placed=placed, held=held):
+                self.assertEqual(traced_sections(focus, pulling, placed, held), expected)
 
     def test_lever_balance_uses_elapsed_time_across_hold_and_release(self):
         smooth_frames = TrapLeverView((6, 5), holding_space=True, updated_at=0.)
