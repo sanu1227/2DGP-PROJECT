@@ -10,7 +10,7 @@ from game.field_art import ROOT
 from game.front_end import Button, bevel
 from game.inspection_controls import HEADINGS
 from game.inspection_view import (
-    Camera, FOCAL, GOLD, INK, PANEL, RETURN_BUTTON, TEAL, draw_button, polygon, room_camera, tint, wall_lever_face,
+    Camera, FOCAL, GOLD, INK, PANEL, RETURN_BUTTON, TEAL, draw_button, draw_wall_lever, polygon, room_camera,
 )
 from game.layout import HEIGHT, WIDTH
 from game.levels import DIRECTIONS, Pos
@@ -26,7 +26,6 @@ FORCE_FALL = .54
 SAFE_FORCE = (.43, .58)
 BALANCE_SECONDS = 1.10
 LATCH_ANIMATION_SECONDS = .24
-WALL_LEVER_SWEEP = 1.72
 RETURN_TO_ROOM = Button("return", "F  탐색 복귀", RETURN_BUTTON.bounds)
 
 
@@ -81,7 +80,7 @@ def draw_work_frame(view, session, title, hint, *, room_return=False):
 
 
 @cache
-def lever_bitmaps(*, wall=False):
+def lever_bitmaps():
     """기존 레버에서 손잡이를 떼어 축을 중심으로 회전할 수 있게 한다."""
     with Image.open(ROOT / SPRITES / "td_lever_off.png") as source:
         off = source.convert("RGBA")
@@ -94,17 +93,9 @@ def lever_bitmaps(*, wall=False):
     arm = off.copy()
     arm.putalpha(ImageChops.multiply(arm.getchannel("A"), arm_mask))
     base = Image.composite(on, off, arm_mask.filter(ImageFilter.MaxFilter(11)))
-    if wall:
-        # 손잡이 아래에 드러난 표시등 자리에는 꺼진 쪽의 눈금판을 채운다.
-        pixels, unlit = base.load(), off.load()
-        for y in range(132, 165):
-            for x in range(85, 128):
-                red, green, _, _ = pixels[x, y]
-                if green > red + 7:
-                    pixels[x, y] = unlit[255 - x, y]
     handle = Image.new("RGBA", off.size)
     handle.paste(arm, (1, -52))
-    return base, arm, handle
+    return base, handle
 
 
 def draw_wall_lever_work(view, game, session, look):
@@ -113,18 +104,7 @@ def draw_wall_lever_work(view, game, session, look):
     view.inspection_backdrop.draw(camera, view, game, roaming=True, working_lever=session.target)
     wall = game.level.wall_levers[session.target]
     complete = session.completed_at is not None
-    force = session.wall_force(now)
-    if force <= .002 or (complete and force >= .998):
-        frame = "on" if complete else "off"
-        layers = ((view.field_art.image(f"{SPRITES}/td_lever_{frame}.png"), None),)
-    else:
-        base, arm, _ = lever_bitmaps(wall=True)
-        layers = ((view.field_art.rgba_image("wall_lever_base", base), None),
-                  (view.field_art.rgba_image("wall_lever_arm", arm), force * WALL_LEVER_SWEEP))
-    for art, angle in layers:
-        if face := wall_lever_face(camera, session.target, wall, handle_angle=angle):
-            fog = max(.42, 1 - face.depth * .089)
-            polygon(face.points, tint(face.color, fog), art.texture, face.uv)
+    draw_wall_lever(camera, session.target, wall, session.wall_force(now), complete)
 
     if not complete:
         draw_force_meter(session.force, session.stable_seconds / BALANCE_SECONDS, bottom=105)
@@ -151,7 +131,7 @@ def draw_trap_lever_view(view, game, session, *, room_look=None):
     if complete:
         view.field_art.image(f"{SPRITES}/td_lever_on.png").draw(800, 520, 667, 667)
     else:
-        base, _, handle = lever_bitmaps()
+        base, handle = lever_bitmaps()
         view.field_art.rgba_image("trap_lever_base", base).draw(800, 520, 667, 667)
         view.field_art.rgba_image("trap_lever_handle", handle).rotate_draw(-force * 1.50, 800, 384, 667, 667)
     draw_force_meter(force, session.stable_seconds / BALANCE_SECONDS)

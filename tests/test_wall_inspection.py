@@ -4,10 +4,11 @@ import unittest
 
 from game.blueprint_rooms import blueprint_rooms
 from game.inspection_controls import HEADINGS, InspectionLook, RoomLook
-from game.inspection_view import Camera, NEAR, aimed_wall_lever, clip_near, room_camera, wall_lever_face
+from game.inspection_view import Camera, NEAR, aimed_wall_lever, clip_near, room_camera, wall_lever_faces
 from game.levels import Wire, load_levels
 from game.model import Game
 from game.topdown import device_entries
+from game.wall_lever import rotating_handle
 from tests.test_blueprint import WIRING_TURNS, blueprint_actions
 
 
@@ -78,9 +79,7 @@ class WallInspectionTests(unittest.TestCase):
         self.assertFalse(game.activate_traps(lever))
         game.state.player = (2, 9)
         distant = room_camera(game, RoomLook("right"))
-        face = wall_lever_face(distant, lever, wall)
-        self.assertIsNotNone(face)
-        x_values = [x for x, _ in face.points]
+        x_values = [x for face in wall_lever_faces(distant, lever, wall) for x, _ in face.points]
         self.assertGreater(max(x_values) - min(x_values), 115)
         self.assertIsNone(aimed_wall_lever(game, distant))
         game.state.player = (4, 9)
@@ -94,6 +93,18 @@ class WallInspectionTests(unittest.TestCase):
         self.assertEqual(aimed_wall_lever(game, Camera(lever, HEADINGS["right"])), lever)
         self.assertTrue(game.activate_traps(lever))
         self.assertTrue(game.state.active)
+
+    def test_wall_lever_has_depth_and_rotates_around_fixed_axle(self):
+        level = blueprint_rooms(load_levels(), top_down=True)[3]
+        lever, wall = next(iter(level.wall_levers.items()))
+        camera = Camera((3, 10), HEADINGS["right"])
+        depths = [face.depth for face in wall_lever_faces(camera, lever, wall)]
+        self.assertGreater(max(depths) - min(depths), .20)
+        idle = tuple(rotating_handle(0.))
+        pulled = tuple(rotating_handle(1.))
+        self.assertLess(min(x for points, _ in idle for x, _, _ in points), -.21)
+        self.assertGreater(max(x for points, _ in pulled for x, _, _ in points), .18)
+        self.assertEqual(idle[-18:], pulled[-18:])
 
     def test_campaign_rooms_clear_with_their_real_wires_and_devices(self):
         for level in blueprint_rooms(load_levels(), top_down=True):

@@ -17,6 +17,7 @@ from game.scenery import texture_tint
 from game.inspection_controls import conduit_prompt, nearest_heading
 from game.topdown import STAGE_THEMES, TopDownArt
 from game.topdown_terrain import materials_for, radial_layer
+from game.wall_lever import visible_faces as visible_lever_faces
 
 
 EYE = 1.19
@@ -61,9 +62,6 @@ BRASS = (185, 126, 63)
 BRASS_RIM = (235, 178, 95)
 PIPE_MOUTH = (42, 34, 26)
 UV_QUAD = ((0, 1), (1, 1), (1, 0), (0, 0))
-LEVER_ART_CROP = (23, 90, 233, 233)
-LEVER_PIVOT = (128, 180)
-LEVER_ART_SCALE = .00260
 
 
 @dataclass(frozen=True)
@@ -132,9 +130,10 @@ class Face:
     color: tuple
     material: str | None
     uv: tuple
+    outline: bool
 
 
-def surface(camera, points, color, *, material=None, uv=UV_QUAD):
+def surface(camera, points, color, *, material=None, uv=UV_QUAD, outline=True):
     current = clip_near([(*camera.space(point), *texel) for point, texel in zip(points, uv)]
                         if material else [camera.space(point) for point in points])
     if len(current) < 3:
@@ -145,7 +144,7 @@ def surface(camera, points, color, *, material=None, uv=UV_QUAD):
         return None
     depth = sum(point[2] for point in current) / len(current)
     return Face(depth, projected, color, material,
-                tuple(point[3:] for point in current) if material else ())
+                tuple(point[3:] for point in current) if material else (), outline)
 
 
 def rectangle(left, top, right, bottom, h):
@@ -258,38 +257,23 @@ def wall_lever_point(lever, wall):
     return x + (wall[0] - x) * .39, y + (wall[1] - y) * .39, 1.173
 
 
-def wall_lever_parts(lever, wall):
-    yield conduit_bounds(lever, wall, .407, .507, .267), .99, (115, 108, 90), .946
-    dx, dy = wall[0] - lever[0], wall[1] - lever[1]
-    for shift in (-.195, .195):
-        anchor = lever[0] - dy * shift, lever[1] + dx * shift
-        stone = wall[0] - dy * shift, wall[1] + dx * shift
-        yield conduit_bounds(anchor, stone, .455, .504, .027), .953, (77, 71, 64), .865
-    yield conduit_bounds(lever, wall, .441, .499, .019), .95, (112, 92, 65), .03
-    for height in (.24, .58, .86):
-        yield conduit_bounds(lever, wall, .425, .506, .033), height + .019, (139, 116, 80), height - .019
+def wall_lever_faces(camera, lever, wall, *, force=0., active=False):
+    x, y = lever
+    dx, dy = wall[0] - x, wall[1] - y
+    px, py = camera.position[0] - x, camera.position[1] - y
+    eye = -dy * px + dx * py, EYE, .5 - dx * px - dy * py
+    if eye[2] <= 0:
+        return
+    for mesh_face, color in visible_lever_faces(eye, force, active):
+        points = [(x + dx * (.5 - depth) - dy * side, y + dy * (.5 - depth) + dx * side, height)
+                  for side, height, depth in mesh_face]
+        if face := surface(camera, points, color, outline=False):
+            yield face
 
 
-def wall_lever_face(camera, lever, wall, *, handle_angle=None):
-    x, y, height = wall_lever_point(lever, wall)
-    dx, dy = wall[0] - lever[0], wall[1] - lever[1]
-    if (camera.position[0] - x) * dx + (camera.position[1] - y) * dy >= 0:
-        return None
-    left, top, right, bottom = LEVER_ART_CROP
-    angle = 0. if handle_angle is None else handle_angle
-    if handle_angle is not None:
-        x -= dx * .003
-        y -= dy * .003
-    points, uv = [], []
-    for u, v in UV_QUAD:
-        px, py = left + (right - left) * u, top + (bottom - top) * v
-        uv.append((px / 256, py / 256))
-        sx, sy = px - LEVER_PIVOT[0], py - LEVER_PIVOT[1]
-        rotated_x = LEVER_PIVOT[0] + sx * cos(angle) - sy * sin(angle)
-        rotated_y = LEVER_PIVOT[1] + sx * sin(angle) + sy * cos(angle)
-        shift = (rotated_x - 128) * LEVER_ART_SCALE
-        points.append((x - shift * dy, y + shift * dx, height - (rotated_y - 158) * LEVER_ART_SCALE))
-    return surface(camera, points, (255, 247, 231), material="wall_lever", uv=uv)
+def draw_wall_lever(camera, lever, wall, force, active):
+    for face in sorted(wall_lever_faces(camera, lever, wall, force=force, active=active), key=lambda item: -item.depth):
+        polygon(face.points, tint(face.color, max(.42, 1 - face.depth * .089)))
 
 
 def room_camera(game, look):
@@ -346,9 +330,8 @@ def world_faces(camera, game, *, roaming=False, working_lever=None):
     furniture = [*material_at(level, state), *gate_material(game)]
     if roaming:
         for lever, wall in level.wall_levers.items():
-            furniture.extend(wall_lever_parts(lever, wall))
-            if lever != working_lever and (face := wall_lever_face(camera, lever, wall)):
-                yield face
+            if lever != working_lever:
+                yield from wall_lever_faces(camera, lever, wall, force=float(state.active), active=state.active)
         for x, y in level.traps:
             furniture.append(((x - .38, y - .36, x + .38, y + .36), .035,
                               (136, 79, 56) if state.active else (113, 95, 72)))
@@ -397,10 +380,6 @@ def texture_regions(view, stage):
 
 def draw_surfaces(camera, view, game, *, roaming=False, working_lever=None):
     regions = texture_regions(view, game.level.id)
-    if roaming and game.level.wall_levers:
-        frame = "on" if game.state.active else "off"
-        lever = view.field_art.image(f"topdown_v1/sprites/td_lever_{frame}.png")
-        regions["wall_lever"] = (lever.texture, 0, 0, 1, 1)
     with ExitStack() as stack:
         for texture in {id(region[0]): region[0] for region in regions.values()}.values():
             stack.enter_context(texture_tint(texture, (255, 255, 255)))
@@ -413,8 +392,9 @@ def draw_surfaces(camera, view, game, *, roaming=False, working_lever=None):
                 polygon(face.points, tint(face.color, fog), texture, uv)
             else:
                 polygon(face.points, tint(face.color, fog))
-                for a, b in zip(face.points, face.points[1:] + face.points[:1]):
-                    p.draw_line(*a, *b, *tint(face.color, fog * .73))
+                if face.outline:
+                    for a, b in zip(face.points, face.points[1:] + face.points[:1]):
+                        p.draw_line(*a, *b, *tint(face.color, fog * .73))
 
 
 def light_scene(stage):
