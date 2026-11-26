@@ -1,0 +1,68 @@
+import unittest
+
+from game.blueprint_rooms import blueprint_rooms
+from game.levels import load_levels
+from game.model import Game
+from game.spike_repair_view import (
+    HANDLE_TRAVEL, JAMMED_ROW, ROWS, TEST_LIFT, TEST_SECONDS, SpikeRepairView, handle_contact, plate_contact,
+)
+
+
+class SpikeRepairTests(unittest.TestCase):
+    def setUp(self):
+        self.room = Game(blueprint_rooms(load_levels())[0])
+        trap = next(iter(self.room.level.traps))
+        self.room.state.player = trap
+        self.room.state.carrying = "part"
+        self.work = SpikeRepairView(trap)
+
+    def diagnose(self):
+        self.assertEqual(self.work.press(plate_contact(), 0.), "plate")
+        self.assertFalse(self.work.advance(TEST_SECONDS))
+        self.assertTrue(self.work.diagnosed)
+
+    def test_plate_reveals_stalled_row_before_handles_can_be_used(self):
+        handle = handle_contact(JAMMED_ROW)
+        self.assertIsNone(self.work.press(handle, 0.))
+        self.assertEqual(self.work.press(plate_contact(), 0.), "plate")
+        self.assertIsNone(self.work.press(handle, .5))
+        lifts = [self.work.row_lift(row, .5) for row in range(len(ROWS))]
+        good = [lift for row, lift in enumerate(lifts) if row != JAMMED_ROW]
+        self.assertEqual(good[0], good[1])
+        self.assertLess(lifts[JAMMED_ROW], good[0] / 4.)
+        self.assertFalse(self.work.advance(TEST_SECONDS))
+        self.assertEqual(self.work.row_lift(JAMMED_ROW, 2.), 0.)
+        self.assertEqual(self.work.press(handle, 2.), "handle")
+
+    def test_wrong_handle_and_incomplete_push_leave_the_jam_in_place(self):
+        self.diagnose()
+        for row in range(len(ROWS)):
+            if row == JAMMED_ROW:
+                travel = HANDLE_TRAVEL * .5
+            else:
+                travel = HANDLE_TRAVEL
+            with self.subTest(row=row):
+                self.assertEqual(self.work.press(handle_contact(row), 2.), "handle")
+                self.assertFalse(self.work.release(handle_contact(row, travel), 2.5))
+                self.assertEqual(self.work.handle_slide(row, 3.), 0.)
+        self.assertEqual(self.work.press(plate_contact(), 4.), "plate")
+        self.assertFalse(self.work.advance(4. + TEST_SECONDS + .01))
+
+    def test_repair_requires_a_retest_before_installing_the_trap(self):
+        self.diagnose()
+        row = JAMMED_ROW
+        self.assertEqual(self.work.press(handle_contact(row), 2.), "handle")
+        self.assertTrue(self.work.release(handle_contact(row, HANDLE_TRAVEL), 2.5))
+        self.assertFalse(self.work.advance(3.))
+        self.assertFalse(self.room.state.installed)
+        self.assertEqual(self.room.state.carrying, "part")
+        self.assertEqual(self.work.press(plate_contact(), 4.), "plate")
+        self.assertEqual([self.work.row_lift(row, 4.5) for row in range(len(ROWS))], [TEST_LIFT] * len(ROWS))
+        self.assertFalse(self.work.advance(4.5))
+        self.assertTrue(self.work.advance(4. + TEST_SECONDS + .01))
+        self.assertTrue(self.room.install_trap(self.work.target))
+        self.assertEqual(self.room.state.installed, {self.work.target})
+        self.assertFalse(self.room.state.active)
+        self.assertIsNone(self.room.state.carrying)
+        self.assertEqual(self.room.state.moves, 1)
+        self.assertFalse(self.work.advance(6.))

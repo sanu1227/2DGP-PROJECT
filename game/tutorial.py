@@ -41,6 +41,8 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
     if level.traps and level.levers:
         install_hint = ("함정 위에서 E를 눌러요. 도르래를 클릭해 집고 Q/E로 돌려요."
                         if level.first_person_traps else "부품을 들고 함정 칸에서 설치해요.")
+        if level.first_person_traps and level.id == "stage_01":
+            install_hint = "함정 위에서 E를 눌러요. 시험 발판을 눌러 안 올라오는 가시 줄을 찾아요."
         lessons.append(DeviceLesson("trap", "함정", install_hint, min(level.traps)))
         lever_hint = "함정을 모두 설치한 뒤 레버 옆에서\n빈손으로 레버를 당겨요."
         if level.first_person_levers:
@@ -180,7 +182,7 @@ def first_room_hint(game: Game) -> TutorialHint | None:
                        if state.player == target else
                        "함정 위에서 E를 누르세요.")
         if level.first_person_traps and state.player == target:
-            instruction = "E를 눌러 도르래의 축을 맞추고 덮개를 여세요."
+            instruction = "E를 누르고 시험 발판을 눌러 안 올라오는 가시 줄을 찾으세요."
         return TutorialHint(3, "함정에 부품 설치", instruction, target, "함정에 설치")
     parts = sorted(pos for pos, kind in state.items.items() if kind == "part")
     if parts:

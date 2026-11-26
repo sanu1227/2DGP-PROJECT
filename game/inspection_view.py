@@ -636,7 +636,8 @@ def room_inspection_target(game, look):
         operation, hint = game.inspection_mirror_interaction(mirror)
         return InspectionTarget("mirror", mirror, bool(operation), hint)
     if (work := game.trap_work_target()) and work[0] == "install":
-        return InspectionTarget("install", work[1], True, "E  도르래 설치")
+        hint = "E  가시 발판 수리" if game.level.id == "stage_01" else "E  도르래 설치"
+        return InspectionTarget("install", work[1], True, hint)
     return None
 
 
