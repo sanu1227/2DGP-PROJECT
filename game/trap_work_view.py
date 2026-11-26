@@ -20,8 +20,8 @@ SPRITES = "topdown_v1/sprites"
 RETURN_SECONDS = .46
 FORCE_RISE = .75
 FORCE_FALL = .54
-SAFE_FORCE = (.39, .64)
-BALANCE_SECONDS = .72
+SAFE_FORCE = (.43, .58)
+BALANCE_SECONDS = 1.10
 
 
 @dataclass

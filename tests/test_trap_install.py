@@ -1,17 +1,27 @@
 """1번 방에서 실제 부품을 끼워야 기존 함정이 설치되는지 검사한다."""
 
 import unittest
+from math import dist
 
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import load_levels
 from game.model import Game
+from game.pulley_hands import FOREARM_LENGTH, UPPER_ARM_LENGTH, arm_joints
 from game.pulley_install_view import (
     NARROW, PART_HOME, PULL, PULL_PIXELS, SLOT_AXLES, SLOTS, SOLUTION, WIDE, TrapInstallView, camera_space,
 )
-from game.trap_work_view import BALANCE_SECONDS, SAFE_FORCE, TrapLeverView
+from game.trap_work_view import BALANCE_SECONDS, FORCE_FALL, FORCE_RISE, SAFE_FORCE, TrapLeverView
 
 
 class TrapInstallTests(unittest.TestCase):
+    def test_arm_segments_keep_their_lengths_as_the_grip_moves(self):
+        for shoulder, direction in ((480, -1), (1120, 1)):
+            for wrist in ((420, 590), (740, 350), (1230, 500), (1450, 160)):
+                with self.subTest(shoulder=shoulder, wrist=wrist):
+                    root, elbow = arm_joints(wrist, shoulder, direction)
+                    self.assertAlmostEqual(dist(root, elbow), UPPER_ARM_LENGTH)
+                    self.assertAlmostEqual(dist(elbow, wrist), FOREARM_LENGTH)
+
     def test_work_view_only_replaces_room_one_installation(self):
         levels = blueprint_rooms(load_levels(), top_down=True)
         self.assertEqual([level.id for level in levels if level.first_person_traps], ["stage_01"])
@@ -94,7 +104,8 @@ class TrapInstallTests(unittest.TestCase):
 
     def test_lever_resets_progress_when_marker_leaves_the_green_band(self):
         lever = TrapLeverView((6, 5), holding_space=True, updated_at=0.)
-        self.assertFalse(lever.advance(.8))
+        middle = sum(SAFE_FORCE) / 2
+        self.assertFalse(lever.advance(middle / FORCE_RISE))
         self.assertGreater(lever.stable_seconds, 0.)
         self.assertFalse(lever.advance(2.))
         self.assertEqual(lever.force, 1.)
@@ -107,15 +118,25 @@ class TrapInstallTests(unittest.TestCase):
     def test_lever_balance_uses_elapsed_time_across_hold_and_release(self):
         smooth_frames = TrapLeverView((6, 5), holding_space=True, updated_at=0.)
         coarse_frames = TrapLeverView((6, 5), holding_space=True, updated_at=0.)
-        self.assertFalse(smooth_frames.advance(.4))
+        low, high = SAFE_FORCE[0] + .014, SAFE_FORCE[1] - .014
+        first = high / FORCE_RISE
         for lever in (smooth_frames, coarse_frames):
-            self.assertFalse(lever.advance(.8))
-            lever.holding_space = False
-        self.assertFalse(smooth_frames.advance(.94))
+            self.assertFalse(lever.advance(first))
+        now = first
+        for swing in range(8):
+            rising = swing % 2 == 1
+            duration = (high - low) / (FORCE_RISE if rising else FORCE_FALL)
+            smooth_frames.holding_space = coarse_frames.holding_space = rising
+            midpoint = smooth_frames.advance(now + duration / 2)
+            now += duration
+            finished = coarse_frames.advance(now)
+            self.assertEqual(midpoint or smooth_frames.advance(now), finished)
+            if finished:
+                self.assertGreaterEqual(swing, 3)
+                break
+        else:
+            self.fail("Repeated hold and release should finish the balance")
         for lever in (smooth_frames, coarse_frames):
-            self.assertFalse(lever.advance(1.08))
-            lever.holding_space = True
-            self.assertTrue(lever.advance(1.25))
             self.assertEqual(lever.stable_seconds, BALANCE_SECONDS)
             self.assertLessEqual(SAFE_FORCE[0], lever.force)
             self.assertLessEqual(lever.force, SAFE_FORCE[1])
