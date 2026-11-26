@@ -20,6 +20,8 @@
     "device_recording": "atlases/device_recording.png",
     "device_gates": "atlases/device_gates.png",
     "device_light_gates": "atlases/device_light_gates.png",
+    "device_wire_gates": "atlases/device_wire_gates.png",
+    "device_worker_gates": "atlases/device_worker_gates.png",
     "standalone_chute": "atlases/standalone_chute.png",
     "trap_installed_grid": "atlases/trap_installed_grid.png",
     "trap_active_grid": "atlases/trap_active_grid.png",
@@ -1359,6 +1361,34 @@
       58,
       248,
       139
+    ],
+    "depth_wire_gate_open": [
+      "device_wire_gates",
+      4,
+      23,
+      248,
+      210
+    ],
+    "depth_wire_gate_panel": [
+      "device_wire_gates",
+      260,
+      37,
+      248,
+      182
+    ],
+    "depth_worker_gate_open": [
+      "device_worker_gates",
+      4,
+      24,
+      248,
+      207
+    ],
+    "depth_worker_gate_panel": [
+      "device_worker_gates",
+      260,
+      40,
+      248,
+      175
     ]
   }
 }

@@ -4,6 +4,7 @@ import pico2d.pico2d as p
 
 from game.comic import rounded
 from game.field_art import PAPER_EDGE, PAPER_GRID, PAPER_INK, PAPER_WALL
+from game.gate_art import WIRE_GATE
 from game.layout import WIDTH, HEIGHT
 from game.play_effects import alpha_blend
 from game.topdown import TopDownArt
@@ -77,7 +78,7 @@ def draw_result(view):
         box((1342 - half, 498, 1342 + half, 566 + half), color)
     art.draw("depth_plate_down", 1002, 498, 66)
     art.draw("depth_rubble", 1002, 503, 50)
-    art.draw_gate(1342, 498, 78, 1)
+    art.draw_gate(1342, 498, 78, 1, design=WIRE_GATE)
     view.centered(1002, 374, "발판 눌림", 22, TEAL)
     view.centered(1342, 374, "연결한 문 열림", 22, TEAL)
     view.centered(1172, 310, "발판을 밟거나 잔해를 올려 두세요.", 22, INK)

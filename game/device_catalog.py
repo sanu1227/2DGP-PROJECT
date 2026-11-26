@@ -35,7 +35,7 @@ CARDS = (
     DeviceCard("assembly", "해골 병사 조립", (("bench_empty", "작업대"), ("soldier_deployed", "병사")),
                "작업대 옆 칸에서 뼈 2묶음을 하나씩 납품하고, 병사를 배치대로 옮기세요.",
                "배치대에서 E / Space로 배치. 배치한 칸은 다시 들어갈 수 없어요."),
-    DeviceCard("plate", "발판과 연결문", (("plate_down", "발판"), ("gate_closed", "연결문")),
+    DeviceCard("plate", "발판과 발판문", (("plate_down", "발판"), ("gate_closed", "발판문")),
                "수리공, 인부, 물건이 발판을 누르면 연결된 문이 열려요.",
                "무게가 사라지면 닫혀요. 문 위에 있으면 나갈 때까지 기다려요."),
     DeviceCard("chute", "뼈 투입구", (("chute_inlet", "투입구"), ("chute_dispenser", "배출구")),

@@ -1,6 +1,6 @@
 # 탑다운 플레이 에셋
 
-화면의 수평·수직 축에 맞춘 정사각 격자용 스프라이트입니다. 내장 ImageGen 원화를 투명 여백에서 잘라 아틀라스 19장에 스프라이트 186개를 담았습니다.
+화면의 수평·수직 축에 맞춘 정사각 격자용 스프라이트입니다. 내장 ImageGen 원화를 투명 여백에서 잘라 아틀라스로 구성했습니다.
 
 - 지형 16개는 여덟 방의 이동 바닥과 막힌 벽을 구분합니다.
 - 장치 16개는 함정, 출구, 레버, 작업대, 발판, 연결문, 초소, 잔해의 상태를 표현합니다.
@@ -14,8 +14,10 @@
 
 장치 개편은 `device_mechanisms`, `device_fixtures`, `device_magic`, `device_recording` 시트에서 가져옵니다. 마력 수신기는 연결되면 밝은 수정이 차오릅니다. 발자국이 새겨진 기록 발판은 기록 중 주황색 표시등이 켜지고, 재생 문양에는 모래시계가 보입니다. 장치 도감도 탑다운 플레이 중에는 같은 스프라이트를 사용합니다. [장치 개편 프롬프트](source/device_refresh_prompts.json).
 
-`device_gates` 시트는 연결문의 고정 석재 기둥과 움직이는 철제 문짝을 담습니다. 문짝이 기둥으로 들어가면 가운데 바닥이 드러납니다. 두 방향 모두 문짝은 문틀의 축을 따릅니다.
+`device_gates` 시트는 발판문의 고정 석재 기둥과 묵직한 철제 문짝을 담습니다.
 
 `device_light_gates` 시트는 빛 수신기에 연결된 광선문의 청록 수정 기둥과 마력 격자를 담습니다. 기존 문 아틀라스를 화풍 참고로 사용해 내장 ImageGen으로 제작했습니다. [광선문 원화 프롬프트](source/device_light_gates.prompt.txt)
+
+`device_wire_gates` 시트는 배선문의 황동 단자와 구리 배선, `device_worker_gates` 시트는 인부문의 해골 문틀과 뼈 버팀대를 담습니다. 두 시트는 기존 철제 문을 화풍과 셀 배치 참조로 사용해 내장 ImageGen으로 제작했습니다. 각 원화의 왼쪽은 문틀, 오른쪽은 움직이는 문짝입니다. [배선문 원화 프롬프트](source/device_wire_gates.prompt.txt) · [인부문 원화 프롬프트](source/device_worker_gates.prompt.txt)
 
 `node tools/art/build-topdown-v2.mjs`로 원화에서 아틀라스와 `manifest.json`을 다시 만들 수 있습니다. 기존 아트 제작용 Sharp 패키지를 사용합니다.

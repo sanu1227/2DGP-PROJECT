@@ -12,7 +12,7 @@ from game.blueprint_editor import BUTTONS, BlueprintEditor, PAPER_BOUNDS, TAKE_O
 from game.blueprint_rooms import blueprint_rooms
 from game.circuit_art import CircuitFeedback
 from game.front_end import FrontEnd
-from game.hinged_gate import LIGHT_GATE_FRAME, LIGHT_GATE_PANEL
+from game.gate_art import LIGHT_GATE, PRESSURE_GATE, WIRE_GATE, WORKER_GATE, gate_art
 from game.layout import HEIGHT
 from game.levels import DIRECTIONS, Wire, load_levels
 from game.mechanics import fixed_devices, trace_magic, wire_obstructions
@@ -183,24 +183,26 @@ class BlueprintTests(unittest.TestCase):
         game.visited_cells.update((SEWER_ENTRY[0], SEWER_SUPPLIES[0]))
         return game
 
-    def test_light_gate_keeps_its_own_art_and_label_in_every_state(self):
-        level = self.levels[5]
-        wire_gate = next(iter(level.paint_gates))
-        light_gate = next(pos for pos, control in level.gates.items() if control in level.receivers)
-        game = Game(level)
+    def test_every_gate_type_keeps_its_frame_and_uses_its_own_panels(self):
         art = TopDownArt()
-        self.assertEqual(art.sprites[LIGHT_GATE_FRAME][0], "device_light_gates")
-        self.assertEqual(art.sprites[LIGHT_GATE_PANEL][0], "device_light_gates")
-        for opening, status in ((0., "closed"), (.5, "held"), (1., "open")):
-            entries = device_entries(game, {wire_gate: status, light_gate: status}, set(), False)
-            self.assertTrue(entries[wire_gate][1].startswith("배선문"))
-            self.assertTrue(entries[light_gate][1].startswith("광선문"))
-            for is_light, frame, panel in ((True, LIGHT_GATE_FRAME, LIGHT_GATE_PANEL),
-                                           (False, "depth_gate_open", "depth_gate_panel")):
+        cases = (
+            (3, (4, 3), PRESSURE_GATE, "device_gates"),
+            (5, (7, 2), LIGHT_GATE, "device_light_gates"),
+            (5, (9, 2), WIRE_GATE, "device_wire_gates"),
+            (7, (7, 5), WORKER_GATE, "device_worker_gates"),
+        )
+        for index, gate, design, atlas in cases:
+            game = Game(self.levels[index])
+            self.assertIs(gate_art(game.level, gate), design)
+            self.assertEqual(art.sprites[design.frame][0], atlas)
+            self.assertEqual(art.sprites[design.panel][0], atlas)
+            for opening, status in ((0., "closed"), (.5, "held"), (1., "open")):
+                entries = device_entries(game, {gate: status}, set(), False)
+                self.assertTrue(entries[gate][1].startswith(design.label))
                 with patch.object(art, "draw") as draws:
-                    art.draw_gate(0, 0, 90, opening, light_gate=is_light)
+                    art.draw_gate(0, 0, 90, opening, design=design)
                 self.assertEqual([call.args[0] for call in draws.call_args_list],
-                                 [panel] * {0.: 1, .5: 2, 1.: 0}[opening] + [frame])
+                                 [design.panel] * {0.: 1, .5: 2, 1.: 0}[opening] + [design.frame])
 
     def mouse(self, editor, game, cell, kind, button=p.SDL_BUTTON_LEFT):
         return self.pointer_at(editor, game, editor.paper.screen(cell), kind, button)
