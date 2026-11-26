@@ -8,7 +8,8 @@ from game.levels import load_levels
 from game.model import Game
 from game.pulley_hands import FOREARM_LENGTH, UPPER_ARM_LENGTH, arm_joints
 from game.pulley_install_view import (
-    NARROW, PART_HOME, PULL, PULL_PIXELS, SLOT_AXLES, SLOTS, SOLUTION, WIDE, TrapInstallView, camera_space,
+    NARROW, PART_HOME, PULL, PULL_PIXELS, SLOT_AXLES, SLOTS, SOLUTION, WIDE,
+    TrapInstallView, camera_space, mount_at,
 )
 from game.trap_work_view import BALANCE_SECONDS, FORCE_FALL, FORCE_RISE, SAFE_FORCE, TrapLeverView
 
@@ -116,6 +117,24 @@ class TrapInstallTests(unittest.TestCase):
         self.assertFalse(lever.advance(4.))
         self.assertEqual(lever.force, 0.)
         self.assertEqual(lever.stable_seconds, 0.)
+
+    def test_fixed_wall_guide_never_replaces_a_moving_connection(self):
+        for arrangement, issue in (
+            ({"upper": NARROW, "wall": WIDE}, "missing_lid"),
+            ({"wall": NARROW, "lower": WIDE}, "missing_upper"),
+        ):
+            with self.subTest(arrangement=arrangement):
+                work = TrapInstallView((2, 4), placed=arrangement)
+                x0, y0, x1, y1 = PULL.bounds
+                handle = ((x0 + x1) // 2, (y0 + y1) // 2)
+                pulled = (handle[0], handle[1] - round(PULL_PIXELS) - 4)
+                self.assertTrue(work.grab_handle(handle, 1.))
+                self.assertEqual(work.load_issue(), issue)
+                self.assertFalse(work.release_handle(pulled, 1.2))
+                self.assertEqual(work.lift(1.2), 0.)
+                self.assertEqual(work.pull_notice, issue)
+                self.assertFalse(work.advance(2.))
+        self.assertEqual({mount_at(pos) for pos in SLOTS.values()}, set(SLOTS))
 
     def test_lever_balance_uses_elapsed_time_across_hold_and_release(self):
         smooth_frames = TrapLeverView((6, 5), holding_space=True, updated_at=0.)
