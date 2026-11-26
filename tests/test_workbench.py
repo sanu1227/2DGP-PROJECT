@@ -10,8 +10,8 @@ from game.levels import load_levels
 from game.model import Game
 from game.play_effects import WorkFeedback
 from game.workbench_view import (
-    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, SNAP_MARGIN, SNAP_SECONDS,
-    WorkbenchView, assembly_design, socket_at,
+    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, SNAP_SECONDS,
+    WorkbenchView, assembly_design,
 )
 
 
@@ -40,6 +40,10 @@ def pickup_point(session, index):
             if top == index:
                 return point
     raise AssertionError(f"바닥에서 조각 {index}을 집을 수 없습니다.")
+
+
+def aligned_pointer(session, part):
+    return tuple(anchor + grip for anchor, grip in zip(part.anchor, session.grip_offset))
 
 
 class FirstPersonWorkbenchTests(unittest.TestCase):
@@ -108,7 +112,7 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
                     part = design.parts[index]
                     self.assertTrue((ART_ROOT / part.image_path).is_file(), part.image_path)
                     self.assertTrue(session.grab_part(pickup_point(session, index)))
-                    self.assertTrue(session.drop_part(part.anchor))
+                    self.assertTrue(session.drop_part(aligned_pointer(session, part)))
                 self.assertTrue(session.assembly_ready)
 
     def test_every_assembly_has_its_own_fragment_count(self):
@@ -154,11 +158,11 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
                         continue
                     self.assertTrue(view.grab_part(source))
                     self.assertFalse(view.fit_selected())
-                    self.assertFalse(view.drop_part(other.anchor))
+                    self.assertFalse(view.drop_part(aligned_pointer(view, other)))
                     self.assertTrue(view.missed_slot)
                     self.assertNotIn(index, view.fitted)
                 self.assertTrue(view.grab_part(source))
-                self.assertTrue(view.drop_part(part.anchor))
+                self.assertTrue(view.drop_part(aligned_pointer(view, part)))
                 self.assertEqual(view.fitted, set(range(index, len(parts))))
                 self.assertFalse(view.missed_slot)
                 self.assertNotEqual(view.pile_bone_at(source), index)
@@ -188,27 +192,27 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         self.assertEqual((game.state.moves, game.state.carrying, game.state.bench_bones),
                          (2, None, {self.bench: 2}))
 
-    def test_drop_snaps_from_outside_the_outline_and_settles_at_the_joint(self):
+    def test_grip_follows_the_pointer_and_only_a_close_alignment_snaps(self):
         parts = self.design.parts
         part = parts[0]
-        x, y = part.anchor
-        y = round(y + part.socket_mask.height / 2)
-        near = (x, y + SNAP_MARGIN // 2)
-        far = (x, y + SNAP_MARGIN + 1)
-        self.assertEqual(socket_at(near, parts)[0], 0)
-        self.assertGreater(socket_at(near, parts)[1], 0)
-        self.assertIsNone(socket_at(far, parts)[0])
-
         game = self.game
         game.state.bench_bones[self.bench] = 2
         game.state.carrying = None
         view = WorkbenchView.open(game, self.bench)
         view.fitted.update(range(1, len(parts)))
-        self.assertTrue(view.grab_part(pickup_point(view, 0)))
-        self.assertTrue(view.drop_part(near, 1))
+        cx, cy = pickup_point(view, 0)
+        source = next((cx + dx, cy + dy) for dx, dy in ((8, 0), (-8, 0), (0, 8), (0, -8))
+                      if view.pile_bone_at((cx + dx, cy + dy)) == 0)
+        self.assertTrue(view.grab_part(source))
+        self.assertNotEqual(view.held_center(source), source)
+        x, y = aligned_pointer(view, part)
+        tolerance = self.design.fit_tolerance
+        self.assertFalse(view.drop_part((x, y + tolerance + 1)))
+        self.assertTrue(view.grab_part(source))
+        self.assertTrue(view.drop_part((x, y + tolerance - 1), 1))
         snap = view.snaps[0]
-        self.assertNotEqual(snap.point, part.anchor)
-        self.assertEqual(snap.point, near)
+        self.assertAlmostEqual(snap.point[0], part.anchor[0])
+        self.assertAlmostEqual(snap.point[1], part.anchor[1] + tolerance - 1)
         self.assertEqual(snap.pose(part.anchor, 1 + SNAP_SECONDS + .01), (part.anchor, 0))
         self.assertFalse(view.can_confirm(game, 1 + SNAP_SECONDS / 2))
         self.assertTrue(view.can_confirm(game, 1 + SNAP_SECONDS))

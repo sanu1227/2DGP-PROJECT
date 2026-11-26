@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from functools import cache, cached_property
 from json import loads
-from math import cos, pi, sin, tau
+from math import cos, hypot, pi, sin, tau
 
 import pico2d.pico2d as p
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
@@ -28,6 +28,7 @@ ASSEMBLY_BACKDROPS = "workbench_v1/assembly_backdrops"
 SUMMON_SECONDS = .52
 SNAP_SECONDS = .18
 SNAP_MARGIN = 24
+FIT_TOLERANCES = {"stage_02": 17, "stage_03": 16, "stage_04": 15, "stage_05": 14, "stage_06": 13}
 GUARD_FOOT = (WIDTH // 2, 248.47)
 FLOOR_BONE_DEPTH = .58
 FLOOR_RINGS = tuple(
@@ -138,14 +139,17 @@ class PileBone:
     angle: float
     scale: float
 
-    def contains(self, part, point):
-        mask = part.alpha_mask
+    def grip_offset(self, point):
         cx, cy = self.center
         raised = (point[0], cy + (point[1] - cy) / FLOOR_BONE_DEPTH)
         x, y = rotate_about(raised, self.center, -self.angle)
-        scale = self.scale * part.image_scale
-        pixel_x = (x - cx) / scale + mask.width / 2
-        pixel_y = (cy - y) / scale + mask.height / 2
+        return (x - cx) / self.scale, (y - cy) / self.scale
+
+    def contains(self, part, point):
+        mask = part.alpha_mask
+        dx, dy = self.grip_offset(point)
+        pixel_x = dx / part.image_scale + mask.width / 2
+        pixel_y = -dy / part.image_scale + mask.height / 2
         return (0 <= pixel_x < mask.width and 0 <= pixel_y < mask.height
                 and mask.getpixel((int(pixel_x), int(pixel_y))) >= 64)
 
@@ -163,6 +167,7 @@ class AssemblyDesign:
     shield_center: tuple[float, float] | None = None
     solid_silhouette: bool = False
     bone_pile: tuple[PileBone, ...] = ()
+    fit_tolerance: int = SNAP_MARGIN
 
 
 def cut_fragments(art, regions, screen, scale, reserved):
@@ -251,12 +256,13 @@ def assembly_design(stage_id):
     indices = {part.tray.action: index for index, part in enumerate(parts)}
     pile = tuple(PileBone(indices[key], (x, y), angle, scale)
                  for key, (x, y, angle, scale) in layout.get("bone_pile", {}).items())
+    fit_tolerance = FIT_TOLERANCES[stage_id]
     if equipment:
         return AssemblyDesign(layout["title"], art, height, tuple(parts), feet, tuple(eyes), screen(equipment["blade_hand"]),
                               tuple(equipment["blade_pivot"]), screen(equipment["shield_center"]),
-                              solid_silhouette=solid_silhouette, bone_pile=pile)
+                              solid_silhouette=solid_silhouette, bone_pile=pile, fit_tolerance=fit_tolerance)
     return AssemblyDesign(layout["title"], art, height, tuple(parts), feet, tuple(eyes),
-                          solid_silhouette=solid_silhouette, bone_pile=pile)
+                          solid_silhouette=solid_silhouette, bone_pile=pile, fit_tolerance=fit_tolerance)
 
 
 def outline_distance_sq(point, loop):
@@ -273,13 +279,8 @@ def outline_distance_sq(point, loop):
     return 0 if inside else nearest
 
 
-def socket_at(point, parts, *, prefer_anchor=False):
+def socket_at(point, parts):
     x, y = point
-    if prefer_anchor:
-        distance, index = min(((x - part.anchor[0]) ** 2 + (y - part.anchor[1]) ** 2, index)
-                              for index, part in enumerate(parts))
-        if distance <= SNAP_MARGIN ** 2:
-            return index, distance
     distance, _, index = min(
         (part.distance_to_socket(point), (x - part.anchor[0]) ** 2 + (y - part.anchor[1]) ** 2, index)
         for index, part in enumerate(parts)
@@ -319,6 +320,7 @@ class WorkbenchView:
     snaps: dict[int, BoneSnap] = field(default_factory=dict)
     fitted_at: dict[int, float] = field(default_factory=dict)
     dragging: int | None = None
+    grip_offset: tuple[float, float] = (0, 0)
     missed_slot: bool = False
 
     @property
@@ -375,10 +377,16 @@ class WorkbenchView:
                           if self.part_available(index) and part.tray.contains(point)), None)
         if index is None:
             return False
+        if self.design.bone_pile:
+            bone = next(bone for bone in self.design.bone_pile if bone.index == index)
+            self.grip_offset = bone.grip_offset(point)
         self.select_part(index)
         self.pointer = point
         self.dragging = index
         return True
+
+    def held_center(self, point):
+        return point[0] - self.grip_offset[0], point[1] - self.grip_offset[1]
 
     def drop_part(self, point, now=0):
         index = self.dragging
@@ -387,9 +395,14 @@ class WorkbenchView:
             return None
         self.selected = index
         part = self.design.parts[index]
-        match, distance = socket_at(point, self.design.parts, prefer_anchor=bool(self.design.bone_pile))
-        if match == index:
-            position, angle = drag_pose(part, point, None if self.design.solid_silhouette else distance)
+        if self.design.bone_pile:
+            position, angle = self.held_center(point), 0
+            fits = hypot(position[0] - part.anchor[0], position[1] - part.anchor[1]) <= self.design.fit_tolerance
+        else:
+            match, distance = socket_at(point, self.design.parts)
+            fits = match == index
+            position, angle = drag_pose(part, point, distance if fits and not self.design.solid_silhouette else None)
+        if fits:
             self.snaps[index] = BoneSnap(now, position, angle)
             return self.fit_selected(now)
         if self.design.bone_pile:
@@ -599,9 +612,11 @@ def draw_assembly(view, session, now):
     draw_awake_eyes(session, now)
     if session.dragging is not None:
         part = parts[session.dragging]
-        snapped = match == session.dragging
-        point, angle = drag_pose(part, session.pointer, distance if snapped else None)
-        if not design.bone_pile:
+        if design.bone_pile:
+            point, angle = session.held_center(session.pointer), 0
+        else:
+            snapped = match == session.dragging
+            point, angle = drag_pose(part, session.pointer, distance if snapped else None)
             stroke_outline(part, TEAL if snapped else GOLD, 172, point, angle=angle)
         draw_part(view, part, point, angle=angle)
 
@@ -648,7 +663,7 @@ def draw_workbench_view(view, game, session):
     elif session.assembly_ready:
         hint = "뼈를 모두 끼웠어요. 병사 조합 버튼으로 완성하세요."
     elif design.solid_silhouette:
-        hint = ("뼈의 모양이 실루엣에 맞는 자리를 찾아보세요." if session.missed_slot else
+        hint = ("뼈의 윤곽을 실루엣에 조금 더 정확히 겹쳐 보세요." if session.missed_slot else
                 "바닥의 뼈를 집어 실루엣에 맞춰 끼워 보세요.")
     elif session.missed_slot:
         part = design.parts[session.selected]
