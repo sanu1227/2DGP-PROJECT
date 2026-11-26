@@ -607,6 +607,8 @@ class InspectionTarget:
 
 
 def room_inspection_target(game, look):
+    if look.turning:
+        return None
     if (port := game.conduit_at()) and port[1] == look.direction:
         return InspectionTarget("conduit", port[0], True, "E  황동관을 도면에 표시")
     if not game.state.active and (lever := aimed_wall_lever(game, room_camera(game, look))) is not None:

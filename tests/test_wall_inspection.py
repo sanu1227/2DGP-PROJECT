@@ -3,7 +3,7 @@
 import unittest
 
 from game.blueprint_rooms import blueprint_rooms
-from game.inspection_controls import HEADINGS, InspectionLook, RoomLook
+from game.inspection_controls import HEADINGS, ROOM_TURN_SECONDS, InspectionLook, RoomLook
 from game.inspection_view import Camera, NEAR, aimed_wall_lever, clip_near, room_camera, room_inspection_target, wall_lever_faces
 from game.levels import Wire, load_levels
 from game.model import Game
@@ -68,13 +68,33 @@ class WallInspectionTests(unittest.TestCase):
     def test_room_clicks_turn_exactly_one_quarter_from_the_same_cell(self):
         game = Game(blueprint_rooms(load_levels(), top_down=True)[3])
         look = RoomLook("up")
+        now = 0.
         for direction in ("right", "down", "left", "up"):
-            look.turn(1)
+            look.turn(1, now)
+            now += ROOM_TURN_SECONDS
+            look.advance(now)
             camera = room_camera(game, look)
             self.assertEqual(camera.yaw, HEADINGS[direction])
             self.assertEqual(camera.position, game.level.start)
-        look.turn(-1)
+        look.turn(-1, now)
+        look.advance(now + ROOM_TURN_SECONDS)
         self.assertEqual(look.direction, "left")
+
+    def test_room_turn_eases_and_keeps_each_queued_click(self):
+        look = RoomLook("up")
+        look.turn(1, 0.)
+        look.advance(ROOM_TURN_SECONDS / 4)
+        self.assertGreater(look.yaw, 0.)
+        self.assertLess(look.yaw, HEADINGS["right"] / 4)
+        look.turn(1, ROOM_TURN_SECONDS / 4)
+        look.advance(ROOM_TURN_SECONDS / 2)
+        self.assertAlmostEqual(look.yaw, HEADINGS["right"] / 2)
+        look.advance(ROOM_TURN_SECONDS)
+        self.assertTrue(look.turning)
+        self.assertEqual(look.yaw, HEADINGS["right"])
+        look.advance(2 * ROOM_TURN_SECONDS)
+        self.assertEqual(look.yaw, HEADINGS["down"])
+        self.assertFalse(look.turning)
 
     def test_prison_lever_is_only_usable_from_its_wall_in_first_person(self):
         level = blueprint_rooms(load_levels(), top_down=True)[3]

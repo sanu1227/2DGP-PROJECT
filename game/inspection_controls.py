@@ -1,11 +1,15 @@
 """제자리에서 둘러보는 점검 카메라와 배선관 발견 안내."""
 
+from collections import deque
 from math import exp, pi
+
+from game.worker_animation import smooth
 
 HEADINGS = {"up": 0.0, "right": pi / 2, "down": pi, "left": -pi / 2}
 TURN_RATE = 23.0
 AIM_WINDOW = .28
 CONFIRM_BUFFER = .24
+ROOM_TURN_SECONDS = .36
 
 
 def angle_delta(target, current):
@@ -66,12 +70,41 @@ class RoomLook:
     """탑다운에서 선 칸을 기준으로 네 방향을 점검한다."""
 
     def __init__(self, direction):
-        self.direction = direction
+        self.yaw = HEADINGS[direction]
+        self.turn_started = None
+        self.turn_from = self.turn_to = self.yaw
+        self.queued_turns = deque()
         self.pointer = None
+        self.pending_confirm = False
 
     @property
-    def yaw(self):
-        return HEADINGS[self.direction]
+    def direction(self):
+        return nearest_heading(self.yaw)
 
-    def turn(self, step):
-        self.direction = nearest_heading(self.yaw + step * pi / 2)
+    @property
+    def turning(self):
+        return self.turn_started is not None
+
+    def turn(self, step, now):
+        self.pending_confirm = False
+        if self.turning:
+            self.queued_turns.append(step)
+        else:
+            self.start_turn(step, now)
+
+    def start_turn(self, step, now):
+        self.turn_from = self.yaw
+        self.turn_to = self.yaw + step * pi / 2
+        self.turn_started = now
+
+    def advance(self, now):
+        while self.turning:
+            finished_at = self.turn_started + ROOM_TURN_SECONDS
+            if now < finished_at:
+                mix = smooth((now - self.turn_started) / ROOM_TURN_SECONDS)
+                self.yaw = self.turn_from + (self.turn_to - self.turn_from) * mix
+                return
+            self.yaw = HEADINGS[nearest_heading(self.turn_to)]
+            self.turn_started = None
+            if self.queued_turns:
+                self.start_turn(self.queued_turns.popleft(), finished_at)

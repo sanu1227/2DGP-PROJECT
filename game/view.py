@@ -1991,6 +1991,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             view.audio.play_ui("ui_back")
 
         def confirm_room_inspection():
+            if inspection_look.turning:
+                inspection_look.pending_confirm = True
+                return False
+            inspection_look.pending_confirm = False
             target = room_inspection_target(game, inspection_look)
             if target is None:
                 return False
@@ -2057,6 +2061,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 leave_trap_work(play_sound=False)
                 screen_changed = True
             events = p.get_events()
+            if isinstance(inspection_look, RoomLook):
+                inspection_look.advance(view.now())
             if trap_work is not None and trap_work.advance(view.now()):
                 confirm_trap_work()
             for event in events:
@@ -2232,7 +2238,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         else:
                             for button, step in TURN_BUTTONS:
                                 if button.contains(point):
-                                    inspection_look.turn(step)
+                                    if room_look:
+                                        inspection_look.turn(step, view.now())
+                                    else:
+                                        inspection_look.turn(step)
                                     break
                     elif event.type == p.SDL_KEYDOWN:
                         if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
@@ -2326,6 +2335,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             view.audio.play_ui("ui_error", cooldown=.25)
                         elif not game.state.cleared and not game.failed:
                             view.audio.play_ui("bump", cooldown=.24)
+            if (running and not screen_changed and trap_work is None and isinstance(inspection_look, RoomLook)
+                    and inspection_look.pending_confirm and not inspection_look.turning):
+                confirm_room_inspection()
             if (isinstance(inspection_look, InspectionLook) and inspection_look.pending_until is not None
                     and conduit_prompt(game, inspection_look.direction)[0]):
                 confirm_inspection(buffer=False)
