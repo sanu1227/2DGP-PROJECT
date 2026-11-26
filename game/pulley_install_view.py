@@ -27,16 +27,6 @@ PROJECTOR = Camera((0, 0), HEADINGS["up"], pitch=PITCH, focal=FOCAL_LENGTH)
 SLOT_AXLES = {"upper": (.02, 2.55, .92), "lower": (-.33, 1.98, .63), "wall": (.73, 2.58, .94)}
 SHELF_AXLES = {NARROW: (1.37, 2.19, .59), WIDE: (1.18, 1.27, .67)}
 SLOT_TURNS = {"upper": 1, "lower": 0, "wall": -1}
-MOUNT_HINTS = {
-    "upper": "이 고리가 움직이면 덮개 쪽 도르래의 줄을 당겨요.",
-    "lower": "두꺼운 사슬이 이 고리와 무거운 덮개를 이어 줘요.",
-    "wall": "벽에 볼트로 고정돼 있어요. 이 고리에서는 줄 방향만 바뀌어요.",
-}
-PULL_ISSUES = {
-    "missing_lid": "덮개에 이어진 사슬이 움직이지 않아요. 아래 고리를 살펴보세요.",
-    "missing_upper": "아래에는 도르래가 있지만 위에서 당겨 주는 연결이 비어 있어요.",
-    "blocked": "사슬은 팽팽해졌지만 덮개 쪽 도르래가 무게를 버티지 못해요.",
-}
 SHELF_TURNS = {NARROW: -1, WIDE: 1}
 TURN_ANGLE = pi / 4
 GRAB_SECONDS, TURN_SECONDS, SEAT_SECONDS = .16, .15, .24
@@ -108,7 +98,6 @@ class TrapInstallView:
     handle_grabbed_at: float = 0.
     handle_released_at: float | None = None
     handle_released_stroke: float = 0.
-    pull_notice: str | None = None
     latched_at: float | None = None
 
     def slot_of(self, part):
@@ -139,7 +128,6 @@ class TrapInstallView:
                 self.held_turn = SLOT_TURNS[slot] if slot else SHELF_TURNS[part]
                 self.turning_from = self.held_turn * TURN_ANGLE
                 self.misaligned = None
-                self.pull_notice = None
                 return True
         return False
 
@@ -237,7 +225,6 @@ class TrapInstallView:
         self.handle_start_y = point[1]
         self.handle_grabbed_at = now
         self.handle_released_at = None
-        self.pull_notice = None
         return True
 
     def handle_stroke(self, now):
@@ -262,10 +249,7 @@ class TrapInstallView:
         if stroke >= PULL_THRESHOLD:
             self.latched_at = now
             return True
-        if stroke > .025:
-            self.pull_notice = (self.load_issue() if stroke >= BLOCKED_STROKE else None) or "short"
-            return False
-        return None
+        return False if stroke > .025 else None
 
     def lift(self, now):
         stroke = self.handle_stroke(now)
@@ -458,30 +442,19 @@ def draw_trap_install_view(view, game, session):
     elif session.latched_at is not None:
         hint = "덮개 걸쇠가 물렸어요."
     elif session.handle_start_y is not None:
-        stroke = session.handle_stroke(now)
         if stroke >= PULL_THRESHOLD:
             hint = "끝까지 당겼어요. 손을 놓아 덮개를 고정하세요."
-        elif stroke >= BLOCKED_STROKE and session.load_issue() is not None:
-            hint = PULL_ISSUES[session.load_issue()]
         else:
             hint = "손잡이를 잡은 채 아래로 끝까지 당기세요."
-    elif focus is not None:
-        hint = MOUNT_HINTS[focus]
-    elif session.pull_notice in PULL_ISSUES:
-        hint = PULL_ISSUES[session.pull_notice]
-    elif session.pull_notice == "short":
-        hint = "중간에 손을 놓았어요. 손잡이를 아래로 더 당겨 보세요."
     elif selected is not None and session.fits_axis(selected):
         hint = "축 방향이 맞았어요. 클릭해서 끼우세요."
     elif session.held is not None:
         hint = ("축 방향이 달라요. Q/E로 돌려 맞추세요." if session.misaligned is not None else
                 "Q/E로 도르래를 돌리고, 클릭해서 끼우세요. 우클릭으로 내려놓을 수 있어요.")
-    elif session.ready_to_pull(now):
-        hint = "줄 손잡이를 마우스로 잡고 아래로 드래그하세요."
     elif len(session.placed) == len(PARTS):
-        hint = "도르래가 고리 안쪽으로 들어가고 있어요."
+        hint = "줄 손잡이를 마우스로 잡고 아래로 드래그하세요."
     else:
-        hint = "고리에 마우스를 올려 연결을 살펴보세요. 도르래는 오른쪽 작업대에서 집을 수 있어요."
+        hint = "오른쪽 작업대의 도르래를 클릭해서 집으세요."
     draw_work_frame(view, session, "함정 도르래 설치", hint)
 
 
@@ -540,9 +513,9 @@ def draw_rigging(session, axles, lid_eye, now, focus, stroke):
     guide = session.placed.get("wall")
     upper_active = upper is not None and upper != session.held
     lower_active = lower is not None and lower != session.held
-    traced_upper = focus == "upper" or (stroke > .03 and upper_active)
+    traced_upper = focus == "upper" or stroke > .03
     traced_lower = focus == "lower" or (stroke > .03 and upper_active and lower_active)
-    traced_wall = focus == "wall" or (stroke > .03 and guide is not None)
+    traced_wall = focus == "wall" or stroke > .03
     if upper_active:
         radius = RADII[upper]
         wrap_rope(axles["upper"], radius, (ux - radius, 3.02, BEAM_HEIGHT), fixed_left,
