@@ -8,14 +8,13 @@ from math import cos, hypot, pi, sin
 from PIL import Image, ImageDraw
 import pico2d.pico2d as p
 
-from game.field_art import ROOT
 from game.front_end import Button
 from game.inspection_controls import HEADINGS
 from game.inspection_view import Camera, EYE, FOCAL, HORIZON, TEAL, UV_QUAD, polygon, texture_regions
 from game.layout import HEIGHT, WIDTH
 from game.levels import Pos
 from game.pulley_hands import draw_arm, draw_arms
-from game.trap_work_view import SPRITES, draw_work_frame
+from game.trap_work_view import draw_work_frame
 from game.worker_animation import smooth
 
 
@@ -23,9 +22,9 @@ NARROW, WIDE = "narrow", "wide"
 PARTS = (NARROW, WIDE)
 SOLUTION = {"upper": NARROW, "lower": WIDE}
 RADII = {NARROW: .17, WIDE: .25, "fixed": .19}
-PITCH, FOCAL_LENGTH = -.37, FOCAL * .64
+PITCH, FOCAL_LENGTH = -.18, FOCAL * .64
 PROJECTOR = Camera((0, 0), HEADINGS["up"], pitch=PITCH, focal=FOCAL_LENGTH)
-SLOT_AXLES = {"upper": (.02, 2.55, 1.07), "lower": (-.33, 1.98, .72)}
+SLOT_AXLES = {"upper": (.02, 2.55, .92), "lower": (-.33, 1.98, .63)}
 SHELF_AXLES = {NARROW: (1.37, 2.19, .59), WIDE: (1.18, 1.27, .67)}
 SLOT_TURNS = {"upper": 1, "lower": 0}
 SHELF_TURNS = {NARROW: -1, WIDE: 1}
@@ -39,7 +38,7 @@ HANDLE_TRAVEL = .43
 PULL_THRESHOLD, BLOCKED_STROKE = .93, .46
 HANDLE_RETURN_SECONDS, LATCH_SECONDS = .28, .17
 SNAP_RADIUS = 58
-COVER_BOX = (34, 125, 222, 200)
+LID_ART = "workbench_v1/pulley_trap_lid.png"
 
 
 def camera_space(point):
@@ -252,12 +251,6 @@ class TrapInstallView:
                 and now >= self.latched_at + LATCH_SECONDS)
 
 
-@cache
-def lid_bitmap():
-    with Image.open(ROOT / SPRITES / "td_trap_installed.png") as image:
-        return image.convert("RGBA").crop(COVER_BOX)
-
-
 def raised(point, height):
     x, z, y = point
     return x, z, y + height
@@ -346,12 +339,13 @@ def draw_floor_trap(view, lift, stone):
 
     cover = (-.486, 1.425, .376, 2.604)
     lid_top = .025 + .38 * lift
-    lid = view.field_art.rgba_image("pulley_lid_face", lid_bitmap())
+    lid = view.field_art.image(LID_ART)
     if lift > .08:
         draw_box(cover, lid_top - .055, lid_top, (117, 97, 73))
     else:
         face(top_corners(cover, lid_top), (117, 97, 73))
-    face(top_corners((-.459, 1.455, .348, 2.576), lid_top + .002), (218, 203, 181), lid.texture)
+    draw_mapped_texture(lid.texture, (224, 210, 191),
+                        lambda u, v: (-.483 + .858 * u, 2.600 - 1.171 * v, lid_top + .002))
     return -.33, 1.98, lid_top + .036
 
 
@@ -407,6 +401,8 @@ def draw_trap_install_view(view, game, session):
     if grip is not None:
         part, axle, yaw, separation, spin = grip
         contacts = grip_contacts(axle, RADII[part], yaw)
+        if part == NARROW:
+            contacts = None, contacts[1]
         depth = camera_space(axle)[2]
         draw_arms(view, contacts, depth, separation, gloves=False)
         draw_pulley(view, part, axle, yaw, spin)
@@ -479,9 +475,10 @@ def grip_contacts(axle, radius, yaw):
     x, z, _ = axle
     side = -.23 * max(-1., min(1., (x * sin(yaw) + z * cos(yaw)) / .4))
     turn = .19 * sin(2 * yaw)
-    contacts = (project(wheel_point(axle, yaw, radius * cos(angle), radius * sin(angle), side * radius))
-                for angle in (pi + .42 + turn, 2 * pi - .43 + turn))
-    left, right = sorted(contacts)
+    contacts = sorted(project(wheel_point(axle, yaw, radius * cos(angle), radius * sin(angle), offset * radius))
+                      for angle in (pi + .22 + turn, 2 * pi - .24 + turn)
+                      for offset in (side - .16, side + .16))
+    left, right = contacts[0], contacts[-1]
     # 옆면이 보일 때도 양손 높이가 갑자기 뒤바뀌지 않게 한다.
     gap = right[0] - left[0]
     center = (left[1] + right[1]) * .5
@@ -665,14 +662,22 @@ def draw_pulley(view, part, point, yaw, spin=0.):
 
 
 def draw_wheel_face(texture, point, yaw, spin, side, extent):
-    # 경사진 면을 나눠 그려 가까이 들었을 때도 원이 찌그러지지 않게 한다.
-    p.SDL_SetTextureScaleMode(texture, p.SDL_ScaleModeLinear)
     c, s = cos(spin), sin(spin)
-    shade = p.SDL_Color(253, 250, 241, 255)
+
+    def wheel_texel(u, v):
+        x, y = (2 * u - 1) * extent, (1 - 2 * v) * extent
+        return wheel_point(point, yaw, x * c - y * s, x * s + y * c, side)
+
+    draw_mapped_texture(texture, (253, 250, 241), wheel_texel)
+
+
+def draw_mapped_texture(texture, tint, world_point):
+    # 작은 면으로 나눠, 카메라에 비스듬한 판도 모서리 사이가 휘지 않게 그린다.
+    p.SDL_SetTextureScaleMode(texture, p.SDL_ScaleModeLinear)
+    shade = p.SDL_Color(*tint, 255)
     mesh = (p.SDL_Vertex * len(FACE_GRID))()
     for index, (u, v) in enumerate(FACE_GRID):
-        x, y = (2 * u - 1) * extent, (1 - 2 * v) * extent
-        sx, sy = project(wheel_point(point, yaw, x * c - y * s, x * s + y * c, side))
+        sx, sy = project(world_point(u, v))
         mesh[index] = p.SDL_Vertex(p.SDL_FPoint(sx, HEIGHT - 1 - sy), shade, p.SDL_FPoint(u, v))
     indices = face_mesh_indices()
     p.SDL_RenderGeometry(p.renderer, texture, mesh, len(mesh), indices, len(indices))

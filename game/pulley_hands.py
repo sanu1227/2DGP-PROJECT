@@ -6,27 +6,28 @@ from game.inspection_view import polygon
 from game.layout import WIDTH
 
 
-ARMS_ART = "workbench_v1/pulley_grip_arms.png"
-UPPER_ARM_LENGTH = 292.
-FOREARM_LENGTH = 218.
+ARMS_ART = "workbench_v1/pulley_grip_forearms.png"
+UPPER_ARM_LENGTH = 238.
+FOREARM_LENGTH = 180.
 # 같은 그림의 손목 경계에서 작업복과 장갑을 나눠 합성한다.
 ARMS = (
-    ((44, 58, 501, 1226), (404, 210), (254, 546), 233, WIDTH * .30),
-    ((753, 58, 1207, 1226), (850, 210), (996, 546), 1021, WIDTH * .70),
+    ((0, 0, 449, 812), (325, 184), (172, 578), 166, WIDTH * .21),
+    ((457, 0, 906, 812), (581, 184), (733, 578), 744, WIDTH * .79),
 )
 
 
 def draw_arms(view, contacts, depth, separation, *, gloves):
     for side, contact in enumerate(contacts):
-        draw_arm(view, side, contact, depth, separation, gloves=gloves)
+        if contact is not None:
+            draw_arm(view, side, contact, depth, separation, gloves=gloves)
 
 
 def arm_joints(wrist, shoulder, direction):
     """팔꿈치 위치를 고정된 위팔과 아래팔 길이로 구한다."""
     wx, wy = wrist
-    across = max(-344., min(344., (wx - shoulder) * .56))
+    across = max(-305., min(305., (wx - shoulder) * .53))
     straight = UPPER_ARM_LENGTH + FOREARM_LENGTH
-    reach = max(straight - 34., min(straight - 11., hypot(across, wy + 63.)))
+    reach = max(straight - 22., min(straight - 7., hypot(across, wy + 63.)))
     above = sqrt(reach * reach - across * across)
     root = wx - across, wy - above
     ahead = (UPPER_ARM_LENGTH ** 2 - FOREARM_LENGTH ** 2 + reach ** 2) / (2 * reach)
@@ -39,8 +40,8 @@ def arm_joints(wrist, shoulder, direction):
 def draw_arm(view, side, contact, depth, separation, *, gloves):
     art = view.field_art.image(ARMS_ART)
     width, height = art.w, art.h
-    scale = max(.185, min(.315, .50 / depth))
-    palm_width, palm_length = scale * 1.06, scale * .92
+    scale = max(.168, min(.282, .43 / depth))
+    palm_width, palm_length = scale * 1.08, scale * .94
     bounds, pinch, cuff, sleeve_center, shoulder = ARMS[side]
     left, top, right, bottom = bounds
     cuff_x, wrist_row = cuff
@@ -50,7 +51,7 @@ def draw_arm(view, side, contact, depth, separation, *, gloves):
     neutral_wrist = x + (cuff_x - pinch[0]) * palm_width, y + (pinch[1] - wrist_row) * palm_length
     _, guide_elbow = arm_joints(neutral_wrist, shoulder, direction)
     bend = atan2(neutral_wrist[0] - guide_elbow[0], neutral_wrist[1] - guide_elbow[1])
-    angle = max(-.67, min(.67, bend * .80 - direction * .14 * separation))
+    angle = max(-.71, min(.71, bend * .78 - direction * .11 * separation))
     c, s = cos(angle), sin(angle)
 
     def hand_position(px, py):
@@ -59,7 +60,8 @@ def draw_arm(view, side, contact, depth, separation, *, gloves):
         return x + c * across + s * along, y - s * across + c * along
 
     def draw(points, rows):
-        polygon(points, (246, 237, 222), art.texture,
+        tint = (246, 237, 222) if gloves else (222, 222, 214)
+        polygon(points, tint, art.texture,
                 region_uv((left, rows[0], right, rows[1]), width, height))
 
     wrist_left, wrist_right = hand_position(left, wrist_row), hand_position(right, wrist_row)
@@ -81,18 +83,18 @@ def draw_arm(view, side, contact, depth, separation, *, gloves):
                 (x + (right - sleeve_center) * dx, y + (right - sleeve_center) * dy))
 
     # 관절 주변만 둥글게 이어서 소매가 팔꿈치에서 꺾이지 않게 한다.
-    curve = 43.
-    start = sleeve_edge(elbow_x - upper_x * curve, elbow_y - upper_y * curve, upper_x, upper_y, scale * 1.43)
+    curve = 50.
+    start = sleeve_edge(elbow_x - upper_x * curve, elbow_y - upper_y * curve, upper_x, upper_y, scale * 1.30)
     middle = sleeve_edge(elbow_x + (fore_x - upper_x) * curve * .25,
                          elbow_y + (fore_y - upper_y) * curve * .25,
-                         upper_x + fore_x, upper_y + fore_y, scale * 1.45)
-    end = sleeve_edge(elbow_x + fore_x * curve, elbow_y + fore_y * curve, fore_x, fore_y, scale * 1.38)
+                         upper_x + fore_x, upper_y + fore_y, scale * 1.35)
+    end = sleeve_edge(elbow_x + fore_x * curve, elbow_y + fore_y * curve, fore_x, fore_y, scale * 1.28)
     # 카메라 쪽 소매 끝을 화면 밖으로 보내, 높이 들었을 때도 몸에서 이어져 보이게 한다.
     near_clip = max(0., (root_y + 22.) / max(.45, upper_y))
     root = sleeve_edge(root_x - upper_x * near_clip, root_y - upper_y * near_clip,
-                       0., 1., scale * 1.60)
+                       0., 1., scale * 1.48)
     edges = (root, start, middle, end, (wrist_left, wrist_right))
-    rows = (bottom, elbow_row + 51, elbow_row, elbow_row - 51, wrist_row)
+    rows = (bottom, elbow_row + 29, elbow_row, elbow_row - 29, wrist_row)
     for (low, high), (lower_row, upper_row) in zip(zip(edges, edges[1:]), zip(rows, rows[1:])):
         draw((low[0], low[1], high[1], high[0]), (upper_row, lower_row))
 
