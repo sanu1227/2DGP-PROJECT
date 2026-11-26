@@ -13,6 +13,7 @@ from game.themes import topdown_finishes
 
 
 _RING = tuple((cos(index * pi / 8), sin(index * pi / 8)) for index in range(16))
+_QUAD_TRIANGLES = (c_int * 6)(0, 1, 2, 0, 2, 3)
 LIGHT_SAMPLES_PER_CELL = 4
 EXTERIOR_PADDING_SAMPLES = 3 * LIGHT_SAMPLES_PER_CELL
 EXTERIOR_LIGHT_STRENGTH = .58
@@ -115,25 +116,69 @@ def doorway_floor(art, board, level, pos, materials):
         stone(materials.cap, start, end, .54, (196, 198, 194))
 
 
-def workshop_doorway(art, board, pos, materials):
-    """배선문 양끝을 석벽에 묻고 문 위로 이어지는 윗돌을 그린다."""
+def workshop_doorway(art, board, pos, materials, opening):
+    """왼쪽 통로에서 보이는 석조 개구부와 그 안의 철창을 그린다."""
     sx, sy = board.screen(pos)
     size = board.cell_size
-    # 양쪽 통로 바닥은 벽 안쪽에서도 드러나게 두고 문이 들어가는 홈만 어둡게 한다.
-    panel(art, materials.floor, sx - size * .36, sy - size * .36, size * .70, size * .72,
-          tint=(171, 166, 154))
-    panel(art, materials.face, sx - size * .23, sy - size * .36, size * .36, size * .72,
-          vertical=True, tint=(113, 117, 123))
-    p.draw_line(sx - size * .23, sy - size * .36, sx - size * .23, sy + size * .36, 55, 52, 48)
+    back, front = -.17, .24
+    south, north = -.80, .83
+    gap, lintel = .37, .73
 
-    for offset in (-.54, .36):
-        panel(art, materials.face, sx - size * .36, sy + size * offset, size * .73, size * .18)
+    def point(depth, along, height):
+        return sx + size * (depth - .33 * height), sy + size * (along + .23 * height)
 
-    # 한 줄짜리 윗돌을 양끝 벽에 물려서 열린 상태에서도 석벽의 높이가 읽히게 한다.
-    panel(art, materials.face, sx + size * .10, sy - size * .57, size * .12, size * 1.14,
-          vertical=True, tint=(141, 139, 137))
-    panel(art, materials.cap, sx + size * .20, sy - size * .57, size * .17, size * 1.14,
-          vertical=True)
+    def quad(corners, color, material=None, rows=(0, 1)):
+        texture = None
+        coords = ((0, 0), (1, 0), (1, 1), (0, 1))
+        if material:
+            atlas, (left, top, width, height) = art.region(material)
+            texture = atlas.texture
+            coords = tuple(((left + .5 + (width - 1) * u) / atlas.w,
+                            (top + .5 + (height - 1) * (rows[0] if v == 0 else rows[1])) / atlas.h)
+                           for u, v in coords)
+        mesh = (p.SDL_Vertex * 4)(*(
+            p.SDL_Vertex(p.SDL_FPoint(x, HEIGHT - y), p.SDL_Color(*color, 255), p.SDL_FPoint(*uv))
+            for (x, y), uv in zip((point(*corner) for corner in corners), coords, strict=True)))
+        p.SDL_RenderGeometry(p.renderer, texture, mesh, 4, _QUAD_TRIANGLES, 6)
+
+    def face(depth, start, end, low, high, color, material=None, rows=(0, 1)):
+        quad(((depth, start, high), (depth, end, high), (depth, end, low), (depth, start, low)),
+             color, material, rows)
+
+    # 문이 올라갔을 때도 안쪽 바닥과 양쪽 석재 단면이 이어져야 통로로 보인다.
+    radial_layer(sx, sy, size * .53, size * .48, (13, 12, 14), 140)
+    panel(art, materials.floor, sx + size * back, sy - size * gap,
+          size * (front - back), size * gap * 2, tint=(186, 177, 159))
+    radial_layer(sx + size * .23, sy, size * .30, size * .32, (211, 170, 118), 44)
+    for along, tint in ((-gap, (153, 148, 138)), (gap, (108, 109, 112))):
+        quad(((back, along, lintel), (front, along, lintel), (front, along, 0), (back, along, 0)),
+             tint, materials.face, (.32, .99))
+
+    # 철창은 문턱에서 들어 올려지고 윗돌 뒤에서 잘린다.
+    rail_depth = .145
+    for along in (-gap, gap):
+        face(rail_depth + .013, along - .022, along + .022, 0, lintel, (80, 74, 65))
+    if opening < 1:
+        rise = (lintel - .055) * opening
+        bottom = .055 + rise
+        for along in (-.30, -.20, -.10, 0, .10, .20, .30):
+            face(rail_depth, along - .017, along + .017, bottom, lintel, (67, 65, 62))
+            face(rail_depth + .006, along - .011, along, bottom, lintel, (172, 171, 158))
+        for rail, tint in ((bottom, (109, 102, 88)), (.33 + rise, (143, 123, 90))):
+            if rail < lintel:
+                face(rail_depth + .01, -gap + .022, gap - .022, rail, min(rail + .046, lintel), tint)
+
+    # 두 기둥과 들보를 석벽 안까지 연장하고 한 장의 윗면으로 맞물린다.
+    for start, end in ((south, -gap), (gap, north)):
+        face(front, start, end, 0, lintel, (179, 175, 167), materials.face, (.30, .98))
+    face(front, south, north, lintel, 1, (208, 202, 192), materials.face, (.17, .59))
+    quad(((back, south, 1), (back, north, 1), (front, north, 1), (front, south, 1)),
+         (217, 212, 201), materials.cap, (0, .39))
+    for joint in (-.58, -.20, .21, .61):
+        p.draw_line(*point(back, joint, 1), *point(front, joint, 1), 46, 43, 41, 158)
+        p.draw_line(*point(back, joint + .012, 1), *point(front, joint + .012, 1), 175, 163, 143, 100)
+    p.draw_line(*point(front, south, 1), *point(front, north, 1), 163, 148, 127, 176)
+    p.draw_line(*point(front, -gap, lintel), *point(front, gap, lintel), 30, 29, 28, 219)
 
 
 def wall_rim(art, board, pos, floors, materials, *, partition=False):
@@ -431,7 +476,7 @@ def draw_room_reveals(board, background, reveals, player):
         p.SDL_SetRenderDrawBlendMode(p.renderer, previous.value)
 
 
-def draw_terrain(art, board, level, materials, lights, background, now, recesses, *, section=None):
+def draw_terrain(art, board, level, materials, lights, background, now, recesses, gate_openings, *, section=None):
     size = board.cell_size
     tints, partitions = topdown_finishes(level.id)
     doorways = section.doorways if section else ()
@@ -477,7 +522,7 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
                         wall_recess(art, board, pos, recesses[pos], materials)
         for pos in level.gates.keys() & floors:
             if level.id == "stage_01":
-                workshop_doorway(art, board, pos, materials)
+                workshop_doorway(art, board, pos, materials, gate_openings[pos])
             else:
                 doorway_floor(art, board, level, pos, materials)
         spill = .18 if section else EXTERIOR_LIGHT_STRENGTH

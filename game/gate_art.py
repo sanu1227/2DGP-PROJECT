@@ -5,6 +5,9 @@ from dataclasses import dataclass
 from game.levels import DIRECTIONS
 
 
+WORKSHOP_GATE_SOCKET = (.09, .53)
+
+
 @dataclass(frozen=True)
 class GateArt:
     label: str

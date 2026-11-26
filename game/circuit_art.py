@@ -4,6 +4,7 @@ from math import cos, hypot, sin
 
 import pico2d.pico2d as p
 
+from game.gate_art import WORKSHOP_GATE_SOCKET
 from game.levels import DIRECTIONS
 from game.mechanics import wire_obstructions
 from game.play_effects import alpha_blend
@@ -98,11 +99,15 @@ class CircuitFeedback:
         level, state = game.level, game.state
         hinges = level.hinged_gates
         conduits = game.known_conduits & set(level.conduit_ports.values())
+        mounted_gates = level.paint_gates if level.id == "stage_01" else frozenset()
 
         def point(cell):
             x, y = board.screen(cell)
             if cell in conduits:
                 return x, y
+            if cell in mounted_gates:
+                dx, dy = WORKSHOP_GATE_SOCKET
+                return x + board.cell_size * dx, y + board.cell_size * dy
             if direction := hinges.get(cell):
                 dx, dy = DIRECTIONS[direction]
                 # 문짝에서 벗어나도록 단자를 문틀 쪽으로 옮긴다.
@@ -147,7 +152,8 @@ class CircuitFeedback:
                 if visible is not None and cell not in visible:
                     continue
                 opened = game.gate_status(cell) == "open"
-                socket(art, point(cell), size, "gate", TEAL if opened else AMBER, opened)
+                socket_size = round(size * .72) if cell in mounted_gates else size
+                socket(art, point(cell), socket_size, "gate", TEAL if opened else AMBER, opened)
 
     def draw_wire(self, wire, edge, color, live, obstructions, now, *, visible=None):
         began = self.connected_at.get(wire)
