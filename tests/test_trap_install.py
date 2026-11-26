@@ -28,7 +28,7 @@ class TrapInstallTests(unittest.TestCase):
                     self.assertAlmostEqual(dist(elbow, wrist), FOREARM_LENGTH)
 
     def test_work_view_replaces_installation_in_all_top_down_rooms(self):
-        levels = blueprint_rooms(load_levels(), top_down=True)
+        levels = blueprint_rooms(load_levels())
         self.assertTrue(all(level.traps and level.first_person_traps for level in levels))
         self.assertEqual([level.id for level in levels if level.first_person_levers], ["stage_01"])
         game = Game(levels[0])
@@ -153,7 +153,7 @@ class TrapInstallTests(unittest.TestCase):
         self.assertEqual({DEFAULT_LAYOUT.mount_at(pos) for pos in SLOTS.values()}, set(SLOTS))
 
     def test_each_layout_uses_its_own_pickup_mounts_and_handle(self):
-        levels = blueprint_rooms(load_levels(), top_down=True)
+        levels = blueprint_rooms(load_levels())
         work_views = [(level.id, TrapInstallView.open(level, trap)) for level in levels for trap in sorted(level.traps)]
         self.assertEqual(len({work.layout for _, work in work_views}), len(work_views))
         self.assertEqual(len(work_views), 9)

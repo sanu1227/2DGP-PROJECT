@@ -17,9 +17,8 @@ from game import view
 from game.levels import load_levels
 from game.mechanics import trace_magic
 from game.model import Game
-from game.receiver_feedback import ReceiverFeedback, RECEIVE_SECONDS
+from game.receiver_feedback import ReceiverFeedback
 from tests.smoke_gate_animation import save_frame
-from tests.smoke_placement import visible_item_pixel
 from tests.smoke_play_menu import key
 from tests.solutions import SOLUTIONS
 
@@ -90,7 +89,7 @@ def input_checks(level):
         if not powered or expected_progress == 1:
             assert not display.receiver_feedback.bursts, (frame, display.receiver_feedback.bursts)
         if frame == 2:
-            visible_item_pixel(display, game, (3, 5), 'mana_receiver')
+            assert display.pick_cell(game, *display.play_projection(game).screen((3, 5))) == (3, 5)
 
     with (patch.object(p, 'get_events', events), patch.object(p, 'update_canvas', check_frame),
           patch.object(view, 'perf_counter', side_effect=lambda: now),
@@ -127,7 +126,7 @@ def capture_rooms(levels):
                 with patch.object(view, 'perf_counter', return_value=now):
                     display.draw(game, index, len(levels))
                 for receiver in game.level.receivers:
-                    visible_item_pixel(display, game, receiver, 'mana_receiver')
+                    assert display.pick_cell(game, *display.play_projection(game).screen(receiver)) == receiver
                 save_frame(FOLDER / f'stage-{index + 1:02}-{name}.png')
     finally:
         if display:

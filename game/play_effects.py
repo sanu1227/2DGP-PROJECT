@@ -90,7 +90,7 @@ class ChuteFeedback:
                     if pos == outlet and not blocked and .06 < now - began < .30),
                    default=0)
 
-    def draw(self, board, now, *, top_down, visible=None):
+    def draw(self, board, now, *, visible=None):
         self.events = {inlet: event for inlet, event in self.events.items()
                        if now - event[1] < self.seconds}
         size = board.half_width
@@ -98,13 +98,12 @@ class ChuteFeedback:
             age = max(0, now - began)
             sx, sy = board.screen(inlet)
             tx, ty = board.screen(outlet)
-            hatch_y = sy if top_down else sy + size * .42
             show_inlet = visible is None or inlet in visible
             show_outlet = visible is None or outlet in visible
             if blocked:
                 opacity = 210 * (1 - age / self.seconds)
                 if show_inlet:
-                    self.shutter(sx, hatch_y, size, .18 * sin(min(1, age / .16) * pi), opacity)
+                    self.shutter(sx, sy, size, .18 * sin(min(1, age / .16) * pi), opacity)
                     ring(sx, sy + size * .13, size * (.22 + min(age, .09)), AMBER, opacity)
                 if show_outlet:
                     with alpha_blend():
@@ -112,7 +111,7 @@ class ChuteFeedback:
                             p.draw_line(tx - 6, ty - 6 * side, tx + 6, ty + 6 * side, *AMBER, round(opacity))
             elif age < self.arrival and show_inlet:
                 progress = age / self.arrival
-                self.shutter(sx, hatch_y, size, sin(pi * progress), 190)
+                self.shutter(sx, sy, size, sin(pi * progress), 190)
                 ring(sx, sy + size * .17, size * (.25 + .14 * progress), TEAL, 190 * (1 - progress))
             elif age >= self.arrival and show_outlet:
                 progress = (age - self.arrival) / (self.seconds - self.arrival)
@@ -129,7 +128,7 @@ class ChuteFeedback:
                 p.draw_line(left, y + 2, right, y + 2, 194, 173, 129, round(opacity))
 
 
-def beam_contacts(board, contacts, now, *, height=0):
+def beam_contacts(board, contacts, now):
     if not contacts:
         return
     with alpha_blend():
@@ -138,7 +137,6 @@ def beam_contacts(board, contacts, now, *, height=0):
             x, y = board.screen(end)
             length = max(1, hypot(x - sx, y - sy))
             nx, ny = (y - sy) / length, (sx - x) / length
-            y += height
             strength = .65 + .35 * sin(now * 18) ** 2
             p.draw_circle(x, y, 4, *VIOLET, round(115 * strength), filled=True)
             p.draw_line(x - nx * 6, y - ny * 6, x + nx * 6, y + ny * 6, *VIOLET, round(205 * strength))

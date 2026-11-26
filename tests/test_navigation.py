@@ -7,7 +7,7 @@ import unittest
 from game.layout import BOARD_BOTTOM, BOARD_TOP, TUTORIAL_PANEL, WIDTH
 from game.levels import load_levels
 from game.model import Game
-from game.navigation import IsoBoard, TopDownBoard, find_path
+from game.navigation import TopDownBoard, find_path
 from tests.test_devices import load_stage, plate_stage
 from tests.test_game import make_level
 
@@ -25,22 +25,6 @@ class NavigationTests(unittest.TestCase):
                 self.assertIsNone(board.pick(*board.screen((-.51, 0))))
                 self.assertIsNone(board.pick(*board.screen((0, height - .49))))
                 self.assertEqual(board.pick(*board.screen((.51, .49))), (1, 0))
-
-    def test_isometric_pick_roundtrip_and_outer_boundaries_for_supported_sizes(self):
-        for width in range(6, 13):
-            for height in range(6, 13):
-                with self.subTest(size=(width, height)):
-                    board = IsoBoard(width, height)
-                    for y in range(height):
-                        for x in range(width):
-                            self.assertEqual(board.pick(*board.screen((x, y))), (x, y))
-                    self.assertEqual(board.pick(*board.screen((-0.49, 0))), (0, 0))
-                    self.assertEqual(board.pick(*board.screen((width - 0.51, height - 1))), (width - 1, height - 1))
-                    for outside in ((-0.51, 0), (width - 0.49, 0),
-                                    (0, -0.51), (0, height - 0.49)):
-                        self.assertIsNone(board.pick(*board.screen(outside)))
-                    self.assertEqual(board.pick(*board.screen((2.49, 3.49))), (2, 3))
-                    self.assertEqual(board.pick(*board.screen((2.51, 3.49))), (3, 3))
 
     def test_topdown_fit_enlarges_the_floor_and_keeps_playable_tiles_in_view(self):
         for level in load_levels():

@@ -12,45 +12,6 @@ from game.model import Game
 
 
 @dataclass(frozen=True)
-class IsoBoard:
-    width: int
-    height: int
-
-    @property
-    def half_width(self) -> int:
-        # 작은 방은 더 크게 표시하되 2:1 시점과 높은 뒤쪽 벽의 여백을 유지한다.
-        return min(int((WIDTH - 80) / (self.width + self.height)),
-                   int((BOARD_TOP - BOARD_BOTTOM) / ((self.width + self.height) / 2 + 2.2)))
-
-    @property
-    def half_height(self) -> float:
-        return self.half_width / 2
-
-    @property
-    def origin(self) -> tuple[float, float]:
-        # 6×6 입문방은 한 칸 오른쪽에 두어 왼쪽 튜토리얼 패널과 벽을 분리한다.
-        tutorial_offset = self.half_width if (self.width, self.height) == (6, 6) else 0
-        return (WIDTH / 2 + tutorial_offset - (self.width - self.height) * self.half_width / 2,
-                (BOARD_BOTTOM + BOARD_TOP) / 2 + (self.width + self.height - 2) * self.half_height / 2
-                - 116 * self.half_width / 112)
-
-    def screen(self, pos: tuple[float, float]) -> tuple[float, float]:
-        x, y = pos
-        ox, oy = self.origin
-        return ox + (x - y) * self.half_width, oy - (x + y) * self.half_height
-
-    def pick(self, sx: float, sy: float) -> Pos | None:
-        """마름모 바닥의 칸을 선택한다. 칸 경계는 +0.5 후 내림으로 통일한다."""
-        ox, oy = self.origin
-        u = (sx - ox) / self.half_width
-        v = (oy - sy) / self.half_height
-        x, y = floor((u + v) / 2 + 0.5), floor((v - u) / 2 + 0.5)
-        if 0 <= x < self.width and 0 <= y < self.height:
-            return x, y
-        return None
-
-
-@dataclass(frozen=True)
 class TopDownBoard:
     """화면 위에서부터 읽는 정사각 격자. 중심 좌표와 클릭이 같은 경계를 쓴다."""
 

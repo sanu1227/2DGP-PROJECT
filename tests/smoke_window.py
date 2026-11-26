@@ -4,7 +4,6 @@
 실물 키보드나 자동화 도구의 운영체제 입력 전달까지 검증하지는 않는다.
 """
 
-import argparse
 from collections import deque
 import ctypes
 from unittest.mock import patch
@@ -18,9 +17,6 @@ from tests.test_game import SOLUTIONS
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--top-down", action="store_true", help="탑다운 화면으로 검사")
-    args = parser.parse_args()
     levels = load_levels()
     games = []
     displays = []
@@ -151,7 +147,7 @@ def main():
             patch.object(view, "Game", ObservedGame), patch.object(view, "FrontEnd", ObservedFrontEnd), \
             patch.object(p, "get_events", scripted_events), \
             patch.object(view.View, "__init__", initialize):
-        view.run(levels, show_title=False, top_down=args.top_down)
+        view.run(levels, show_title=False)
     assert not steps
     assert len(games) == 2 * len(levels) + 1
     print(f"Native SDL smoke OK: {len(levels)} clears, coordinates/F2, room shortcuts, midpoint comic to room 5, ending, Z/Backspace ignored, restart, window close.")

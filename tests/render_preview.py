@@ -17,7 +17,6 @@ def main():
     parser.add_argument("--steps", type=int, default=0, help="정답의 처음 N개 행동 적용 (-1: 완료)")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--hide-coordinates", action="store_true", help="F2 좌표를 숨긴 게임 화면 저장")
-    parser.add_argument("--top-down", action="store_true", help="기본 탑다운 화면으로 저장")
     args = parser.parse_args()
     levels = load_levels()
     if not 1 <= args.stage <= len(levels):
@@ -33,7 +32,6 @@ def main():
     view = None
     try:
         view = View()
-        view.top_down = args.top_down
         if args.hide_coordinates:
             view.show_coordinates = False
         view.draw(game, args.stage - 1, len(levels))

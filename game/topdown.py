@@ -30,7 +30,6 @@ GOLD = (231, 190, 108)
 RED = (232, 119, 105)
 VIOLET = (184, 103, 242)
 ITEMS = {"part": "part", "bone": "bone", "soldier": "soldier_carried"}
-FACINGS = {"ne": "up", "se": "right", "sw": "down", "nw": "left"}
 SOURCE_ANGLES = {"up": 0, "right": -pi / 2, "down": pi, "left": pi / 2}
 DECOR = {
     "forge_anvil": "anvil", "crypt_sarcophagus": "sarcophagus", "crypt_candles": "candles",
@@ -386,15 +385,11 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
                 opacity = max(opacity, .74)
             device_opacity[pos] = opacity
     view.hit_regions.clear()
-    view.hit_masks.clear()
-    view.gate_hit_masks.clear()
-    view.gate_inlets.clear()
-    view.plate_hit_masks.clear()
     view.action_badge_bounds = None
 
     background = room_background(scene)
     materials = materials_for(stage)
-    relief_cell = scene.get("topdown_wall_relief", scene.get("wall_relief")) if scene else None
+    relief_cell = scene.get("wall_relief") if scene else None
     draw_terrain(art, board, level, materials, lights, background, now, recesses, section=section,
                  relief_cell=tuple(relief_cell) if relief_cell else None,
                  draw_relief=partial(view.field_art.wall_relief, stage) if relief_cell else None)
@@ -421,7 +416,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         gust = view.device_reactions.gust(pos, now)
         sway = view.room_atmosphere.banner(now, gust) if sprite == "treasure_banner" else 0
         art.draw(sprites.get(sprite, sprite), x + prop_size * .45 * sin(sway), y, prop_size, angle=sway)
-        view.room_atmosphere.draw(sprite, x, y, prop_size, now, top_down=True, gust=gust)
+        view.room_atmosphere.draw(sprite, x, y, prop_size, now, gust=gust)
 
     visible = section.floor if section else None
     view.room_debris.draw(board, now, visible=visible)
@@ -524,7 +519,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     for pos, (position, height) in rubble.items():
         sx, sy = board.screen(position)
         view.draw_rubble_scrape(board, pos, position, now)
-        art.draw(sprites.get("rubble", "rubble"), sx, sy + min(height, 24) * size / 256,
+        art.draw(sprites.get("rubble", "rubble"), sx, sy + min(height, 24 / 256) * size,
                  size * .74, outline=outline_strength(None, emphasized=pos == hovered))
 
     px, py = board.screen(player)
@@ -532,14 +527,14 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     view.draw_foot_contact(board, now)
     dx, dy = view.worker_foot_offset(board, now)
     px, py = px + dx, py + dy
-    facing = FACINGS[view.facing]
+    facing = view.facing
     body_size = size * .75
     tired = view.fatigue(game)
     feet = px, py - body_size / 2
     paper = None
     if blueprint_gesture is not None:
         facing = "down"
-        pose, bounds, opacity = blueprint_pose(blueprint_gesture, body_size, feet, top_down=True)
+        pose, bounds, opacity = blueprint_pose(blueprint_gesture, body_size, feet)
         paper = bounds, opacity
     else:
         pose = view.character_pose(game, board, feet, now, body_size)
@@ -563,7 +558,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
 
     if facing == "up":
         draw_item()
-    for part, dx, dy, rows in pose.layers(True):
+    for part, dx, dy, rows in pose.layers():
         art.draw(f"worker_{facing}_{part}", px + dx, center_y + dy, body_size, height_scale=pose.height, rows=rows)
     if facing != "up":
         draw_item()
@@ -582,7 +577,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         view.place_action_badge(game, badge_x, head, now)
     view.worker_effort((px - size * .3, py - size * .27, px + size * .3, head), tired, now)
 
-    view.chute_feedback.draw(board, now, top_down=True, visible=visible)
+    view.chute_feedback.draw(board, now, visible=visible)
     view.work_feedback.draw(board, now, visible=visible)
     draw_echo_turn(game, board, view.echo_motion, now, visible=visible)
     draw_beams(board, beam_segments, section.doorways if section else ())

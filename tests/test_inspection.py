@@ -114,7 +114,6 @@ class InspectionTests(TestCase):
         self.levels = load_levels()
         self.view = View.__new__(View)
         self.view.inspected = None
-        self.view.top_down = True
         self.view.text = Mock()
         self.view.text_width = Mock(return_value=78)
         self.view.centered = Mock()

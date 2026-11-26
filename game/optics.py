@@ -6,19 +6,15 @@ from game.levels import DIRECTIONS
 from game.magic import mirror_output
 from game.mechanics import beam_obstacles, mirror_cells
 
-MAGIC_BEAM_HEIGHT = 70
 MIRROR_HALF_SPAN = .36
 MIRROR_HALF_DEPTH = .027
 RUBBLE_HALF_WIDTH = .38
-SOURCE_REACH = {'right': 74 / 112, 'down': 74 / 112, 'up': 58 / 112, 'left': 58 / 112}
-TOPDOWN_SOURCE_REACH = .275
+SOURCE_REACH = .275
 
 
-def source_origin(pos, direction, reach=None):
+def source_origin(pos, direction):
     delta = DIRECTIONS[direction]
-    if reach is None:
-        reach = SOURCE_REACH[direction]
-    return tuple(pos[i] + delta[i] * reach for i in (0, 1))
+    return tuple(pos[i] + delta[i] * SOURCE_REACH for i in (0, 1))
 
 
 def box_hit(origin, direction, left, bottom, right, top):
@@ -45,8 +41,7 @@ def device_hit(origin, direction, center):
     return distance if distance > 1e-6 else None
 
 
-def trace_display_magic(level, state, rotations, *, mirrors=None, rubble=None, source_reach=None,
-                        rubble_contacts=None):
+def trace_display_magic(level, state, rotations, *, mirrors=None, rubble=None, rubble_contacts=None):
     """발사구에서 광선을 쏴 가장 가까운 장치로 보낸다. 최대 64번 방향을 바꾼다."""
     segments, powered = [], set()
     rubble = state.rubble if rubble is None else rubble
@@ -55,7 +50,7 @@ def trace_display_magic(level, state, rotations, *, mirrors=None, rubble=None, s
     if mirrors is None:
         mirrors = {pos: pos for pos in mirror_cells(level, state)}
     for source, name in level.sources.items():
-        origin, direction = source_origin(source, name, source_reach), DIRECTIONS[name]
+        origin, direction = source_origin(source, name), DIRECTIONS[name]
         if not (-.5 <= origin[0] <= level.width - .5 and -.5 <= origin[1] <= level.height - .5):
             continue
         seen = set()

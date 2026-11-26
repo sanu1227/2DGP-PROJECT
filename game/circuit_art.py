@@ -6,7 +6,6 @@ import pico2d.pico2d as p
 
 from game.levels import DIRECTIONS
 from game.mechanics import wire_obstructions
-from game.navigation import TopDownBoard
 from game.play_effects import alpha_blend
 
 
@@ -97,7 +96,7 @@ class CircuitFeedback:
 
     def draw(self, game, board, art, now, *, visible=None):
         level, state = game.level, game.state
-        hinges = level.hinged_gates if isinstance(board, TopDownBoard) else {}
+        hinges = level.hinged_gates
         conduits = game.known_conduits & set(level.conduit_ports.values())
 
         def point(cell):

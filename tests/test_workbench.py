@@ -48,7 +48,7 @@ def aligned_pointer(session, part):
 
 class FirstPersonWorkbenchTests(unittest.TestCase):
     def setUp(self):
-        self.game = Game(blueprint_rooms(load_levels(), top_down=True)[1])
+        self.game = Game(blueprint_rooms(load_levels())[1])
         self.game.state.player = (3, 5)
         self.game.state.carrying = "bone"
         self.bench = (4, 5)
@@ -97,7 +97,7 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
 
     def test_every_assembly_stage_and_part_has_an_image(self):
         guards = set()
-        for level in blueprint_rooms(load_levels(), top_down=True):
+        for level in blueprint_rooms(load_levels()):
             if not level.first_person_assembly:
                 continue
             with self.subTest(level=level.id):
@@ -116,7 +116,7 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
                 self.assertTrue(session.assembly_ready)
 
     def test_every_assembly_has_its_own_fragment_count(self):
-        levels = blueprint_rooms(load_levels(), top_down=True)
+        levels = blueprint_rooms(load_levels())
         stages = {level.id: assembly_design(level.id) for level in levels if level.first_person_assembly}
         self.assertEqual({key: len(design.parts) for key, design in stages.items()}, PART_COUNTS)
         for stage, design in stages.items():

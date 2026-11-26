@@ -4,11 +4,12 @@ import unittest
 
 from game.blueprint_rooms import blueprint_rooms
 from game.gate_art import gate_axis, gate_jambs
-from game.inspection_controls import HEADINGS, ROOM_TURN_SECONDS, InspectionLook, RoomLook
+from game.inspection_controls import HEADINGS, ROOM_TURN_SECONDS, RoomLook
 from game.inspection_view import Camera, NEAR, aimed_wall_lever, clip_near, room_camera, room_inspection_target, wall_lever_faces
 from game.levels import Wire, load_levels
 from game.model import Game
 from game.topdown import device_entries
+from game.tutorial import device_lessons
 from game.wall_lever import rotating_handle
 from tests.test_blueprint import WIRING_TURNS, blueprint_actions
 
@@ -42,35 +43,6 @@ class WallInspectionTests(unittest.TestCase):
                     self.assertLess(inner_left, 0)
                     self.assertGreater(inner_right, 0)
 
-    def test_smooth_turn_and_buffer_use_time_not_frame_count(self):
-        steady = InspectionLook("up", 0)
-        quick = InspectionLook("up", 0)
-        for look in (steady, quick):
-            look.turn(1)
-            look.buffer_confirm(0)
-        for time in (.02, .04, .06, .08, .10):
-            steady.advance(time)
-        quick.advance(.10)
-        self.assertAlmostEqual(steady.yaw, quick.yaw)
-        self.assertEqual(quick.direction, "right")
-        self.assertIsNotNone(quick.pending_until)
-        quick.advance(.25)
-        self.assertIsNone(quick.pending_until)
-
-    def test_quarter_turns_wrap_and_keep_the_chosen_rotation_direction(self):
-        look = InspectionLook("up", 0)
-        for heading in ("right", "down", "left"):
-            look.turn(1)
-            self.assertEqual(look.target_direction, heading)
-        self.assertIsNone(look.direction)
-        look.advance(.02)
-        self.assertGreater(look.yaw, HEADINGS["up"])
-        look.advance(.40)
-        self.assertEqual(look.direction, "left")
-        look.turn(-1)
-        look.advance(.80)
-        self.assertEqual(look.direction, "down")
-
     def test_near_plane_interpolates_texture_coordinates_at_the_cut(self):
         points = [(0, 0, 0, 0, 0), (2, 0, 2 * NEAR, 1, 0), (2, 2, 2 * NEAR, 1, 1)]
         clipped = clip_near(points)
@@ -78,7 +50,7 @@ class WallInspectionTests(unittest.TestCase):
         self.assertEqual(clipped[-1], (1, 1, NEAR, .5, .5))
 
     def test_room_clicks_turn_exactly_one_quarter_from_the_same_cell(self):
-        game = Game(blueprint_rooms(load_levels(), top_down=True)[3])
+        game = Game(blueprint_rooms(load_levels())[3])
         look = RoomLook("up")
         now = 0.
         for direction in ("right", "down", "left", "up"):
@@ -109,7 +81,7 @@ class WallInspectionTests(unittest.TestCase):
         self.assertFalse(look.turning)
 
     def test_prison_lever_is_only_usable_from_its_wall_in_first_person(self):
-        level = blueprint_rooms(load_levels(), top_down=True)[3]
+        level = blueprint_rooms(load_levels())[3]
         lever, wall = next(iter(level.wall_levers.items()))
         self.assertIn(wall, level.walls)
         self.assertNotIn(lever, device_entries(Game(level), dict.fromkeys(level.gates, "closed"), set(), False))
@@ -134,7 +106,7 @@ class WallInspectionTests(unittest.TestCase):
         self.assertTrue(game.state.active)
 
     def test_wall_lever_has_depth_and_rotates_around_fixed_axle(self):
-        level = blueprint_rooms(load_levels(), top_down=True)[3]
+        level = blueprint_rooms(load_levels())[3]
         lever, wall = next(iter(level.wall_levers.items()))
         camera = Camera((3, 10), HEADINGS["right"])
         faces = tuple(wall_lever_faces(camera, lever, wall))
@@ -148,7 +120,7 @@ class WallInspectionTests(unittest.TestCase):
         self.assertEqual(idle[-18:], pulled[-18:])
 
     def test_inspection_devices_keep_their_existing_cells_and_require_facing(self):
-        levels = blueprint_rooms(load_levels(), top_down=True)
+        levels = blueprint_rooms(load_levels())
         self.assertTrue(all(level.has_inspection_devices for level in levels))
         for level in levels:
             with self.subTest(room=level.id):
@@ -180,9 +152,15 @@ class WallInspectionTests(unittest.TestCase):
         self.assertIsNone(room_inspection_target(game, RoomLook("down")))
 
     def test_campaign_rooms_clear_with_their_real_wires_and_devices(self):
-        for level in blueprint_rooms(load_levels(), top_down=True):
+        for level in blueprint_rooms(load_levels()):
             with self.subTest(room=level.id):
                 game = Game(level)
+                self.assertIsNone(level.action_limit)
+                self.assertTrue(level.paint_plates and level.paint_gates)
+                self.assertTrue(any(lesson.kind == "routed_wiring" for lesson in device_lessons(level)))
+                if level.id == "stage_02":
+                    for action in ("down", "up") * 22:
+                        self.assertTrue(game.act(action), game.message)
                 for turn, action in enumerate(blueprint_actions(level.id), 1):
                     if level.wiring_required_for_exit and (port := game.conduit_at()):
                         self.assertTrue(game.discover_conduit(port[1]))
@@ -192,7 +170,12 @@ class WallInspectionTests(unittest.TestCase):
                     if routes:
                         wires = tuple(Wire(path) for path in routes)
                         if wires != game.state.wires:
+                            before = game.state
                             self.assertTrue(game.apply_wiring(wires), (turn, game.message))
+                            self.assertEqual(game.state.moves, before.moves)
+                            self.assertEqual(game.state.wires, wires)
+                            self.assertEqual(game.state.replay_workers, before.replay_workers)
+                            self.assertEqual(game.state.echo, before.echo)
                     for step in (action, *TRAP_STATION_DETOURS.get((level.id, turn), ())):
                         if level.id == "stage_04" and turn == 83:
                             self.assertEqual(step, "interact")

@@ -54,8 +54,8 @@ class FieldArt:
             if opacity != 1:
                 image.opacify(1)
 
-    def wall_relief(self, stage, x, y, width, height, *, shear=0, tint=(255, 255, 255)):
-        """부조를 벽면의 평면에 맞춰 그린다. 사선 화면에서는 양쪽 끝의 높이가 다르다."""
+    def wall_relief(self, stage, x, y, width, height, *, tint=(255, 255, 255)):
+        """부조를 벽면에 맞춰 잘라 그린다."""
         atlas = self.image("fieldwork_v1/wall_reliefs.png")
         row, column = divmod(stage - 1, 4)
         u, v = column / 4, row / 2
@@ -63,10 +63,10 @@ class FieldArt:
         top, bottom = HEIGHT - y - height / 2, HEIGHT - y + height / 2
         shade = p.SDL_Color(*tint, 255)
         vertices = (p.SDL_Vertex * 4)(
-            p.SDL_Vertex(p.SDL_FPoint(left, top - shear), shade, p.SDL_FPoint(u, v)),
-            p.SDL_Vertex(p.SDL_FPoint(right, top + shear), shade, p.SDL_FPoint(u + .25, v)),
-            p.SDL_Vertex(p.SDL_FPoint(right, bottom + shear), shade, p.SDL_FPoint(u + .25, v + .5)),
-            p.SDL_Vertex(p.SDL_FPoint(left, bottom - shear), shade, p.SDL_FPoint(u, v + .5)),
+            p.SDL_Vertex(p.SDL_FPoint(left, top), shade, p.SDL_FPoint(u, v)),
+            p.SDL_Vertex(p.SDL_FPoint(right, top), shade, p.SDL_FPoint(u + .25, v)),
+            p.SDL_Vertex(p.SDL_FPoint(right, bottom), shade, p.SDL_FPoint(u + .25, v + .5)),
+            p.SDL_Vertex(p.SDL_FPoint(left, bottom), shade, p.SDL_FPoint(u, v + .5)),
         )
         p.SDL_RenderGeometry(p.renderer, atlas.texture, vertices, len(vertices),
                              RELIEF_TRIANGLES, len(RELIEF_TRIANGLES))

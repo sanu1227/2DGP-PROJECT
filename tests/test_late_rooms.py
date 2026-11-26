@@ -1,16 +1,12 @@
 """보물창고의 추 재사용과 왕좌실의 최종 봉쇄 순서를 검사한다."""
 
 from copy import deepcopy
-import json
-from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
 from game.device_links import device_links
 from game.levels import load_levels
 from game.model import Game
-from game.navigation import IsoBoard
-from game.themes import scene_for, themed_floor
 from game.worker_view import draw_worker_status
 from tests.solutions import SOLUTIONS
 
@@ -149,44 +145,28 @@ class LateRoomTests(unittest.TestCase):
         def hud():
             view = Mock()
             with (patch("game.worker_view.p.draw_rectangle"),
-                  patch("game.worker_view.draw_direction_arrow") as arrow):
+                  patch("game.worker_view.draw_direction_arrow") as arrow,
+                  patch("game.worker_view.draw_link_mark") as marks):
                 self.assertTrue(draw_worker_status(view, game, "", (0, 0, 0)))
             directions = [call.args[2] for call in arrow.call_args_list]
             labels = {call.args[2] for calls in (view.text, view.centered) for call in calls.call_args_list}
-            return directions, labels
+            links = [call.args[2] for call in marks.call_args_list]
+            return directions, labels, links
 
         self.play(game, *route[9:12])
-        directions, labels = hud()
+        directions, labels, _ = hud()
         self.assertEqual(directions, ["down", "down", "right"])
         self.assertIn("발걸음 기록 3/4", labels)
 
         self.play(game, route[12])
-        directions, labels = hud()
+        directions, labels, links = hud()
         self.assertEqual(directions, ["down", "down", "right", "right"])
-        self.assertTrue({"인부 재생 0/4", "J1 닫힘"} <= labels)
+        self.assertTrue({"인부 재생 0/4", "닫힘"} <= labels)
+        self.assertEqual({link.cells[-1] for link in links}, set(level.echo_links[game.state.echo.origin][0]))
         self.play(game, *route[13:17])
-        self.assertTrue({"재생 완료 4/4", "J1 통과"} <= hud()[1])
+        self.assertTrue({"재생 완료 4/4", "통과"} <= hud()[1])
         self.assertTrue(game.undo())
-        self.assertTrue({"인부 재생 3/4", "J1 닫힘"} <= hud()[1])
-
-    def test_new_themes_and_twelve_cell_boards_resolve_real_assets(self):
-        root = Path(__file__).resolve().parents[1]
-        for level in load_levels()[6:]:
-            scene = scene_for(level)
-            pack = scene["packs"][0]
-            manifest = json.loads((root / "assets/map_pack_v1" / pack / "manifest.json").read_text(encoding="utf-8"))
-            validation = json.loads((root / "assets/map_pack_v1" / pack / "validation.json").read_text(encoding="utf-8"))
-            self.assertEqual(validation["count"], 16)
-            self.assertTrue(validation["source_cells_unclipped"] and validation["output_padding"])
-            for decoration in scene["decorations"]:
-                self.assertIn(decoration["sprite"], manifest["sprites"])
-            projection = IsoBoard(level.width, level.height)
-            for y in range(level.height):
-                for x in range(level.width):
-                    pos = (x, y)
-                    self.assertEqual(projection.pick(*projection.screen(pos)), pos)
-                    self.assertIn(themed_floor(scene, pos)[0], manifest["sprites"])
-
+        self.assertTrue({"인부 재생 3/4", "닫힘"} <= hud()[1])
 
 if __name__ == "__main__":
     unittest.main()

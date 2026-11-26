@@ -69,30 +69,15 @@ def catalog_buttons():
 
 
 def picture(view, name, x, y, width=160, height=126):
-    if view.top_down:
-        if name in ("gate_open", "gate_closed"):
-            view.topdown_art.draw_gate(x, y, min(width, height), float(name == "gate_open"))
-            return
-        sprite = {"mirror": "mirror_base", "mana_receiver": "receiver", "push_rubble": "rubble",
-                  "chute_dispenser": "chute_outlet"}.get(name, name)
-        size = min(width, height)
-        view.topdown_art.draw(ROOM_SPRITES.get(sprite, sprite), x, y, size)
-        if name == "mirror":
-            draw_mirror(x, y, size, 0)
+    if name in ("gate_open", "gate_closed"):
+        view.topdown_art.draw_gate(x, y, min(width, height), float(name == "gate_open"))
         return
-    if name == "chute_dispenser":
-        view.art.load_chute_outlet()
+    sprite = {"mirror": "mirror_base", "mana_receiver": "receiver", "push_rubble": "rubble",
+              "chute_dispenser": "chute_outlet"}.get(name, name)
+    size = min(width, height)
+    view.topdown_art.draw(ROOM_SPRITES.get(sprite, sprite), x, y, size)
     if name == "mirror":
-        left, bottom, right, top = view.art.bounds(name, 0, 0, 1)
-        scale = min(width / (right - left), height / (top - bottom))
-        view.art.draw(name, x - (left + right) * scale / 2, y - (bottom + top) * scale / 2, scale)
-        return
-    entry = view.art.manifest["sprites"][name]
-    rect = entry["content_rect"]
-    scale = min(width / rect["width"], height / rect["height"])
-    anchor = {"x": rect["left"] + rect["width"] / 2,
-              "y": rect["top"] + rect["height"] / 2}
-    view.art.draw(name, x, y, scale, anchor=anchor)
+        draw_mirror(x, y, size, 0)
 
 
 def card_text(view, x, y, value, size, color):
@@ -120,8 +105,6 @@ def draw_catalog(view, game, page):
     view.centered(800, 792, "장치의 모습과 작동 조건을 확인하세요.", 18, INK)
     present = present_devices(game.level)
     cards = CARDS[page * CARDS_PER_PAGE:(page + 1) * CARDS_PER_PAGE]
-    if not view.top_down and any(name.startswith("gate_") for card in cards for name, _ in card.pictures):
-        view.art.load_gates()
     for index, card in enumerate(cards):
         left, bottom, right, top = 94 + index * 476, 298, 530 + index * 476, 746
         in_room = card.kind in present
@@ -129,7 +112,7 @@ def draw_catalog(view, game, page):
         view.text(left + 24, top - 27, "이 방에 있음" if in_room else "다른 구역의 장치", 16, TEAL if in_room else MUTED)
         view.text(left + 24, top - 68, card.title, 32, INK)
         pictures = card.pictures
-        if view.top_down and card.kind == "helper":
+        if card.kind == "helper":
             pictures += (("recording_plate", "기록 발판"),)
         for i, (name, label) in enumerate(pictures):
             x = left + 114 + i * 206

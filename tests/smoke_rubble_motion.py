@@ -6,13 +6,13 @@ os.environ['SDL_RENDER_DRIVER'] = 'software'
 import argparse
 from copy import deepcopy
 from ctypes import create_string_buffer
+from math import dist
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 import pico2d.pico2d as p
 from game.levels import load_levels
 from game.model import Game
-from game.navigation import IsoBoard
 from game.view import View, WIDTH, HEIGHT, PUSH_SECONDS, PLATE_SECONDS
 from tests.smoke_gate_animation import save_frame
 
@@ -32,8 +32,6 @@ def main():
     game.state.player = (2, 2)
     source, target = (2, 3), (2, 4)
     gate = next(pos for pos, control in game.level.gates.items() if control == target)
-    projection = IsoBoard(game.level.width, game.level.height)
-    scale = projection.half_width * 2 / 224
     p.open_canvas(WIDTH, HEIGHT, sync=True)
     view = None
     try:
@@ -41,12 +39,11 @@ def main():
 
         def frame(now):
             state = deepcopy(game.state)
-            with patch('game.view.perf_counter', return_value=now), \
-                    patch.object(view.art, 'draw', wraps=view.art.draw) as draw:
+            with patch('game.view.perf_counter', return_value=now):
                 view.draw(game, 3, 8)
+                position, _ = view.rubble_pose(game, next(iter(game.state.rubble)), view.now())
             assert game.state == state
-            if not view.top_down:
-                return next(call.args[1:3] for call in draw.call_args_list if call.args[0] == 'push_rubble')
+            return position
 
         def move(now, action):
             previous = game.state
@@ -59,7 +56,7 @@ def main():
         assert frame(1) == initial, '밀기 시작 순간 잔해가 튀었습니다.'
         with patch('game.view.perf_counter', return_value=1 + PUSH_SECONDS / 2):
             position, height = view.rubble_pose(game, target, view.now())
-            assert abs(position[1] - 3.5) < 1e-8 and 0 < height < 60
+            assert abs(position[1] - 3.5) < 1e-8 and 0 < height < 1
             player = view.player_position(game.state.player, view.now())
             assert abs(player[1] - 2.5) < 1e-8, '캐릭터와 잔해 속도가 다릅니다.'
         frame(1.1)
@@ -71,28 +68,23 @@ def main():
         end = 1 + PUSH_SECONDS * .65 + PLATE_SECONDS
         frame(end + .001)
         assert view.plate_depths[target] == 1
-        x, y = projection.screen(target)
-        actual = frame(2)
-        assert abs(actual[0] - x) < 1e-8 and abs(actual[1] - y - 32 * scale) < 1e-8
+        assert frame(2) == target
 
-        # 두 시점에서 밀어도 SDL 화면 영역을 옮기거나 화면 전체를 깜박이지 않는다.
-        for top_down in (False, True):
-            assert game.undo()
-            view.reset_player()
-            view.reset_plates()
-            view.top_down = top_down
-            frame(2)
-            hud_area = (32, HEIGHT - 70, 650, 52)
-            stable_hud = pixels(*hud_area)
-            move(2.1, 'down')
-            board_x, board_y = map(round, view.projection(game.level).screen(source))
-            with patch.object(p, 'SDL_RenderSetViewport') as viewport:
-                for time in (2.125, 2.18, 2.24):
-                    frame(time)
-                    assert pixels(*hud_area) == stable_hud
-                viewport.assert_not_called()
-            assert view.pick_cell(game, board_x, board_y) is not None
-        view.top_down = False
+        # 밀기 중 SDL 뷰포트와 HUD가 고정된다.
+        assert game.undo()
+        view.reset_player()
+        view.reset_plates()
+        frame(2)
+        hud_area = (32, HEIGHT - 70, 650, 52)
+        stable_hud = pixels(*hud_area)
+        move(2.1, 'down')
+        board_x, board_y = map(round, view.projection(game.level).screen(source))
+        with patch.object(p, 'SDL_RenderSetViewport') as viewport:
+            for time in (2.125, 2.18, 2.24):
+                frame(time)
+                assert pixels(*hud_area) == stable_hud
+            viewport.assert_not_called()
+        assert view.pick_cell(game, board_x, board_y) is not None
 
         # 다시 시작해 일정 간격의 실제 렌더 프레임을 남긴다.
         assert game.undo()
@@ -107,7 +99,7 @@ def main():
 
         # 평지 연속 밀기도 현재 표시 위치에서 이어지며, 일시정지 시간은 제외한다.
         game = Game(replace(game.level, id='push_fixture', walls=frozenset(), plates=frozenset(), gates={},
-                            rubble=frozenset({(2, 3)})))
+                            benches=frozenset(), rubble=frozenset({(2, 3)})))
         game.state.player = (2, 2)
         view.reset_player()
         frame(5)
@@ -118,18 +110,18 @@ def main():
         frozen = frame(6.1)
         with patch('game.view.perf_counter', return_value=6.1):
             view.pause()
-        assert frame(16.1) == frozen
+        assert dist(frame(16.1), frozen) < 1e-8
         with patch('game.view.perf_counter', return_value=16.1):
             view.resume()
-        assert frame(16.1) == frozen
+        assert dist(frame(16.1), frozen) < 1e-8
         assert game.undo()
         view.reset_player()
         assert not view.rubble_motions and not view.plate_delays
-        assert frame(17) == projection.screen((2, 4))
+        assert frame(17) == (2, 4)
         game.restart()
         view.reset_player()
-        assert frame(18) == projection.screen((2, 3))
-        print('Rubble motion OK: smooth push, plate contact, fixed viewport and HUD in both views, '
+        assert frame(18) == (2, 3)
+        print('Rubble motion OK: smooth push, plate contact, fixed viewport and HUD, '
               'picking, rapid input, pause, undo, restart; no model mutation.')
     finally:
         if view:

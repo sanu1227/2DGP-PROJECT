@@ -203,7 +203,7 @@ def draw_guide(view, game):
         if step is PracticeStep.PICK_UP:
             board = view.projection(game.level)
             x, y = board.screen(game.bone_spawn)
-            view.tile_outline(board, x, y, board.half_width - 6, int(board.half_height) - 6, GOLD)
+            view.tile_outline(x, y, board.half_width - 6, int(board.half_height) - 6, GOLD)
     else:
         view.centered(center, 833, "출구로 이동", 32, TEAL)
         view.centered(center, 789, "연결문이 열렸어요. 이제 열린 출구로 걸어가세요.", 22, INK)

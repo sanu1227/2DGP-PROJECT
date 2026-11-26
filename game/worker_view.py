@@ -29,13 +29,6 @@ GATE_STYLES = {
 }
 
 
-def recording_label(level, station):
-    seals, steps = level.echo_links[station]
-    if len(seals) > 1:
-        return f"기록 {steps}걸음"
-    return f"{level.device_labels[station]} {steps}걸음"
-
-
 def pressed_worker_seals(game):
     """연결된 인부가 밟아서 문을 해제한 문양만 고른다."""
     return {seal for station, (seals, _) in game.level.echo_links.items()
@@ -56,7 +49,7 @@ def draw_direction_arrow(x, y, action, color):
         p.draw_line(*tip, x + dx * 2 + sx * side * 6, y + dy * 2 + sy * side * 6, *color)
 
 
-def draw_worker_status(view, game, context, context_color, *, link_symbols=False):
+def draw_worker_status(view, game, context, context_color):
     """하단에서 입력 순서, 재생 위치, 지금 건널 수 있는 문을 함께 보여준다."""
     state, level = game.state, game.level
     recording, echo = state.recording, state.echo
@@ -98,7 +91,7 @@ def draw_worker_status(view, game, context, context_color, *, link_symbols=False
         view.text(486, STATUS_Y, controls, 16, (178, 188, 192))
     else:
         gates = []
-        links_by_gate = {link.cells[-1]: link for link in device_links(level)} if link_symbols else {}
+        links_by_gate = {link.cells[-1]: link for link in device_links(level)}
         for gate in seals:
             status = game.gate_status(gate)
             if status == "held" and state.player != gate:
@@ -277,26 +270,6 @@ def draw_recording_progress(game, board, motion, now):
         filled = index < count
         p.draw_circle(px, y, radius + 1, 29, 21, 37, filled=True)
         p.draw_circle(px, y, radius, *(RECORD_COLOR if filled else (156, 121, 183)), filled=filled)
-
-
-def draw_echo_marks(game, board):
-    level, state = game.level, game.state
-    radius = max(8, round(board.half_width * .34))
-    for origin, (seals, _) in level.echo_links.items():
-        x, y = board.screen(origin)
-        points = ((x-radius, y), (x, y+radius), (x+radius, y), (x, y-radius))
-        for a, b in zip(points, points[1:] + points[:1]):
-            p.draw_line(*a, *b, *ECHO_COLOR)
-        p.draw_circle(x, y, radius // 3, *ECHO_COLOR, filled=False)
-        for gate, seal in seals.items():
-            if seal in level.plates:
-                continue
-            x, y = board.screen(seal)
-            p.draw_circle(x, y, radius, *ECHO_COLOR, filled=False)
-            p.draw_circle(x, y, radius // 2, *ECHO_COLOR, filled=False)
-            if game.echo_pressed(gate):
-                p.draw_circle(x, y, radius // 3, *ECHO_COLOR)
-    draw_echo_trail(game, board)
 
 
 def draw_echo_trail(game, board, *, visible=None):

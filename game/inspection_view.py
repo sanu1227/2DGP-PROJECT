@@ -14,10 +14,9 @@ from game.layout import HEIGHT, WIDTH
 from game.levels import DIRECTIONS
 from game.magic import mirror_output
 from game.model import ITEM_NAMES
-from game.optics import TOPDOWN_SOURCE_REACH, trace_display_magic
+from game.optics import trace_display_magic
 from game.play_effects import alpha_blend
 from game.scenery import texture_tint
-from game.inspection_controls import conduit_prompt, nearest_heading
 from game.topdown import STAGE_THEMES, TopDownArt
 from game.topdown_terrain import materials_for, radial_layer
 from game.wall_lever import housing, rotating_handle, visible_faces as visible_lever_faces
@@ -54,8 +53,7 @@ LIGHT = {
     "stage_08": (233, 132, 89),
 }
 LOOK_NAMES = {"up": "북", "down": "남", "left": "서", "right": "동"}
-CONDUIT_ENTER = Button("inspect", "F  벽 살펴보기", (679, 5, 921, 45))
-CONDUIT_MARK = Button("discover", "E  도면에 표시", (1140, 48, 1334, 99))
+LOOK_ENTER = Button("inspect", "F  1인칭 탐색", (679, 5, 921, 45))
 RETURN_BUTTON = Button("return", "F  탑다운", (1350, 48, 1538, 99))
 TURN_BUTTONS = (
     (Button("turn_left", "왼쪽", (24, HEIGHT // 2 - 52, 100, HEIGHT // 2 + 52)), -1),
@@ -469,7 +467,7 @@ def world_faces(camera, game, *, roaming=False, working_lever=None):
         if level.inspection_mirrors:
             for mirror in level.inspection_mirrors:
                 yield from inspection_mirror_faces(camera, mirror, state.mirror_rotations.get(mirror, 0))
-            segments, _ = trace_display_magic(level, state, state.mirror_rotations, source_reach=TOPDOWN_SOURCE_REACH)
+            segments, _ = trace_display_magic(level, state, state.mirror_rotations)
             yield from inspection_beam_faces(camera, segments)
         for x, y in level.traps:
             furniture.append(((x - .38, y - .36, x + .38, y + .36), .035,
@@ -482,11 +480,11 @@ def world_faces(camera, game, *, roaming=False, working_lever=None):
         yield from conduit_faces(camera, port, wall)
 
 
-def draw_conduit_marks(game, projection, *, top_down, visible=None):
+def draw_conduit_marks(game, projection, *, visible=None):
     if not game.level.conduit_ports:
         return
     for port, wall in game.level.conduit_ports.items():
-        if top_down and wall not in game.known_conduits:
+        if wall not in game.known_conduits:
             continue
         if visible is not None and port not in visible:
             continue
@@ -655,23 +653,6 @@ def draw_room_view(view, game, look):
         controls += f"    ·    {ITEM_NAMES[game.state.carrying]} 운반 중"
     bevel((32, 28, 65 + view.text_width(controls, 18), 73), PANEL, (98, 104, 95))
     view.text(47, 50, controls, 18, INK)
-    draw_button(view, RETURN_BUTTON, look.pointer)
-    draw_turn_arrows(look.pointer)
-
-
-def draw_conduit_view(view, game, look):
-    camera = Camera(game.state.player, look.yaw, focal=FOCAL * .57)
-    ready, notice = conduit_prompt(game, look.direction)
-    view.inspection_backdrop.draw(camera, view, game)
-
-    p.draw_rectangle(36, HEIGHT - 105, 435, HEIGHT - 30, *PANEL, filled=True)
-    view.text(56, HEIGHT - 51, f"1인칭 점검   ·   {LOOK_NAMES[nearest_heading(look.yaw)]}쪽", 18, GOLD)
-    view.text(56, HEIGHT - 82, "황동 배선관", 26, INK)
-    p.draw_rectangle(36, 28, WIDTH - 37, 119, *PANEL, filled=True)
-    view.text(56, 87, "화면 양옆 화살표  90° 회전", 18, MUTED)
-    view.text(56, 51, "시선이 맞으면 확인할게요." if look.pending_until is not None else notice,
-              22, TEAL if ready else INK)
-    draw_button(view, CONDUIT_MARK, look.pointer, active=ready)
     draw_button(view, RETURN_BUTTON, look.pointer)
     draw_turn_arrows(look.pointer)
 

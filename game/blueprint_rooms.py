@@ -78,7 +78,7 @@ def add_trap_station(level, trap, part, lever):
                    initial_items=level.initial_items | {part: "part"})
 
 
-def blueprint_rooms(levels: list[Level], *, top_down=False) -> list[Level]:
+def blueprint_rooms(levels: list[Level]) -> list[Level]:
     workspaces = {
         # 위쪽 정비실과 아래쪽 가동실을 분리한다.
         "stage_01": ((8, 8), ((1, 1, 5, 3), (2, 5, 6, 5), (2, 6, 2, 6)),
@@ -177,23 +177,22 @@ def blueprint_rooms(levels: list[Level], *, top_down=False) -> list[Level]:
             seals, _ = level.echo_links[station]
             level = replace(level, echo_links={station: (seals, 5)}, timed_echoes=frozenset({station}),
                             mirror_mounts=frozenset({(3, 2), (4, 2), (3, 3), (4, 3)}))
-        if top_down:
-            if level.benches:
-                level = replace(level, first_person_assembly=True)
-            if station := trap_stations.get(level.id):
-                level = add_trap_station(level, *station)
-            if level.traps:
-                level = replace(level, first_person_traps=True)
-            if mounts := wall_levers.get(level.id):
-                level = replace(level, wall_levers=mounts)
-            if optics := inspection_mirrors.get(level.id):
-                mirror, hint = optics
-                level = replace(level, inspection_mirrors=frozenset({mirror}), hint=hint)
-            if level.id == "stage_01":
-                level = replace(level, first_person_levers=True)
-            if level.id == "stage_04":
-                level = replace(level, wire_slots=2, wire_limit=12,
-                                wall_conduits=frozenset({(6, 7)}),
-                                hint="발판을 문과 연결해 무기고에 있는 뼈를 가져오세요.")
+        if level.benches:
+            level = replace(level, first_person_assembly=True)
+        if station := trap_stations.get(level.id):
+            level = add_trap_station(level, *station)
+        if level.traps:
+            level = replace(level, first_person_traps=True)
+        if mounts := wall_levers.get(level.id):
+            level = replace(level, wall_levers=mounts)
+        if optics := inspection_mirrors.get(level.id):
+            mirror, hint = optics
+            level = replace(level, inspection_mirrors=frozenset({mirror}), hint=hint)
+        if level.id == "stage_01":
+            level = replace(level, first_person_levers=True)
+        if level.id == "stage_04":
+            level = replace(level, wire_slots=2, wire_limit=12,
+                            wall_conduits=frozenset({(6, 7)}),
+                            hint="발판을 문과 연결해 무기고에 있는 뼈를 가져오세요.")
         campaign.append(level)
     return campaign

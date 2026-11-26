@@ -1,4 +1,4 @@
-"""Deterministic SDL checks for gate movement, reversal and animated alpha picking."""
+"""Deterministic SDL checks for gate movement, reversal and gate picking."""
 
 from copy import deepcopy
 from pathlib import Path
@@ -44,55 +44,38 @@ def main():
                 with patch("game.view.perf_counter", return_value=now):
                     view.draw(game, index, len(levels))
                 assert game.state == before
-                region, mask = next((r, m) for r, m in view.gate_hit_masks.items() if r[0] == gate)
-                sx, sy, scale, opening, flip = mask
-                # A sample of moving grille pixels still belongs to the same gate cell.
-                for dx in range(-12, 13, 4):
-                    for dy in range(25, 66, 8):
-                        point = (sx + dx, sy + dy)
-                        if view.art.gate_hit_test(sx, sy, scale, point, opening, flip):
-                            # Isolate gate pixels from labels/player legitimately drawn above it.
-                            with patch.object(view, "hit_regions", [region]):
-                                assert view.pick_cell(game, *point) == gate
-                return opening, mask
+                sx, sy = view.play_projection(game).screen(gate)
+                assert view.pick_cell(game, sx, sy) == gate
+                return view.gate_opening(gate, view.gate_motions[gate][1], now)
 
-            assert frame(0)[0] == 0
+            assert frame(0) == 0
             for action in SOLUTIONS[game.level.id]:
                 assert game.act(action)
                 if game.gate_status(gate) == "open":
                     trigger = action
                     break
-            assert frame(10)[0] == 0
-            values, masks = [], []
+            assert frame(10) == 0
+            values = []
             for step, fraction in enumerate([step / 12 for step in range(12)] + [1.01]):
-                value, mask = frame(10 + GATE_SECONDS * fraction)
-                values.append(value)
-                masks.append(mask)
+                values.append(frame(10 + GATE_SECONDS * fraction))
                 if args.capture and index == 3:
                     save_frame(args.capture / f"opening-{step}.png")
             assert values[0] == 0 and values[-1] == 1
             assert all(a < b for a, b in zip(values, values[1:]))
-            sx, sy, scale, _, flip = masks[len(masks) // 2]
-            # Midway is a translated grille, not a static closed/open texture switch.
-            different = sum(view.art.gate_hit_test(sx, sy, scale, (sx + dx, sy + dy), .5, flip)
-                            != view.art.gate_hit_test(sx, sy, scale, (sx + dx, sy + dy), 0, flip)
-                            for dx in range(-20, 21) for dy in range(15, 80))
-            assert different > 100, different
-
             assert game.undo()
-            assert frame(11)[0] == 1
-            halfway = frame(11 + GATE_SECONDS / 2)[0]
+            assert frame(11) == 1
+            halfway = frame(11 + GATE_SECONDS / 2)
             assert abs(halfway - .5) < 1e-8
             if args.capture and index == 3:
                 save_frame(args.capture / "closing-half.png")
             # Reverse closing immediately, without snapping back to an endpoint.
             assert game.act(trigger)
-            assert abs(frame(11 + GATE_SECONDS / 2)[0] - halfway) < 1e-8
-            assert halfway < frame(11 + GATE_SECONDS * .75)[0] < 1
-            assert frame(12)[0] == 1
+            assert abs(frame(11 + GATE_SECONDS / 2) - halfway) < 1e-8
+            assert halfway < frame(11 + GATE_SECONDS * .75) < 1
+            assert frame(12) == 1
             assert game.undo()
-            assert frame(13)[0] == 1
-            assert frame(14)[0] == 0
+            assert frame(13) == 1
+            assert frame(14) == 0
             if args.capture and index == 3:
                 save_frame(args.capture / "closed-again.png")
             # Restart clears animation; switching rooms starts at their actual state.
@@ -100,16 +83,16 @@ def main():
             frame(15)
             game.restart()
             view.reset_gates()
-            assert frame(15.1)[0] == 0
+            assert frame(15.1) == 0
             game = Game(levels[index])
-            assert frame(15.2)[0] == 0
+            assert frame(15.2) == 0
             # Occupied gate remains raised while waiting for the occupant to leave.
             game.state.player = gate
             assert game.gate_status(gate) == "held"
             frame(16)
-            assert frame(17)[0] == 1
-        print("Gate animation smoke OK: rooms 4, 5, 7; timed lift/lower, midpoint pixels, "
-              "continuous reversal, undo, restart, room switch, held and animated picking.")
+            assert frame(17) == 1
+        print("Gate animation smoke OK: rooms 4, 5, 7; timed opening and closing, "
+              "continuous reversal, undo, restart, room switch, held state and picking.")
     finally:
         if view:
             view.close()

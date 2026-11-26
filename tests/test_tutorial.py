@@ -87,7 +87,7 @@ class TutorialTests(unittest.TestCase):
         self.assertEqual(device_lessons(level, game.state)[0].target, game.state.player)
 
     def test_first_room_marks_the_reachable_conduit_port_after_pushing_the_rubble(self):
-        level = blueprint_rooms(load_levels(), top_down=True)[0]
+        level = blueprint_rooms(load_levels())[0]
         game = Game(level)
         for action in ("right", "down", "down", "right", "right"):
             self.assertTrue(game.act(action), game.message)

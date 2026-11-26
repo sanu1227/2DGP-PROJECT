@@ -27,8 +27,6 @@ def main():
                 with patch.object(view, "text", wraps=view.text) as text:
                     view.draw(game, index, len(levels))
                 assert game.state == before
-                racks = {region[0] for region, mask in view.hit_masks.items() if mask[0] == "post_rack"}
-                assert racks == level.posts - game.state.soldiers
                 prompts = [call for call in text.call_args_list if call.args[2] == "E"]
                 # Empty-floor dropping uses the bottom prompt, without an object marker.
                 marked_action = game.interaction_target() in view.interaction_regions
@@ -42,7 +40,9 @@ def main():
                 if game.state.cleared:
                     assert not view.interaction_regions
                 else:
-                    assert game.state.items.keys() <= view.interaction_regions.keys()
+                    section = view.work_section(game)
+                    if section:
+                        assert set(view.interaction_regions) <= section.floor
                     assert not ((game.state.installed | game.state.soldiers)
                                 - game.state.items.keys()) & view.interaction_regions.keys()
                 checked += 1

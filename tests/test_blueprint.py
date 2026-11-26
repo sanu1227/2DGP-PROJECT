@@ -19,7 +19,8 @@ from game.mechanics import fixed_devices, trace_magic, wire_obstructions
 from game.model import Game
 from game.navigation import TopDownBoard, find_path
 from game.play_menu import PlayMenu
-from game.inspection_controls import conduit_prompt
+from game.inspection_controls import HEADINGS, RoomLook
+from game.inspection_view import room_inspection_target
 from game.worker_view import pressed_worker_seals
 from game.tutorial import device_lessons, first_room_hint
 from game.topdown import TopDownArt, device_entries
@@ -138,6 +139,25 @@ def blueprint_actions(room_id):
     return actions
 
 
+def play_action(game, action):
+    """탑다운의 작업 키와 1인칭 작업 확인을 같은 테스트 동선에서 재생한다."""
+    if action != "interact":
+        return game.act(action)
+    if work := game.trap_work_target():
+        operation, cell = work
+        return game.install_trap(cell) if operation == "install" else game.activate_traps(cell)
+    if cell := game.workbench_target():
+        if not game.act_at_workbench(cell):
+            return False
+        return game.state.bench_bones.get(cell) != 2 or game.act_at_workbench(cell)
+    if game.level.inspection_mirrors:
+        for direction in HEADINGS:
+            target = room_inspection_target(game, RoomLook(direction))
+            if target and target.action == "mirror" and target.ready:
+                return game.rotate_inspection_mirror(target.cell)
+    return game.act(action)
+
+
 class BlueprintGuideTests(unittest.TestCase):
     def test_opening_reaches_practice_and_room_one_explains_wiring(self):
         front = FrontEnd(audio=Mock())
@@ -248,7 +268,7 @@ class BlueprintTests(unittest.TestCase):
     def test_close_after_first_stroke_starts_from_full_sheet_and_locks_input(self):
         game = Game(self.levels[0])
         for action in PUSH_TO_PLATE[game.level.id]:
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
         self.assertTrue(game.discover_conduit("down"))
         editor = BlueprintEditor(game)
         self.draw(editor, game, WORKSHOP_BYPASS)
@@ -304,7 +324,7 @@ class BlueprintTests(unittest.TestCase):
         self.assertTrue(set(SEWER_SUPPLIES) <= BlueprintEditor(game, limit_to_discovered=False).visible)
 
         for action in (*SEWER_SEND, *SEWER_RETURN, *SEWER_PRESS_ENTRY):
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
         editor = BlueprintEditor(game)
         self.assertTrue(opening_section.floor <= editor.visible)
         self.assertTrue(editor.visible.isdisjoint(SEWER_SUPPLIES))
@@ -323,7 +343,7 @@ class BlueprintTests(unittest.TestCase):
     def test_the_same_pressure_plate_can_switch_doors(self):
         game = Game(self.levels[1])
         for action in PUSH_TO_PLATE[game.level.id]:
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
         self.assertEqual(game.gate_status(STORAGE[-1]), "closed")
         self.connect(game, STORAGE[::-1])  # 문에서 발판으로 그려도 된다.
         self.assertEqual(game.state.wires, (Wire(STORAGE),))
@@ -331,7 +351,7 @@ class BlueprintTests(unittest.TestCase):
         self.assertEqual(game.gate_status(OSSUARY_EXIT[-1]), "closed")
 
         for action in ("left", "up", "right", "left"):
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
         self.assertFalse(game.plate_pressed(STORAGE[0]))
         self.assertEqual(game.gate_status(STORAGE[-1]), "closed")
         self.assertTrue(game.act("right"))
@@ -424,7 +444,7 @@ class BlueprintTests(unittest.TestCase):
                 if level.id == "stage_01":
                     self.assertEqual(first_room_hint(game).title, "잔해로 발판 누르기")
                 for action in PUSH_TO_PLATE[level.id]:
-                    self.assertTrue(game.act(action), game.message)
+                    self.assertTrue(play_action(game, action), game.message)
                 if level.id == "stage_01":
                     self.assertTrue(game.discover_conduit("down"))
                 self.assertIn(plate, game.state.rubble)
@@ -442,7 +462,7 @@ class BlueprintTests(unittest.TestCase):
         game = Game(self.levels[0], keep_history=False)
         actions = blueprint_actions(game.level.id)
         for action in actions[:WORKSHOP_ACTIVATION - 1]:
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
             if game.conduit_at():
                 hidden = BlueprintEditor(game)
                 self.draw(hidden, game, WORKSHOP_BYPASS)
@@ -450,13 +470,14 @@ class BlueprintTests(unittest.TestCase):
                 self.assertIn((4, 4), hidden.walls)
                 with self.assertRaises(ValueError):
                     game.validate_wiring((Wire(WORKSHOP_BYPASS),))
-                self.assertFalse(conduit_prompt(game, "up")[0])
+                self.assertIsNone(room_inspection_target(game, RoomLook("up")))
                 self.assertFalse(game.discover_conduit("up"))
-                self.assertTrue(conduit_prompt(game, "down")[0])
+                self.assertTrue(room_inspection_target(game, RoomLook("down")).ready)
                 moves = game.state.moves
                 self.assertTrue(game.discover_conduit("down"))
                 self.assertEqual(game.state.moves, moves)
                 self.assertNotIn((4, 4), BlueprintEditor(game).walls)
+        lever, = game.level.levers
         self.assertFalse(game.act("interact"))
         self.assertIn("출구 문을 먼저", game.message)
         editor = BlueprintEditor(game)
@@ -468,11 +489,11 @@ class BlueprintTests(unittest.TestCase):
         gate = WORKSHOP_EXIT[-1]
         self.assertEqual(game.gate_status(gate), "open")
         self.assertFalse(game.walkable((4, 4)))
-        self.assertTrue(game.act("interact"), game.message)
+        self.assertTrue(game.activate_traps(lever), game.message)
         self.assertTrue(game.state.active)
         self.assertEqual(game.gate_status(gate), "open")
         for action in actions[WORKSHOP_ACTIVATION:]:
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
         self.assertTrue(game.state.cleared)
         game.restart()
         self.assertIn((4, 4), BlueprintEditor(game).walls)
@@ -486,7 +507,7 @@ class BlueprintTests(unittest.TestCase):
                 self.assertTrue(game.discover_conduit(port[1]))
             if routes := WIRING_TURNS[level.id].get(turn):
                 self.connect(game, *routes)
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
         self.assertEqual(game.state.installed, level.traps)
         gate = UPPER_SUPPLIES[-1]
         trap, = level.traps.intersection(UPPER_SUPPLIES)
@@ -508,7 +529,7 @@ class BlueprintTests(unittest.TestCase):
         self.connect(game, LOWER_BYPASS)
         self.assertEqual(game.gate_status(LOWER_BYPASS[-1]), "open")
         for action in actions[CRYPT_ACTIVATION:]:
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
         self.assertTrue(game.state.cleared)
 
     def test_archive_wire_crosses_both_visible_conduit_mouths(self):
@@ -537,7 +558,7 @@ class BlueprintTests(unittest.TestCase):
         north, south = (7, 2), (8, 7)
         self.assertEqual((game.gate_status(north), game.gate_status(south)), ("open", "closed"))
         for action in RELAY_OPENING:
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
         self.assertEqual((game.gate_status(north), game.gate_status(south)), ("closed", "open"))
 
     def test_sewer_rubble_moves_off_wire_and_onto_the_plate(self):
@@ -546,7 +567,7 @@ class BlueprintTests(unittest.TestCase):
         self.assertEqual(wire_obstructions(game.level, game.state, game.state.wires[0]), ((SEWER_ENTRY[1], "잔해"),))
         self.assertEqual(game.gate_status(SEWER_ENTRY[-1]), "closed")
         for action in [*SEWER_SEND, *SEWER_RETURN, "left"]:
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
         self.assertIn(SEWER_ENTRY[0], game.state.rubble)
         self.assertEqual(game.state.wires, (Wire(SEWER_ENTRY), Wire(SEWER_SUPPLIES)))
         self.assertEqual(game.gate_status(SEWER_ENTRY[-1]), "open")
@@ -558,12 +579,12 @@ class BlueprintTests(unittest.TestCase):
         self.assertNotIn(outlet, game.level.plates)
         self.connect(game, SEWER_ENTRY, SEWER_SUPPLIES)
         for action in SEWER_SEND:
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
         self.assertEqual(game.state.items[outlet], "bone")
         self.assertFalse(game.plate_pressed(SEWER_SUPPLIES[0]))
         self.assertEqual(game.gate_status(SEWER_SUPPLIES[-1]), "closed")
         for action in [*SEWER_RETURN, *SEWER_PRESS_ENTRY, *SEWER_WEIGHT]:
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
         self.assertIn(SEWER_SUPPLIES[0], game.state.rubble)
         self.assertEqual(game.gate_status(SEWER_SUPPLIES[-1]), "open")
         self.assertTrue(game.apply_wiring((Wire(SEWER_ENTRY),)))
@@ -573,14 +594,14 @@ class BlueprintTests(unittest.TestCase):
     def test_sewer_paired_doors_trap_a_bone_left_on_the_doorway(self):
         game = Game(self.levels[4])
         for action in [*SEWER_SEND[:-1], *SEWER_RETURN[:4]]:
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
         self.assertEqual((game.state.player, game.state.carrying), ((6, 4), "bone"))
         self.assertEqual((game.gate_status((5, 4)), game.gate_status((7, 4))), ("closed", "open"))
         self.assertFalse(game.act("interact"))
         self.assertFalse(game.act("drop"))
         self.assertFalse(game.act("left"))
         for action in ("right", "drop", "left", "interact", "interact"):
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
         self.assertEqual(game.state.items[(7, 4)], "bone")
         self.assertEqual((game.gate_status((5, 4)), game.gate_status((7, 4))), ("open", "held"))
         self.assertFalse(game.act("right"))
@@ -669,34 +690,6 @@ class BlueprintTests(unittest.TestCase):
                 game.level = replace(game.level, walls=game.level.walls | {passage})
                 self.assertIsNone(find_path(game, goal))
 
-    def test_each_room_can_be_completed_using_its_painted_doors(self):
-        for level in self.levels:
-            with self.subTest(room=level.id):
-                game = Game(level)
-                self.assertIsNone(level.action_limit)
-                self.assertTrue(level.paint_plates and level.paint_gates)
-                self.assertTrue(any(lesson.kind == "routed_wiring" for lesson in device_lessons(level)))
-                if level.id == "stage_02":
-                    # 이전 한도(43회)를 넘겨도 배선을 그리고 클리어할 수 있다.
-                    for action in ("down", "up") * 22:
-                        self.assertTrue(game.act(action), game.message)
-                actions = blueprint_actions(level.id)
-                initial_moves = game.state.moves
-                for turn, action in enumerate(actions, 1):
-                    if port := game.conduit_at():
-                        self.assertTrue(game.discover_conduit(port[1]))
-                    if routes := WIRING_TURNS[level.id].get(turn):
-                        self.assertFalse(game.act(action))
-                        self.assertIn("B로", game.message)
-                        workers, echo = game.state.replay_workers.copy(), game.state.echo
-                        self.connect(game, *routes)
-                        self.assertEqual(game.state.wires, tuple(Wire(path) for path in routes))
-                        self.assertEqual(game.state.moves, initial_moves + turn - 1)
-                        self.assertEqual((game.state.replay_workers, game.state.echo), (workers, echo))
-                    self.assertTrue(game.act(action), (turn, game.state.player, game.message))
-                self.assertTrue(game.state.cleared)
-                self.assertEqual(game.state.moves, initial_moves + len(actions))
-
     def test_palace_requires_the_wall_conduit_and_crosses_the_recording_gate_on_one_turn(self):
         game = Game(self.levels[-1])
         clock_gate, seal = (7, 5), (9, 3)
@@ -705,7 +698,7 @@ class BlueprintTests(unittest.TestCase):
         self.assertEqual(game.state.movable_mirrors, {(4, 3)})
         game.restart()
         for action in PALACE_OPENING + PALACE_RECORDING[:-1]:
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
         self.assertEqual(game.gate_status(clock_gate), "open")
         self.assertIn(seal, pressed_worker_seals(game))
         self.assertTrue(game.act("right"))
@@ -716,7 +709,7 @@ class BlueprintTests(unittest.TestCase):
         self.assertEqual(game.gate_status(clock_gate), "held")
 
         for action in PALACE_REPAIR[:-2]:
-            self.assertTrue(game.act(action), game.message)
+            self.assertTrue(play_action(game, action), game.message)
         self.assertIn((7, 8), game.state.rubble)
         self.assertEqual(game.conduit_at(), ((6, 8), "right"))
         self.assertFalse(game.discover_conduit("down"))

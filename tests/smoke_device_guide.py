@@ -37,7 +37,7 @@ def check_layout(menu, display, game):
         assert display.text_width(line, 22) <= right - left - 44, line
 
 
-def render_checks(levels, folder=Path("docs/screenshots/gimmicks-v1/device-guide"), *, top_down=False):
+def render_checks(levels, folder=Path("docs/screenshots/device-guide")):
     p.open_canvas(view.WIDTH, view.HEIGHT, sync=True)
     display = None
     original_text = view.View.text
@@ -55,7 +55,6 @@ def render_checks(levels, folder=Path("docs/screenshots/gimmicks-v1/device-guide
 
     try:
         display = view.View()
-        display.top_down = top_down
         p.draw_rectangle(0, 0, view.WIDTH - 1, view.HEIGHT - 1, 180, 180, 180, filled=True)
         dim_except((180, 180, 260, 250))
         buffer = pixels()
@@ -218,11 +217,10 @@ def first_room_checks(levels):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--capture-dir", type=Path, default=Path("docs/screenshots/gimmicks-v1/device-guide"))
-    parser.add_argument("--top-down", action="store_true", help="탑다운 플레이 화면의 안내를 검사")
+    parser.add_argument("--capture-dir", type=Path, default=Path("docs/screenshots/device-guide"))
     args = parser.parse_args()
     levels = load_levels()
-    render_checks(levels, args.capture_dir, top_down=args.top_down)
+    render_checks(levels, args.capture_dir)
     input_checks(levels)
     first_room_checks(levels)
     print("Device guide smoke OK: one spotlight and one-line bubble per step, glyphs, skip/replay, ignored Z, restart, full first-room clear and input isolation.")

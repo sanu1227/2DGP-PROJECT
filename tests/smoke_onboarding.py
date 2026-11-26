@@ -40,7 +40,6 @@ def check_tutorial_timing(levels):
     display = None
     try:
         display = view.View()
-        display.top_down = True
         game = Game(levels[0])
 
         def draw(now, step, visible):
@@ -92,7 +91,6 @@ def check_practice_keycaps(capture_dir):
     display = None
     try:
         display = view.View()
-        display.top_down = True
         game = PracticeGame()
         keyboard = (ctypes.c_uint8 * p.SDL_NUM_SCANCODES)()
         w = p.SDL_GetScancodeFromKey(p.SDLK_w)
@@ -347,7 +345,6 @@ def main():
             if display.tutorial_hidden:
                 assert not display.tutorial_visible
             if game.level.id == PRACTICE_ID:
-                assert display.top_down
                 assert game.level.action_limit is None and not game.level.traps
                 assert game.state.cleared == (game.state.player == game.level.exit)
                 assert game.ready_to_exit == (game.step is PracticeStep.EXIT)
@@ -419,7 +416,7 @@ def main():
             patch.object(view.View, "text", checked_text), patch.object(p, "update_canvas", update):
         levels = load_levels()
         progress = Progress(Path(folder) / "progress.json", levels)
-        view.run(levels, top_down=True, progress=progress)
+        view.run(levels, progress=progress)
         assert not steps
         assert progress.records == {"stage_01": len(first_route)}
         # 타이틀 종료 버튼과 키보드 시작, 전환 직후 창 닫기도 실제 루프로 검사한다.
@@ -445,7 +442,7 @@ def main():
             ([("left", (left + right) // 2, (bottom + top) // 2), p.SDLK_d], "playing", 0, None),
             (["close"], "playing", 0, None),
         ])
-        view.run(blueprint_rooms(levels), top_down=True)
+        view.run(blueprint_rooms(levels))
         assert not steps
         assert play_menus[-1].room.level.paint_plates
         assert any(lesson.kind == "routed_wiring" for lesson in play_menus[-1].lessons)

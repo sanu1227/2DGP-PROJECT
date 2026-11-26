@@ -12,6 +12,7 @@ import pico2d.pico2d as p
 from game import view
 from game.levels import load_levels
 from game.model import Game
+from game.navigation import TopDownBoard
 from tests.smoke_gate_animation import save_frame
 from tests.test_game import SOLUTIONS
 
@@ -42,26 +43,21 @@ def check_feedback(levels, capture):
                             2 if game.remaining_actions <= 5 else
                             1 if game.remaining_actions <= threshold else 0)
                 assert tired == expected
-                region, mask = next((r, m) for r, m in display.hit_masks.items()
-                                    if m[0].startswith("worker_"))
-                left, bottom, right, top = region[1]
-                assert any(display.art.hit_test(*mask[:4], (x, y), *mask[4:])
-                           and display.pick_cell(game, x, y) == game.state.player
-                           for x in range(int(left) + 2, int(right), 4)
-                           for y in range(int(bottom) + 2, int(top), 4))
+                player_x, player_y = display.play_projection(game).screen(game.state.player)
+                assert display.pick_cell(game, player_x, player_y) == game.state.player
+                height = display.worker_height(tired, 10)
                 badge = display.action_badge_bounds
                 if limit is None:
                     assert badge is None
                 else:
-                    assert badge[1] > top
+                    assert badge[1] > player_y
                     assert display.pick_cell(game, (badge[0] + badge[2]) / 2,
                                              (badge[1] + badge[3]) / 2) is None
                     assert all(badge[2] <= x1 or badge[0] >= x2 or badge[3] <= y1 or badge[1] >= y2
                                for x1, y1, x2, y2 in display.interaction_regions.values())
                 with patch("game.view.perf_counter", return_value=10.2):
                     display.draw(game, index, len(levels))
-                second = next(m for m in display.hit_masks.values() if m[0].startswith("worker_"))
-                assert (mask[5] != second[5]) == bool(tired)  # 캐릭터의 높이 배율
+                assert (height != display.worker_height(tired, 10.2)) == bool(tired)
                 assert game.state == before
                 if capture and index == 1 and (game.remaining_actions in (threshold, 5) or game.state.cleared):
                     name = "cleared" if game.state.cleared else "tired" if tired == 1 else "critical"
@@ -159,7 +155,8 @@ def main():
         if key == "close":
             event.type = p.SDL_QUIT
         elif key == "click":
-            sx, sy = view.IsoBoard(10, 10).screen((4, 1))
+            level = games[-1].level
+            sx, sy = TopDownBoard.fit(level.width, level.height, level.walls).screen((4, 1))
             event.type = p.SDL_MOUSEBUTTONDOWN
             event.button.button = p.SDL_BUTTON_LEFT
             event.button.x, event.button.y = int(sx), int(view.HEIGHT - 1 - sy)

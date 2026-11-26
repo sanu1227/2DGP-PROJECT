@@ -21,7 +21,7 @@ def render_checks(levels):
     p.open_canvas(view.WIDTH, view.HEIGHT, sync=True)
     display = None
     original_text = view.View.text
-    folder = Path("docs/screenshots/gimmicks-v1/device-catalog")
+    folder = Path("docs/screenshots/device-catalog")
 
     def checked_text(display, x, y, value, size=18, color=view.INK):
         width = ctypes.c_int()
@@ -49,10 +49,6 @@ def render_checks(levels):
             with patch.object(view.View, "text", checked_text):
                 menu.draw(display, game)
             capture(folder / f"page-{page + 1:02d}.png")
-            for card in CARDS[page * 3:page * 3 + 3]:
-                for name, _ in card.pictures:
-                    rect = display.art.manifest["sprites"][name]["content_rect"]
-                    assert rect["width"] > 0 and rect["height"] > 0
             before = pixels()
             with patch.object(view, "perf_counter", return_value=100000):
                 display.draw(game, 7, len(levels))
