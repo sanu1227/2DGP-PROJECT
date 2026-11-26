@@ -1,8 +1,8 @@
-"""독립 시제품과 본편에서 사용하는 배수구 조작 그림."""
+"""독립 시제품에서 사용하는 배수구 조작 그림."""
 
 import pico2d.pico2d as p
 
-from game.drain_repair import END, JAM, SHARD, START, CENTER, on_arc
+from tools.drain_repair import END, JAM, SHARD, START, CENTER, on_arc
 
 STONE = (62, 75, 81)
 STEEL = (133, 155, 160)

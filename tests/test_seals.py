@@ -5,10 +5,9 @@ import unittest
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import Wire, load_levels
 from game.model import Game
-from game.drain_repair import DrainRepair, JAM, SHARD, START, on_arc
 from game.seal_controls import HEADINGS, SealLook
 from game.seal_view import NEAR, Camera, anchor, clip_near
-from game.seals import drain_repair_blocker, inspection_rooms, inspection_status
+from game.seals import inspection_rooms, inspection_status
 from tests.test_blueprint import WIRING_TURNS, blueprint_actions
 
 
@@ -110,28 +109,7 @@ class SealTests(unittest.TestCase):
                         wires = tuple(Wire(path) for path in routes)
                         if wires != game.state.wires:
                             self.assertTrue(game.apply_wiring(wires), (turn, game.message))
-                    if level.id == "stage_05" and turn == 7:
-                        self.assertEqual(game.state.player, (9, 3))
-                        self.assertTrue(game.act("right"), game.message)
-                        self.assertIn((11, 3), game.state.rubble)
-                        self.assertTrue(game.act("left"), game.message)
-                    if level.seal.drain_repair and drain_repair_blocker(game) is None:
-                        self.assertFalse(game.restore_seal("up"))
-                        repair = DrainRepair(flow_reduced=True)
-                        self.assertFalse(game.complete_drain_repair(repair))
-                        repair.grab(on_arc(START, 101))
-                        repair.drag(on_arc(0, 101))
-                        self.assertEqual(repair.angle, JAM)
-                        repair.drag(on_arc(-70, 101))
-                        repair.release()
-                        repair.grab(SHARD)
-                        repair.drag((SHARD[0] + 75, SHARD[1]))
-                        repair.grab(on_arc(repair.angle, 101))
-                        for angle in (-20, 40, 120):
-                            repair.drag(on_arc(angle, 101))
-                        self.assertTrue(game.complete_drain_repair(repair), game.message)
-                        fix_at = game.state.player
-                    elif not game.state.seal_restored:
+                    if level.seal and not game.state.seal_restored:
                         for line in level.seal.sightlines:
                             if inspection_status(game, line.direction)[0]:
                                 self.assertTrue(game.restore_seal(line.direction))
@@ -143,6 +121,6 @@ class SealTests(unittest.TestCase):
                             self.assertTrue(game.act_at_workbench(target), (turn, game.state.player, game.message))
                     else:
                         self.assertTrue(game.act(action), (turn, game.state.player, game.message))
-                self.assertIsNotNone(fix_at)
-                self.assertTrue(game.state.seal_restored)
+                self.assertEqual(fix_at is not None, level.seal is not None)
+                self.assertEqual(game.state.seal_restored, level.seal is not None)
                 self.assertTrue(game.state.cleared)

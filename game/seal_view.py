@@ -9,12 +9,11 @@ from math import cos, hypot, sin, tau
 import pico2d.pico2d as p
 
 from game.front_end import Button, bevel
-from game.drain_view import draw_mechanism
 from game.layout import HEIGHT, WIDTH
 from game.levels import DIRECTIONS
 from game.play_effects import alpha_blend
 from game.scenery import texture_tint
-from game.seal_controls import HEADINGS, nearest_heading
+from game.seal_controls import nearest_heading
 from game.seals import inspection_prompt, scene_condition
 from game.topdown import STAGE_THEMES, TopDownArt
 from game.topdown_terrain import materials_for, radial_layer
@@ -52,7 +51,6 @@ LIGHT = {
 }
 LOOK_NAMES = {"up": "북", "down": "남", "left": "서", "right": "동"}
 ENTER_BUTTON = Button("inspect", "F  1인칭 점검", (679, 5, 921, 45))
-DRAIN_ENTER = Button("repair", "F  배수구 살펴보기", ENTER_BUTTON.bounds)
 CONDUIT_ENTER = Button("inspect", "F  벽 살펴보기", ENTER_BUTTON.bounds)
 RESTORE_BUTTON = Button("restore", "E  인장 복구", (1140, 48, 1334, 99))
 CONDUIT_MARK = Button("discover", "E  도면에 표시", RESTORE_BUTTON.bounds)
@@ -61,8 +59,6 @@ TURN_BUTTONS = (
     (Button("turn_left", "왼쪽", (24, HEIGHT // 2 - 52, 100, HEIGHT // 2 + 52)), -1),
     (Button("turn_right", "오른쪽", (WIDTH - 100, HEIGHT // 2 - 52, WIDTH - 24, HEIGHT // 2 + 52)), 1),
 )
-DRAIN_ORIGIN = (188, 100)
-DRAIN_SCALE = 1.7
 BRASS = (185, 126, 63)
 BRASS_RIM = (235, 178, 95)
 PIPE_MOUTH = (42, 34, 26)
@@ -84,8 +80,6 @@ ENGRAVINGS = {
                  ((.085, .053), (.029, .034), (0, .005), None, (0, -.086), (.085, -.066), (.085, .053))),
     "stage_04": (((-.073, .089), (-.073, -.074), None, (-.104, -.034), (0, -.034)),
                  ((.073, .089), (.073, -.074), None, (0, -.034), (.104, -.034))),
-    "stage_05": (((-.105, .015), (-.057, .069), (0, .020), None, (-.094, -.064), (0, -.093)),
-                 ((0, .020), (.052, -.026), (.103, .034), None, (0, -.093), (.095, -.065))),
     "stage_06": (((0, .128), (-.062, .013), (0, .013), None, (0, -.048), (-.036, -.135)),
                  ((0, .013), (.06, .013), (0, -.048))),
     "stage_07": (((0, .09), (-.074, .044), (-.05, -.001), (0, -.024), (0, -.112)),
@@ -380,8 +374,6 @@ def fragment_faces(camera, game, ready):
                 path += (None,) + details[index]
             path = tuple((point[0] * scale, point[1] * scale) if point else None for point in path)
             offset = (0, 0)
-            if index == 0 and seal.slab and seal.slab not in state.rubble:
-                offset = (-1, 0)
             if seal.worker and index != 0 and len(shapes) == 2:
                 station, destination = seal.worker
                 x, y = state.replay_workers[station]
@@ -579,20 +571,3 @@ def draw_seal_view(view, game, look):
     if ready and not conduit:
         sightline = next(line for line in game.level.seal.sightlines if line.cell == game.state.player)
         draw_ready_frame(camera, sightline, game.level.seal.glyph_scale)
-
-
-def drain_pointer(point):
-    return ((point[0] - DRAIN_ORIGIN[0]) / DRAIN_SCALE,
-            (point[1] - DRAIN_ORIGIN[1]) / DRAIN_SCALE)
-
-
-def draw_drain_repair(view, game, repair, blocker):
-    line = game.level.seal.sightlines[0]
-    camera = Camera(game.state.player, HEADINGS[line.direction])
-    view.seal_backdrop.draw(camera, view, game, False, show_seals=False)
-    draw_mechanism(repair, origin=DRAIN_ORIGIN, scale=DRAIN_SCALE)
-    p.draw_rectangle(36, HEIGHT - 103, 410, HEIGHT - 30, *PANEL, filled=True)
-    view.text(56, HEIGHT - 67, "배수구 내부", 26, INK)
-    p.draw_rectangle(36, 28, WIDTH - 37, 119, *PANEL, filled=True)
-    view.text(56, 70, repair.notice(blocker), 22, TEAL if repair.done else INK)
-    draw_button(view, RETURN_BUTTON, view.mouse_position)

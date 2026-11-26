@@ -30,10 +30,8 @@ class Seal:
     doors: tuple[Pos, ...] = ()
     lit: Pos | None = None
     dark: Pos | None = None
-    slab: Pos | None = None
     worker: tuple[Pos, Pos] | None = None
     glyph_scale: float = 1.0
-    drain_repair: bool = False
 
     @property
     def marks(self) -> tuple[Pos, ...]:
@@ -41,8 +39,6 @@ class Seal:
 
     @property
     def locked_message(self) -> str:
-        if self.drain_repair:
-            return "배수구를 먼저 수리하세요. 투입구 작업 표시에서 F로 확인할 수 있어요."
         return f"{self.name} 인장을 먼저 복구하세요. 작업 표시에서 F로 점검할 수 있어요."
 
 
@@ -55,8 +51,6 @@ SEALS = {
                                   Sightline((2, 5), "up", (.54, 1.24))), "activate"),
     "stage_04": Seal("무기고", (Sightline((4, 5), "right", (1.61, 4.39)),),
                      "pickup", (11, 6), doors=((5, 5), (8, 5)), glyph_scale=.49),
-    "stage_05": Seal("배수구", (Sightline((10, 4), "right", ()),),
-                     "send_bone", (11, 4), lit=(7, 3), slab=(11, 3), drain_repair=True),
     "stage_06": Seal("마력 수신기", (Sightline((5, 4), "right", (.66, 3.72)),),
                      "gate", (7, 2), lit=(9, 4), dark=(4, 5)),
     "stage_07": Seal("왕실 금고", (Sightline((7, 5), "up", (.65, 2.78)),),
@@ -73,18 +67,13 @@ def inspection_rooms(levels: list["Level"]) -> list["Level"]:
         seal = SEALS.get(level.id)
         if seal:
             _validate(level, seal)
-            level = replace(level, seal=seal, first_person_assembly=bool(level.benches))
+            level = replace(level, seal=seal)
+        if level.benches:
+            level = replace(level, first_person_assembly=True)
         if level.id == "stage_04":
             level = replace(level, wire_slots=2, wire_limit=12,
                             wall_conduits=frozenset({(6, 7)}),
                             hint="뼈를 발판에 올려 두 문을 함께 열고 무기고 인장을 점검하세요.")
-        elif level.id == "stage_05":
-            slab = (10, 3)
-            rows = list(level.rows)
-            row = rows[slab[1]]
-            rows[slab[1]] = row[:slab[0]] + "R" + row[slab[0] + 1:]
-            level = replace(level, rows=tuple(rows), rubble=level.rubble | {slab},
-                            rubble_track=level.rubble_track | {slab, seal.slab})
         campaign.append(level)
     return campaign
 
@@ -108,13 +97,9 @@ def scene_condition(game: "Game", line: Sightline) -> str | None:
         return "함정을 설치한 뒤 점검하세요."
     if any(game.gate_status(door) != "open" for door in seal.doors):
         return "두 문이 함께 열려야 뒤쪽 인장이 보여요."
-    if seal.slab and seal.slab not in state.rubble:
-        return "차수판을 레일 끝까지 밀어 물살을 줄이세요."
     if seal.lit or seal.dark:
         _, powered = trace_magic(game.level, state)
         if seal.lit and seal.lit not in powered:
-            if seal.drain_repair:
-                return "거울빛을 수신기에 보내 배수구 안을 밝히세요."
             return "인장을 비추는 광로를 연결하세요."
         if seal.dark and seal.dark in powered:
             return "겹치는 반대쪽 빛을 잔해로 가리세요."
@@ -135,26 +120,10 @@ def inspection_prompt(game: "Game", direction: str | None) -> tuple[bool, str]:
     return inspection_status(game, direction)
 
 
-def drain_repair_blocker(game: "Game") -> str | None:
-    seal, state = game.level.seal, game.state
-    if not seal or not seal.drain_repair:
-        return "이 방에는 수리할 배수구가 없어요."
-    if state.seal_restored:
-        return "배수구를 이미 수리했어요."
-    if state.recording:
-        return "발걸음 기록을 마친 뒤 수리하세요."
-    line = seal.sightlines[0]
-    if state.player != line.cell:
-        return "뼈 투입구의 작업 표시에서 F를 누르세요."
-    return scene_condition(game, line)
-
-
 def inspection_status(game: "Game", direction: str | None) -> tuple[bool, str]:
     seal, state = game.level.seal, game.state
     if not seal:
         return False, "이 방에는 점검할 인장이 없어요."
-    if seal.drain_repair:
-        return False, seal.locked_message
     if state.seal_restored:
         return False, f"{seal.name} 인장을 이미 복구했어요."
     if state.recording:

@@ -1,4 +1,4 @@
-"""배수구의 손잡이 각도와 걸린 파편을 조작한다."""
+"""독립 시제품의 배수구 손잡이와 파편 조작."""
 
 from math import atan2, cos, degrees, dist, radians, sin
 

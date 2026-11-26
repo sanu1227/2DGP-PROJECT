@@ -8,8 +8,8 @@ import pico2d.pico2d as p
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from game.drain_repair import DrainRepair
-from game.drain_view import BRASS, INK, STEEL, STONE, WATER, draw_mechanism
+from tools.drain_repair import DrainRepair
+from tools.drain_view import BRASS, INK, STEEL, STONE, WATER, draw_mechanism
 
 
 WIDTH, HEIGHT = 800, 490
