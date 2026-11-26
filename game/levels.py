@@ -78,6 +78,7 @@ class Level:
     # 양개문이 열리는 화면상 통과 방향을 지도 방향으로 지정한다.
     hinged_gates: dict[Pos, str] = field(default_factory=dict)
     first_person_assembly: bool = False
+    first_person_trap_install: bool = False
     drop_blocks: frozenset[Pos] = frozenset()  # 좁은 통로에 물건을 놓거나 밀어 넣지 못한다.
 
     @property

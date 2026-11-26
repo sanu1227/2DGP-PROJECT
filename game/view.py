@@ -51,6 +51,7 @@ from game.worker_view import (
 )
 from game.worker_animation import CarryHandoff, GESTURES, WorkerAction, blueprint_pose, sample_pose, smooth
 from game.workbench_view import SNAP_SECONDS, WorkbenchView, draw_workbench_view
+from game.trap_install_view import RETURN_SECONDS as TRAP_RETURN_SECONDS, TrapInstallView, draw_trap_install_view
 from game.music import BackgroundMusic
 
 INK = (226, 230, 219)
@@ -1839,6 +1840,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
     blueprint_editor = None
     inspection_look = None
     workbench = None
+    trap_install = None
     try:
         if not p.window or not p.renderer:
             raise RuntimeError("SDL 게임 창 또는 렌더러를 만들 수 없습니다.")
@@ -1856,10 +1858,11 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         saved_clear = None
 
         def enter_game(next_game, *, replay_intro=False):
-            nonlocal game, inspection_look, workbench
+            nonlocal game, inspection_look, workbench, trap_install
             game = next_game
             inspection_look = None
             workbench = None
+            trap_install = None
             view.top_down = top_down or game.level.id == PRACTICE_ID
             if replay_intro:
                 play_menu.introduced_rooms.discard(game.level.id)
@@ -1893,9 +1896,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             select_room(index + 1)
 
         def restart_room():
-            nonlocal inspection_look, workbench
+            nonlocal inspection_look, workbench, trap_install
             inspection_look = None
             workbench = None
+            trap_install = None
             game.restart()
             feedback.enter(game, view.now())
             view.tutorial_phase = None
@@ -1920,6 +1924,19 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         def leave_workbench():
             nonlocal workbench
             workbench = None
+            view.audio.play_ui("ui_back")
+
+        def enter_trap_install(target):
+            nonlocal trap_install
+            trap_install = TrapInstallView(target)
+            view.mouse_position = None
+            view.inspected = None
+            view.audio.play_ui("ui_confirm")
+            return True
+
+        def leave_trap_install():
+            nonlocal trap_install
+            trap_install = None
             view.audio.play_ui("ui_back")
 
         def confirm_workbench():
@@ -1995,6 +2012,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             screen_changed = workbench is not None and workbench.return_at is not None and view.now() >= workbench.return_at
             if screen_changed:
                 workbench = None
+            if (trap_install is not None and trap_install.seated_at is not None
+                    and view.now() >= trap_install.seated_at + TRAP_RETURN_SECONDS):
+                trap_install = None
+                screen_changed = True
             for event in p.get_events():
                 if event.type == p.SDL_QUIT:
                     running = False
@@ -2069,6 +2090,33 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     if result is not None:
                         blueprint_editor.begin_close(result)
                         screen_changed = True
+                elif trap_install is not None:
+                    if event.type == p.SDL_MOUSEMOTION:
+                        trap_install.pointer = (event.x, HEIGHT - 1 - event.y)
+                    elif event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT:
+                        point = (event.x, HEIGHT - 1 - event.y)
+                        if RETURN_BUTTON.contains(point):
+                            leave_trap_install()
+                            screen_changed = True
+                        elif trap_install.grab(point):
+                            view.audio.play_ui("ui_move")
+                    elif event.type == p.SDL_MOUSEBUTTONUP and event.button == p.SDL_BUTTON_LEFT:
+                        fitted = trap_install.release((event.x, HEIGHT - 1 - event.y))
+                        if fitted:
+                            previous = game.state
+                            if game.install_trap(trap_install.target):
+                                trap_install.seated_at = view.now()
+                                view.animate_devices(game, previous)
+                                view.audio.play_ui("ui_confirm")
+                        elif fitted is False:
+                            view.audio.play_ui("ui_error")
+                    elif event.type == p.SDL_KEYDOWN:
+                        if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
+                            leave_trap_install()
+                            screen_changed = True
+                        elif event.key == p.SDLK_r:
+                            restart_room()
+                            screen_changed = True
                 elif workbench is not None:
                     if event.type == p.SDL_MOUSEMOTION:
                         workbench.pointer = (event.x, HEIGHT - 1 - event.y)
@@ -2158,6 +2206,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     elif (event.button == p.SDL_BUTTON_LEFT and game.conduit_at()
                           and CONDUIT_ENTER.contains(view.mouse_position)):
                         screen_changed = enter_inspection()
+                    elif (event.button == p.SDL_BUTTON_LEFT and (target := game.trap_install_target())
+                          and view.pick_cell(game, *view.mouse_position) == target):
+                        screen_changed = enter_trap_install(target)
                     elif event.button == p.SDL_BUTTON_LEFT and (target := game.workbench_target()):
                         if view.pick_cell(game, *view.mouse_position) == target:
                             screen_changed = enter_workbench(target)
@@ -2190,6 +2241,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         screen_changed = True
                     elif event.key in actions:
                         action = actions[event.key]
+                        if action == "interact" and (target := game.trap_install_target()):
+                            screen_changed = enter_trap_install(target)
+                            continue
                         if action == "interact" and (target := game.workbench_target()):
                             screen_changed = enter_workbench(target)
                             continue
@@ -2216,12 +2270,14 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             front_end.update(perf_counter())
             if running:
                 music.update(front_end.screen, quiet=play_menu.active or blueprint_editor is not None
-                             or inspection_look is not None or workbench is not None)
+                             or inspection_look is not None or workbench is not None or trap_install is not None)
                 view.audio.enter(game.level.id if front_end.screen == "playing" else None)
             if running and front_end.screen == "playing" and view.audio.pending:
                 view.audio.tick(view.now(), game.state.player, view.play_projection(game).screen)
             if blueprint_editor is not None:
                 blueprint_editor.draw(view, game)
+            elif trap_install is not None:
+                draw_trap_install_view(view, game, trap_install)
             elif workbench is not None:
                 draw_workbench_view(view, game, workbench)
             elif inspection_look is not None:

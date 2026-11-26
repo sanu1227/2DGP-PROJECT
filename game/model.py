@@ -123,9 +123,13 @@ class Game:
 
     def act_at_workbench(self, bench: Pos) -> bool:
         """지금 선택할 수 있는 조합대에 뼈를 놓거나 병사를 조합한다."""
-        return self._turn("interact", bench=bench)
+        return self._turn("interact", fixture=("workbench", bench))
 
-    def _turn(self, action: str, *, bench: Pos | None = None) -> bool:
+    def install_trap(self, trap: Pos) -> bool:
+        """1인칭 작업에서 부품을 끼운 함정을 설치한다."""
+        return self._turn("interact", fixture=("install", trap))
+
+    def _turn(self, action: str, *, fixture: tuple[str, Pos] | None = None) -> bool:
         if self.state.cleared:
             self.message = "복구 완료! 다음 방으로 진행하세요."
             return False
@@ -134,7 +138,7 @@ class Game:
             return False
 
         candidate = deepcopy(self.state)
-        changed, message = self._apply(candidate, action, bench=bench)
+        changed, message = self._apply(candidate, action, fixture=fixture)
         self.message = message
         if not changed:
             return False
@@ -262,6 +266,12 @@ class Game:
             return None
         operation, _, target = self._interaction(self.state)
         return target if operation == "workbench" else None
+
+    def trap_install_target(self) -> Pos | None:
+        if not self.level.first_person_trap_install or self.failed or self.state.cleared:
+            return None
+        operation, _, target = self._interaction(self.state)
+        return target if operation == "install" else None
 
     def plate_pressed(self, pos: Pos, state: State | None = None) -> bool:
         state = self.state if state is None else state
@@ -465,7 +475,7 @@ class Game:
         state.player = source
         return True, "거울을 한 칸 밀었습니다."
 
-    def _apply(self, state: State, action: str, *, bench: Pos | None = None) -> tuple[bool, str]:
+    def _apply(self, state: State, action: str, *, fixture: tuple[str, Pos] | None = None) -> tuple[bool, str]:
         if action in PUSH_ACTIONS:
             return self._push_mirror(state, PUSH_ACTIONS[action])
         if action in DIRECTIONS:
@@ -514,9 +524,11 @@ class Game:
             pos = state.player
         else:
             operation, message, pos = self._interaction(state)
-        if bench is not None and (operation != "workbench" or pos != bench):
-            return False, "현재 위치의 조합대에서 작업하세요."
-        if operation == "workbench" and bench is None:
+        if fixture is not None and (operation, pos) != fixture:
+            device = "조합대" if fixture[0] == "workbench" else "함정"
+            return False, f"현재 위치의 {device}에서 작업하세요."
+        needs_work_view = operation == "workbench" or (operation == "install" and self.level.first_person_trap_install)
+        if needs_work_view and fixture is None:
             return False, message
         if operation is None:
             return False, message
