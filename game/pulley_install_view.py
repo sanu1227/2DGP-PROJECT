@@ -15,7 +15,7 @@ from game.inspection_view import Camera, EYE, FOCAL, HORIZON, TEAL, UV_QUAD, pol
 from game.layout import HEIGHT, WIDTH
 from game.levels import Pos
 from game.play_effects import alpha_blend
-from game.pulley_hands import draw_arms
+from game.pulley_hands import draw_arm, draw_arms
 from game.topdown_terrain import radial_layer
 from game.trap_work_view import SPRITES, draw_work_frame
 from game.worker_animation import smooth
@@ -33,12 +33,14 @@ SLOT_TURNS = {"upper": 1, "lower": 0}
 SHELF_TURNS = {NARROW: -1, WIDE: 1}
 TURN_ANGLE = pi / 4
 GRAB_SECONDS, TURN_SECONDS, SEAT_SECONDS = .16, .15, .24
-RELEASE_SECONDS = .20
+REACH_SECONDS, RELEASE_SECONDS = .13, .22
 FIXED = (.43, 3.05, 1.44)
 BEAM_HEIGHT = 1.78
-PULL_HANDLE = (.43 + RADII["fixed"], 3.05, .67)
+PULL_HANDLE = (.68, 1.62, .51)
+HANDLE_TRAVEL = .43
+PULL_THRESHOLD, BLOCKED_STROKE = .93, .46
+HANDLE_RETURN_SECONDS, LATCH_SECONDS = .28, .17
 SNAP_RADIUS = 58
-PULL_SECONDS = .64
 COVER_BOX = (34, 125, 222, 200)
 
 
@@ -69,7 +71,8 @@ def pulley_size(point, radius):
 PART_HOME = {part: tuple(map(round, project(point))) for part, point in SHELF_AXLES.items()}
 SLOTS = {slot: tuple(map(round, project(point))) for slot, point in SLOT_AXLES.items()}
 pull_x, pull_y = map(round, project(PULL_HANDLE))
-PULL = Button("test_pull", "", (pull_x - 27, pull_y - 27, pull_x + 27, pull_y + 27))
+PULL = Button("pull_handle", "", (pull_x - 27, pull_y - 27, pull_x + 27, pull_y + 27))
+PULL_PIXELS = pull_y - project((PULL_HANDLE[0], PULL_HANDLE[1], PULL_HANDLE[2] - HANDLE_TRAVEL))[1]
 
 
 @dataclass
@@ -86,8 +89,12 @@ class TrapInstallView:
     turned_at: float = 0.
     misaligned: str | None = None
     seating: tuple[str, tuple[float, float, float], float] | None = None
-    pulled_at: float | None = None
-    test_passed: bool = False
+    handle_start_y: int | None = None
+    handle_grabbed_at: float = 0.
+    handle_released_at: float | None = None
+    handle_released_stroke: float = 0.
+    pull_notice: str | None = None
+    latched_at: float | None = None
 
     def slot_of(self, part):
         return next((slot for slot, installed in self.placed.items() if installed == part), None)
@@ -98,12 +105,13 @@ class TrapInstallView:
         slot = self.slot_of(part)
         return SLOTS[slot] if slot else PART_HOME[part]
 
-    def testing(self, now):
-        return self.pulled_at is not None and (self.test_passed or now < self.pulled_at + PULL_SECONDS)
+    def handle_busy(self, now):
+        return (self.handle_start_y is not None or self.latched_at is not None or
+                (self.handle_released_at is not None and now < self.handle_released_at + HANDLE_RETURN_SECONDS))
 
     def grab(self, point, now):
         self.pointer = point
-        if self.held is not None or self.testing(now) or self.completed_at is not None:
+        if self.held is not None or self.handle_busy(now) or self.completed_at is not None:
             return False
         for part in PARTS:
             x, y = self.position(part)
@@ -116,7 +124,7 @@ class TrapInstallView:
                 self.held_turn = SLOT_TURNS[slot] if slot else SHELF_TURNS[part]
                 self.turning_from = self.held_turn * TURN_ANGLE
                 self.misaligned = None
-                self.pulled_at = None
+                self.pull_notice = None
                 return True
         return False
 
@@ -147,12 +155,14 @@ class TrapInstallView:
         origin = self.slot_of(self.held)
         start = SLOT_AXLES[origin] if origin else SHELF_AXLES[self.held]
         start_depth = camera_space(start)[2]
-        towards_hand = start_depth * (1. - .30 * smooth((now - self.held_at) / GRAB_SECONDS))
+        pickup = smooth((now - self.held_at - REACH_SECONDS) / GRAB_SECONDS)
+        towards_hand = start_depth * (1. - .30 * pickup)
         distance, slot = self.closest_slot()
-        approach = smooth(1. - distance / 132)
+        approach = pickup * smooth(1. - distance / 132)
         insert_depth = camera_space(SLOT_AXLES[slot])[2] - .23
         depth = towards_hand + (insert_depth - towards_hand) * approach
-        return point_at_depth(self.position(self.held), depth)
+        screen = tuple(a + (b - a) * pickup for a, b in zip(project(start), self.position(self.held)))
+        return point_at_depth(screen, depth)
 
     def release(self, point, now):
         self.pointer = point
@@ -190,26 +200,53 @@ class TrapInstallView:
         return tuple(a + (b - a) * mix for a, b in zip(origin, axle))
 
     def ready_to_pull(self, now):
-        return (self.held is None and len(self.placed) == len(SLOTS) and not self.testing(now)
+        return (self.held is None and len(self.placed) == len(SLOTS) and not self.handle_busy(now)
                 and (self.seating is None or now >= self.seating[2] + SEAT_SECONDS))
 
-    def pull(self, now):
-        if not self.ready_to_pull(now):
+    def grab_handle(self, point, now):
+        self.pointer = point
+        if not PULL.contains(point) or not self.ready_to_pull(now):
+            return False
+        self.handle_start_y = point[1]
+        self.handle_grabbed_at = now
+        self.handle_released_at = None
+        self.pull_notice = None
+        return True
+
+    def handle_stroke(self, now):
+        if self.handle_start_y is not None:
+            limit = 1. if self.placed == SOLUTION else BLOCKED_STROKE
+            return max(0., min(limit, (self.handle_start_y - self.pointer[1]) / PULL_PIXELS))
+        if self.latched_at is not None:
+            return 1.
+        if self.handle_released_at is not None:
+            backwards = smooth((now - self.handle_released_at) / HANDLE_RETURN_SECONDS)
+            return self.handle_released_stroke * (1. - backwards)
+        return 0.
+
+    def release_handle(self, point, now):
+        if self.handle_start_y is None:
             return None
-        self.pulled_at = now
-        self.test_passed = self.placed == SOLUTION
-        return self.test_passed
+        self.pointer = point
+        stroke = self.handle_stroke(now)
+        self.handle_start_y = None
+        self.handle_released_at = now
+        self.handle_released_stroke = stroke
+        if stroke >= PULL_THRESHOLD:
+            self.latched_at = now
+            return True
+        if stroke > .025:
+            self.pull_notice = "blocked" if stroke >= BLOCKED_STROKE and self.placed != SOLUTION else "short"
+            return False
+        return None
 
     def lift(self, now):
-        if self.pulled_at is None:
-            return 0.
-        phase = min(1., max(0., (now - self.pulled_at) / PULL_SECONDS))
-        if self.test_passed:
-            return smooth(phase)
-        return .15 * sin(pi * phase) if phase < 1. else 0.
+        stroke = self.handle_stroke(now)
+        return min(1., stroke / PULL_THRESHOLD) if self.placed == SOLUTION else stroke * .32
 
     def advance(self, now):
-        return self.completed_at is None and self.pulled_at is not None and self.test_passed and self.lift(now) == 1.
+        return (self.completed_at is None and self.latched_at is not None
+                and now >= self.latched_at + LATCH_SECONDS)
 
 
 @cache
@@ -299,7 +336,7 @@ def draw_trap_install_view(view, game, session):
         "upper": raised(SLOT_AXLES["upper"], .17 * lift),
         "lower": raised(SLOT_AXLES["lower"], .35 * lift),
     }
-    draw_rigging(session, axles, lift, lid_eye, now)
+    handle = draw_rigging(session, axles, lid_eye, now)
     selected = session.hovered_slot()
     grip = gripping_part(session, axles, now)
     handled = grip[0] if grip is not None else None
@@ -328,18 +365,34 @@ def draw_trap_install_view(view, game, session):
         draw_pulley(view, part, axle, yaw, spin)
         draw_arms(view, contacts, depth, separation, gloves=True)
 
+    reach = handle_hand_reach(session, now)
+    if reach is not None:
+        contact, depth = project(handle), camera_space(handle)[2]
+        draw_arm(view, 1, contact, depth, reach, gloves=False)
+        draw_arm(view, 1, contact, depth, reach, gloves=True)
+
     if session.completed_at is not None:
         hint = "덮개가 열렸어요. 건너편 레버에서 함정을 가동하세요."
-    elif session.pulled_at is not None and session.test_passed:
-        hint = "덮개가 올라가고 있어요."
-    elif session.pulled_at is not None:
+    elif session.latched_at is not None:
+        hint = "덮개 걸쇠가 물렸어요."
+    elif session.handle_start_y is not None:
+        stroke = session.handle_stroke(now)
+        if stroke >= PULL_THRESHOLD:
+            hint = "끝까지 당겼어요. 손을 놓아 덮개를 고정하세요."
+        elif session.placed != SOLUTION and stroke >= BLOCKED_STROKE:
+            hint = "덮개 쪽이 걸렸어요. 손을 놓고 도르래 배치를 확인하세요."
+        else:
+            hint = "손잡이를 잡은 채 아래로 끝까지 당기세요."
+    elif session.pull_notice == "blocked":
         hint = "덮개 쪽 고리가 버티지 못해요. 도르래 자리를 바꿔 보세요."
+    elif session.pull_notice == "short":
+        hint = "중간에 손을 놓았어요. 손잡이를 아래로 더 당겨 보세요."
     elif selected is not None and session.fits_axis(selected):
         hint = "축 방향이 맞았어요. 마우스를 놓아 끼우세요."
     elif session.held is not None or session.misaligned is not None:
         hint = "도르래를 든 채 마우스 휠로 돌려 고리의 축 방향을 맞추세요."
     elif session.ready_to_pull(now):
-        hint = "줄 손잡이를 클릭하거나 E를 눌러 당겨 보세요."
+        hint = "줄 손잡이를 마우스로 잡고 아래로 드래그하세요."
     elif len(session.placed) == len(SLOTS):
         hint = "도르래가 고리 안쪽으로 들어가고 있어요."
     else:
@@ -348,8 +401,10 @@ def draw_trap_install_view(view, game, session):
 
 
 def gripping_part(session, axles, now):
+    if handle_hand_reach(session, now) is not None:
+        return None
     if session.held is not None:
-        reach = 1. - smooth((now - session.held_at) / GRAB_SECONDS)
+        reach = 1. - smooth((now - session.held_at) / REACH_SECONDS)
         return session.held, session.held_axle(now), session.held_angle(now), reach, 0.
     if session.seating is None:
         return None
@@ -363,21 +418,36 @@ def gripping_part(session, axles, now):
     return part, axle, SLOT_TURNS[slot] * TURN_ANGLE, retreat, spin
 
 
+def handle_hand_reach(session, now):
+    if session.handle_start_y is not None:
+        return 1. - smooth((now - session.handle_grabbed_at) / REACH_SECONDS)
+    if session.handle_released_at is None:
+        return None
+    retreat = smooth((now - session.handle_released_at) / RELEASE_SECONDS)
+    return retreat if retreat < 1. else None
+
+
 def grip_contacts(axle, radius, yaw):
     x, z, _ = axle
-    side = -.23 if x * sin(yaw) + z * cos(yaw) >= 0 else .23
+    side = -.23 * max(-1., min(1., (x * sin(yaw) + z * cos(yaw)) / .4))
     turn = .19 * sin(2 * yaw)
     contacts = (project(wheel_point(axle, yaw, radius * cos(angle), radius * sin(angle), side * radius))
                 for angle in (pi + .42 + turn, 2 * pi - .43 + turn))
-    return tuple(sorted(contacts))
+    left, right = sorted(contacts)
+    # 옆면이 보일 때도 양손 높이가 갑자기 뒤바뀌지 않게 한다.
+    gap = right[0] - left[0]
+    center = (left[1] + right[1]) * .5
+    bend = smooth(gap / 39)
+    return ((left[0], center + (left[1] - center) * bend),
+            (right[0], center + (right[1] - center) * bend))
 
 
-def draw_rigging(session, axles, lift, lid_eye, now):
+def draw_rigging(session, axles, lid_eye, now):
     fx, fz, fy = FIXED
     ux, uz, uy = axles["upper"]
     lx, lz, ly = axles["lower"]
     fixed_left = (fx - RADII["fixed"], fz, fy)
-    grip = raised(PULL_HANDLE, -.23 * lift)
+    grip = raised(PULL_HANDLE, -HANDLE_TRAVEL * session.handle_stroke(now))
     draw_rope(((fx, 3.02, BEAM_HEIGHT), FIXED), lit=False)
     upper = session.placed.get("upper")
     lower = session.placed.get("lower")
@@ -397,6 +467,7 @@ def draw_rigging(session, axles, lift, lid_eye, now):
     draw_eye(lid_eye, .068, False)
     hovered = session.pointer is not None and PULL.contains(session.pointer) and session.ready_to_pull(now)
     draw_eye(grip, .073, hovered)
+    return grip
 
 
 def draw_rope(points, *, lit=True):

@@ -1948,14 +1948,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 view.animate_devices(game, previous)
                 view.audio.play_ui("ui_confirm")
 
-        def test_pulleys():
-            now = view.now()
-            passed = trap_work.pull(now)
-            if passed is not None:
-                view.audio.cue("lever", now, gain=.70)
-                if not passed:
-                    view.audio.play_ui("ui_error")
-
         def confirm_workbench():
             now = view.now()
             if not workbench.can_confirm(game, now):
@@ -2122,14 +2114,20 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             screen_changed = True
                         elif isinstance(trap_work, TrapInstallView):
                             if PULLEY_PULL.contains(point):
-                                test_pulleys()
+                                if trap_work.grab_handle(point, view.now()):
+                                    view.audio.play_ui("ui_move")
                             elif trap_work.grab(point, view.now()):
                                 view.audio.play_ui("ui_move")
                     elif (event.type == p.SDL_MOUSEBUTTONUP and event.button == p.SDL_BUTTON_LEFT
                           and isinstance(trap_work, TrapInstallView)):
-                        fitted = trap_work.release((event.x, HEIGHT - 1 - event.y), view.now())
+                        point, now = (event.x, HEIGHT - 1 - event.y), view.now()
+                        if trap_work.handle_start_y is not None:
+                            if trap_work.release_handle(point, now):
+                                view.audio.cue("lever", now, gain=.70)
+                            continue
+                        fitted = trap_work.release(point, now)
                         if fitted:
-                            view.audio.cue("install", view.now(), gain=.68)
+                            view.audio.cue("install", now, gain=.68)
                         elif fitted is False:
                             view.audio.play_ui("ui_error")
                     elif event.type == p.SDL_KEYDOWN:
@@ -2139,8 +2137,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         elif event.key == p.SDLK_r:
                             restart_room()
                             screen_changed = True
-                        elif event.key in (p.SDLK_e, p.SDLK_SPACE) and isinstance(trap_work, TrapInstallView):
-                            test_pulleys()
                         elif event.key == p.SDLK_SPACE and isinstance(trap_work, TrapLeverView):
                             trap_work.holding_space = True
                     elif (event.type == p.SDL_KEYUP and event.key == p.SDLK_SPACE

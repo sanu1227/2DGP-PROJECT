@@ -6,7 +6,7 @@ from game.blueprint_rooms import blueprint_rooms
 from game.levels import load_levels
 from game.model import Game
 from game.pulley_install_view import (
-    NARROW, PART_HOME, PULL_SECONDS, SLOT_AXLES, SLOTS, SOLUTION, WIDE, TrapInstallView, camera_space,
+    NARROW, PART_HOME, PULL, PULL_PIXELS, SLOT_AXLES, SLOTS, SOLUTION, WIDE, TrapInstallView, camera_space,
 )
 from game.trap_work_view import BALANCE_SECONDS, SAFE_FORCE, TrapLeverView
 
@@ -35,8 +35,11 @@ class TrapInstallTests(unittest.TestCase):
     def test_incomplete_and_reversed_rigging_can_be_corrected(self):
         work = TrapInstallView((2, 4))
         upper, lower = SLOTS["upper"], SLOTS["lower"]
+        left, bottom, right, top = PULL.bounds
+        handle = (left + right) // 2, (bottom + top) // 2
+        pulled = handle[0], handle[1] - round(PULL_PIXELS) - 4
         x, y = PART_HOME[NARROW]
-        self.assertIsNone(work.pull(0))
+        self.assertFalse(work.grab_handle(handle, 0))
         self.assertFalse(work.grab(upper, 0))
         self.assertTrue(work.grab((x + 12, y + 8), 0))
         self.assertEqual(work.position(NARROW), PART_HOME[NARROW])
@@ -48,29 +51,46 @@ class TrapInstallTests(unittest.TestCase):
         self.assertTrue(work.grab(PART_HOME[NARROW], .2))
         work.turn(1, .3)
         self.assertTrue(work.release(lower, .4))
-        self.assertIsNone(work.pull(0))
+        self.assertFalse(work.grab_handle(handle, .7))
         self.assertTrue(work.grab(PART_HOME[WIDE], 0))
         self.assertTrue(work.release(upper, .5))
 
-        self.assertFalse(work.pull(1))
-        self.assertGreater(work.lift(1 + PULL_SECONDS / 2), 0.)
+        self.assertTrue(work.grab_handle(handle, 1))
+        work.pointer = pulled
+        self.assertGreater(work.lift(1.1), 0.)
+        self.assertLess(work.lift(1.1), .2)
         self.assertFalse(work.grab(upper, 1.1))
+        self.assertFalse(work.release_handle(pulled, 1.3))
+        self.assertEqual(work.pull_notice, "blocked")
         self.assertFalse(work.advance(2))
         self.assertEqual(work.lift(2), 0.)
         self.assertTrue(work.grab(upper, 2))
         work.turn(-1, 2.1)
-        self.assertTrue(work.release(lower, 2.2))
+        self.assertTrue(work.release(lower, 2.32))
         self.assertEqual(work.placed, SOLUTION)
 
-        front = work.seated_axle(WIDE, SLOT_AXLES["lower"], 2.2)
+        front = work.seated_axle(WIDE, SLOT_AXLES["lower"], 2.32)
         self.assertLess(camera_space(front)[2], camera_space(SLOT_AXLES["lower"])[2])
-        self.assertEqual(work.seated_axle(WIDE, SLOT_AXLES["lower"], 2.5), SLOT_AXLES["lower"])
-        self.assertIsNone(work.pull(2.3))
-        self.assertTrue(work.pull(2.5))
-        self.assertFalse(work.advance(2.7))
-        self.assertTrue(work.advance(3.2))
-        work.completed_at = 3.2
-        self.assertFalse(work.advance(4))
+        self.assertEqual(work.seated_axle(WIDE, SLOT_AXLES["lower"], 2.6), SLOT_AXLES["lower"])
+        self.assertFalse(work.grab_handle(handle, 2.4))
+        self.assertTrue(work.grab_handle(handle, 2.6))
+        self.assertIsNone(work.release_handle(handle, 2.7))
+        self.assertFalse(work.advance(3.))
+        self.assertTrue(work.grab_handle(handle, 3.1))
+        halfway = handle[0], handle[1] - round(PULL_PIXELS * .5)
+        self.assertFalse(work.release_handle(halfway, 3.3))
+        self.assertEqual(work.pull_notice, "short")
+        self.assertGreater(work.lift(3.3), 0.)
+        self.assertEqual(work.lift(3.6), 0.)
+        self.assertTrue(work.grab_handle(handle, 3.7))
+        work.pointer = pulled
+        self.assertEqual(work.lift(4.), 1.)
+        self.assertFalse(work.advance(4.))
+        self.assertTrue(work.release_handle(pulled, 4.))
+        self.assertFalse(work.advance(4.1))
+        self.assertTrue(work.advance(4.3))
+        work.completed_at = 4.3
+        self.assertFalse(work.advance(5.))
 
     def test_lever_resets_progress_when_marker_leaves_the_green_band(self):
         lever = TrapLeverView((6, 5), holding_space=True, updated_at=0.)
