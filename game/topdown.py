@@ -9,7 +9,7 @@ import pico2d.pico2d as p
 
 from game.device_links import device_links, device_lighting, draw_device_links
 from game.device_outline import DeviceOutlines, OUTLINE_COLOR
-from game.gate_art import PRESSURE_GATE, gate_art
+from game.gate_art import PRESSURE_GATE, gate_art, gate_axis
 from game.hinged_gate import draw_hinged_gate
 from game.layout import HEIGHT
 from game.levels import DIRECTIONS
@@ -88,13 +88,6 @@ def outline_strength(lighting, *, emphasized=False):
     return resting + (1 - resting) * (lighting.strength if lighting else 0)
 
 
-def gate_angle(walls, pos):
-    x, y = pos
-    across_x = sum(cell in walls for cell in ((x - 1, y), (x + 1, y)))
-    across_y = sum(cell in walls for cell in ((x, y - 1), (x, y + 1)))
-    return 0 if across_x > across_y else pi / 2
-
-
 class TopDownArt:
     def __init__(self):
         self.atlases = {}
@@ -171,7 +164,7 @@ class TopDownArt:
             self.draw(design.panel, x + dx, y + dy, panel_size, angle=angle,
                       height_scale=panel_depth, section=(.5, 1 - inset), lighting=lighting, opacity=opacity)
         self.draw(design.frame, x, y, size, angle=angle, height_scale=frame_depth,
-                  outline=outline_strength(lighting, emphasized=opening > 0) * opacity,
+                  outline=outline_strength(lighting) * opacity,
                   lighting=lighting, opacity=opacity)
 
 
@@ -413,7 +406,6 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         draw_mirror_mounts(board, level.mirror_mounts)
     if not section:
         draw_echo_trail(game, board)
-    gate_angles = {pos: gate_angle(level.walls, pos) for pos in level.gates if pos not in level.hinged_gates}
     raised = [mirror_positions.get(pos, pos) for pos, (sprite, _, _) in entries.items() if sprite in RAISED_DEVICES]
     draw_shadows(board, player, [*raised, *items, *(pos for pos, _ in rubble.values())])
 
@@ -450,7 +442,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
                 draw_hinged_gate(art, sx, sy, size * .88, gate_openings[pos], direction, design,
                                  lighting=light, opacity=opacity)
             else:
-                art.draw_gate(sx, sy, size * .88, gate_openings[pos], gate_angles[pos], lighting=light,
+                angle = 0 if gate_axis(level, pos)[0] else pi / 2
+                art.draw_gate(sx, sy, size * .98, gate_openings[pos], angle, lighting=light,
                               frame_depth=.66, opacity=opacity, design=design)
             view.draw_gate_dust(board, pos, now)
             if gate_statuses[pos] == "held":

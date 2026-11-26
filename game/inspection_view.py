@@ -9,7 +9,7 @@ from math import ceil, cos, hypot, sin, tau
 import pico2d.pico2d as p
 
 from game.front_end import Button, bevel
-from game.gate_art import gate_art
+from game.gate_art import gate_art, gate_axis, gate_jambs
 from game.layout import HEIGHT, WIDTH
 from game.levels import DIRECTIONS
 from game.magic import mirror_output
@@ -18,7 +18,7 @@ from game.optics import TOPDOWN_SOURCE_REACH, trace_display_magic
 from game.play_effects import alpha_blend
 from game.scenery import texture_tint
 from game.inspection_controls import conduit_prompt, nearest_heading
-from game.topdown import STAGE_THEMES, TopDownArt, gate_angle
+from game.topdown import STAGE_THEMES, TopDownArt
 from game.topdown_terrain import materials_for, radial_layer
 from game.wall_lever import housing, rotating_handle, visible_faces as visible_lever_faces
 
@@ -227,29 +227,36 @@ def material_at(level, state):
 
 
 def gate_faces(camera, game):
-    for x, y in game.level.gates:
-        design = gate_art(game.level, (x, y))
-        horizontal = gate_angle(game.level.walls, (x, y)) == 0
+    level = game.level
+    for pos in level.gates:
+        x, y = pos
+        design = gate_art(level, pos)
+        axis = gate_axis(level, pos)
+        horizontal = bool(axis[0])
         near = camera.position[1] < y if horizontal else camera.position[0] < x
 
         def point(across, depth):
             return (x + across, y + depth) if horizontal else (x + depth, y + across)
 
-        # 정면 텍스처 뒤에 기둥을 세워 옆에서 보아도 문틀의 두께가 보이게 한다.
-        for offset in (-.393, .393):
-            bounds = (*point(offset - .090, -.081), *point(offset + .090, .081))
-            for points, shade in prism(camera, bounds, 2.38, design.body):
-                if face := surface(camera, points, shade):
+        def masonry(start, end, depth, low, high):
+            bounds = (*point(start, -depth), *point(end, depth))
+            for points, shade in prism(camera, bounds, high, (205, 203, 200), bottom=low):
+                if face := surface(camera, points, shade, material="wall", outline=False):
                     yield face
 
-        if game.gate_status((x, y)) == "closed":
-            depth = -.076 if near else .076
-            panel = wall_face(point(-.388, depth), point(.388, depth), .032, 2.20)
+        yield from masonry(-.50, .50, .205, 0, .06)
+        for start, end in gate_jambs(level, pos, axis):
+            yield from masonry(start, end, .158, 0, 2.46)
+        yield from masonry(-.50, .50, .19, 2.23, 2.46)
+
+        if game.gate_status(pos) == "closed":
+            depth = -.143 if near else .143
+            panel = wall_face(point(-.388, depth), point(.388, depth), .058, 2.22)
             if face := surface(camera, panel, (232, 229, 222), material=design.panel):
                 yield face
 
-        depth = -.098 if near else .098
-        frame = wall_face(point(-.484, depth), point(.484, depth), 0, 2.40)
+        depth = -.167 if near else .167
+        frame = wall_face(point(-.482, depth), point(.482, depth), .06, 2.23)
         if face := surface(camera, frame, (244, 240, 231), material=design.frame, outline=False):
             yield face
 
@@ -497,14 +504,13 @@ def draw_button(view, button, pointer, *, active=True):
     view.centered((left + right) / 2, (bottom + top) / 2, button.label, 18, INK if active else MUTED)
 
 
-def texture_regions(view, level):
+def texture_regions(view, stage, *, gate_sprites=()):
     if view.topdown_art is None:
         view.topdown_art = TopDownArt()
-    materials = materials_for(STAGE_THEMES[level.id])
-    designs = dict.fromkeys(gate_art(level, pos) for pos in level.gates)
-    gate_sprites = [(sprite, sprite) for design in designs for sprite in (design.frame, design.panel)]
+    materials = materials_for(STAGE_THEMES[stage])
     regions = {}
-    for name, sprite in (("floor", materials.floor), ("wall", materials.face), *gate_sprites):
+    for name, sprite in (("floor", materials.floor), ("wall", materials.face),
+                         *((sprite, sprite) for sprite in gate_sprites)):
         atlas, (x, y, w, h) = view.topdown_art.region(sprite)
         # 샘플이 이웃 타일까지 번지지 않도록 텍셀 가장자리를 안쪽으로 당긴다.
         regions[name] = (atlas.texture, (x + 1) / atlas.w, (y + 1) / atlas.h,
@@ -513,7 +519,9 @@ def texture_regions(view, level):
 
 
 def draw_surfaces(camera, view, game, *, roaming=False, working_lever=None):
-    regions = texture_regions(view, game.level)
+    designs = dict.fromkeys(gate_art(game.level, pos) for pos in game.level.gates)
+    sprites = [sprite for design in designs for sprite in (design.frame, design.panel)]
+    regions = texture_regions(view, game.level.id, gate_sprites=sprites)
     with ExitStack() as stack:
         if roaming and (game.level.wall_levers or game.level.inspection_mirrors):
             stack.enter_context(alpha_blend())

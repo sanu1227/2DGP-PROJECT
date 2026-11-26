@@ -7,6 +7,7 @@ from math import ceil, cos, hypot, pi, sin
 
 import pico2d.pico2d as p
 
+from game.gate_art import gate_art, gate_axis, gate_jambs
 from game.layout import BOARD_BOTTOM, BOARD_TOP, HEIGHT
 from game.themes import topdown_finishes
 
@@ -84,6 +85,34 @@ def panel(art, name, left, bottom, width, height, *, vertical=False, tint=None):
         art.draw(name, x, y, height, height_scale=width / height, angle=pi / 2, tint=tint)
     else:
         art.draw(name, x, y, width, height_scale=height / width, tint=tint)
+
+
+def doorway_floor(art, board, level, pos, materials):
+    """문턱과 양쪽 석재 받침을 방의 벽과 같은 질감으로 이어 준다."""
+    dx, dy = axis = gate_axis(level, pos)
+    x, y = pos
+    size = board.cell_size
+
+    def stone(name, start, end, depth, tint):
+        middle = (start + end) / 2
+        sx, sy = board.screen((x + dx * middle, y + dy * middle))
+        length, depth = size * (end - start), size * depth
+        width, height = (length, depth) if dx else (depth, length)
+        panel(art, name, sx - width / 2, sy - height / 2, width, height, vertical=bool(dy), tint=tint)
+
+    sx, sy = board.screen(pos)
+    along, across = size * .56, size * .34
+    radial_layer(sx, sy, along if dx else across, across if dx else along, (10, 12, 16), 148)
+    stone(materials.face, -.50, .50, .34, (139, 146, 151))
+    stone(materials.cap, -.50, .50, .25, (204, 204, 198))
+    design = gate_art(level, pos)
+    for offset, color in ((-.072, design.body), (.072, tuple(round(c * .66) for c in design.trim))):
+        a = board.screen((x - .34 * dx + offset * dy, y - .34 * dy - offset * dx))
+        b = board.screen((x + .34 * dx + offset * dy, y + .34 * dy - offset * dx))
+        p.draw_line(*a, *b, *color)
+    for start, end in gate_jambs(level, pos, axis):
+        stone(materials.face, start, end, .65, (143, 148, 150))
+        stone(materials.cap, start, end, .54, (196, 198, 194))
 
 
 def wall_rim(art, board, pos, floors, materials, *, partition=False, draw_relief=None):
@@ -429,6 +458,8 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
                                  draw_relief=draw_relief if pos == relief_cell else None)
                     if pos in recesses:
                         wall_recess(art, board, pos, recesses[pos], materials)
+        for pos in level.gates.keys() & floors:
+            doorway_floor(art, board, level, pos, materials)
         spill = .18 if section else EXTERIOR_LIGHT_STRENGTH
         reference = section.board if board.camera_pose is not None else board
         mesh, triangles, animated = lighting_mesh(reference, floors, lights, background, spill, doorways)

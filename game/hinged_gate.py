@@ -2,10 +2,7 @@
 
 from math import atan2, cos, pi, sin
 
-import pico2d.pico2d as p
-
 from game.levels import DIRECTIONS
-from game.play_effects import alpha_blend
 
 
 def draw_hinged_gate(art, x, y, size, opening, direction, design, *, lighting=None, opacity=1):
@@ -19,16 +16,6 @@ def draw_hinged_gate(art, x, y, size, opening, direction, design, *, lighting=No
         depth = forward * .72
         return x + size * (along * ax + depth * nx), y + size * (along * ay + depth * ny)
 
-    alpha = round(255 * opacity)
-    x1, y1 = point(-.447, -.074)
-    x2, y2 = point(.447, .071)
-    with alpha_blend():
-        p.draw_rectangle(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2),
-                         *design.body, alpha, filled=True)
-        shadow = tuple(round(channel * .65) for channel in design.trim)
-        for margin, color in ((-.055, shadow), (.052, design.trim)):
-            p.draw_line(*point(-.410, margin), *point(.410, margin), *color, alpha)
-
     length = size * .408
     _, _, _, width, height = art.sprites[design.panel]
     panel_size = 2 * length * max(width, height) / width
@@ -41,6 +28,6 @@ def draw_hinged_gate(art, x, y, size, opening, direction, design, *, lighting=No
         art.draw(design.panel, cx, cy, panel_size, angle=atan2(dy, dx),
                  height_scale=panel_depth, section=(0, .5), lighting=lighting, opacity=opacity)
 
-    art.draw(design.frame, x, y, size * 1.22, angle=atan2(ay, ax),
-             height_scale=.62, outline=(.60 if opening > 0 else .35) * opacity,
+    art.draw(design.frame, x, y, size * 1.12, angle=atan2(ay, ax),
+             height_scale=.66, outline=(.24 + .76 * (lighting.strength if lighting else 0)) * opacity,
              lighting=lighting, opacity=opacity)

@@ -3,6 +3,7 @@
 import unittest
 
 from game.blueprint_rooms import blueprint_rooms
+from game.gate_art import gate_axis, gate_jambs
 from game.inspection_controls import HEADINGS, ROOM_TURN_SECONDS, InspectionLook, RoomLook
 from game.inspection_view import Camera, NEAR, aimed_wall_lever, clip_near, room_camera, room_inspection_target, wall_lever_faces
 from game.levels import Wire, load_levels
@@ -29,6 +30,18 @@ CAMPAIGN_INSPECTIONS = {
 
 
 class WallInspectionTests(unittest.TestCase):
+    def test_gate_jambs_only_overlap_solid_neighbors(self):
+        for level in blueprint_rooms(load_levels()):
+            for pos in level.gates:
+                with self.subTest(stage=level.id, gate=pos):
+                    dx, dy = axis = gate_axis(level, pos)
+                    x, y = pos
+                    (left, inner_left), (inner_right, right) = gate_jambs(level, pos, axis)
+                    self.assertEqual(left < -.50, (x - dx, y - dy) in level.walls)
+                    self.assertEqual(right > .50, (x + dx, y + dy) in level.walls)
+                    self.assertLess(inner_left, 0)
+                    self.assertGreater(inner_right, 0)
+
     def test_smooth_turn_and_buffer_use_time_not_frame_count(self):
         steady = InspectionLook("up", 0)
         quick = InspectionLook("up", 0)

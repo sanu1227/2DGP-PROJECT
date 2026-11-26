@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from game.levels import DIRECTIONS
+
 
 @dataclass(frozen=True)
 class GateArt:
@@ -33,3 +35,23 @@ def gate_art(level, pos):
     if control in level.echo_links or control in level.jobs:
         return WORKER_GATE
     return PRESSURE_GATE
+
+
+def gate_axis(level, pos):
+    """문이 가로지르는 격자 축."""
+    if direction := level.hinged_gates.get(pos):
+        dx, dy = DIRECTIONS[direction]
+        return abs(dy), abs(dx)
+    x, y = pos
+    across_x = sum(cell in level.walls for cell in ((x - 1, y), (x + 1, y)))
+    across_y = sum(cell in level.walls for cell in ((x, y - 1), (x, y + 1)))
+    return (1, 0) if across_x > across_y else (0, 1)
+
+
+def gate_jambs(level, pos, axis):
+    """받침을 맞닿은 석벽에만 조금 겹치고, 통로 쪽은 문 칸 안에 둔다."""
+    x, y = pos
+    dx, dy = axis
+    left = .58 if (x - dx, y - dy) in level.walls else .47
+    right = .58 if (x + dx, y + dy) in level.walls else .47
+    return ((-left, -.28), (.28, right))
