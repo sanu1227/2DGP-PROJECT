@@ -19,7 +19,6 @@ from game.levels import load_levels
 from game.model import Game
 from game.practice_room import GUIDE_BOUNDS, PRACTICE_ID, PRACTICE_ROOM, START_BUTTON, PracticeGame, PracticeStep
 from game.progress import Progress
-from game.tutorial import device_introductions
 from tests.test_game import SOLUTIONS
 
 
@@ -262,8 +261,7 @@ def main():
         ([p.SDLK_ESCAPE], "playing", 2, None, PRACTICE_ID),
         ([p.SDLK_r, p.SDLK_s], "playing", 0, None, PRACTICE_ID),
         *practice_sequence(capture_frames=True),
-        ([p.SDLK_SPACE, p.SDLK_d], "playing:device", 0, None),
-        ([p.SDLK_ESCAPE], "playing", 0, None),
+        ([p.SDLK_SPACE, p.SDLK_d], "playing", 0, None),
         ([], "playing", 0, None),
         ([p.SDLK_d], "playing", 1, None),
         ([p.SDLK_r], "playing", 0, None),
@@ -277,10 +275,8 @@ def main():
         steps.append(([keys[action]], "playing", moves, None))
     steps.extend([
         ([p.SDLK_z, p.SDLK_BACKSPACE], "playing", len(first_route), None),
-        ([p.SDLK_SPACE], "playing:device", 0, None, "stage_02"),
-        ([p.SDLK_ESCAPE], "playing", 0, None, "stage_02"),
-        ([p.SDLK_1], "playing:device", 0, None),
-        ([p.SDLK_ESCAPE], "playing", 0, None),
+        ([p.SDLK_SPACE], "playing", 0, None, "stage_02"),
+        ([p.SDLK_1], "playing", 0, None),
         (["close"], "playing", 0, None),
     ])
     original_events, original_update = p.get_events, p.update_canvas
@@ -348,7 +344,8 @@ def main():
             assert PRACTICE_ID not in menu.progress.completed
         if menu.screen == "playing":
             display = displays[-1]
-            assert display.tutorial_hidden == (actual == "playing:device")
+            if display.tutorial_hidden:
+                assert not display.tutorial_visible
             if game.level.id == PRACTICE_ID:
                 assert display.top_down
                 assert game.level.action_limit is None and not game.level.traps
@@ -445,35 +442,30 @@ def main():
             ([p.SDLK_RETURN], "story:0", 0, None),
             ([("left", 1460, 900), p.SDLK_e], "playing", 0, None, PRACTICE_ID),
             *practice_sequence(apply_on_plate=True),
-            ([("left", (left + right) // 2, (bottom + top) // 2), p.SDLK_d], "playing:device", 0, None),
-            (["close"], "playing:device", 0, None),
+            ([("left", (left + right) // 2, (bottom + top) // 2), p.SDLK_d], "playing", 0, None),
+            (["close"], "playing", 0, None),
         ])
         view.run(blueprint_rooms(levels), top_down=True)
         assert not steps
         assert play_menus[-1].room.level.paint_plates
-        assert any(lesson.kind == "routed_wiring" for lesson in play_menus[-1].pages)
+        assert any(lesson.kind == "routed_wiring" for lesson in play_menus[-1].lessons)
 
         current = None
         skip_logos()
         steps.extend([
-            ([p.SDLK_RETURN], "playing:device", 0, None, "stage_02"),
-            (["close"], "playing:device", 0, None, "stage_02"),
+            ([p.SDLK_RETURN], "playing", 0, None, "stage_02"),
+            (["close"], "playing", 0, None, "stage_02"),
         ])
         view.run(levels, progress=progress)
         assert not steps
-        briefings = device_introductions(levels)
         for index, level in enumerate(levels):
             current = None
             skip_logos()
-            has_guide = bool(briefings[level.id])
             steps.extend([
                 ([p.SDLK_0, p.SDLK_9], "title", 0, None),
-                ([p.SDLK_1 + index, p.SDLK_d, p.SDLK_SPACE],
-                 "playing:device" if has_guide else "playing", 0, None, level.id),
+                ([p.SDLK_1 + index, p.SDLK_d, p.SDLK_SPACE], "playing", 0, None, level.id),
+                (["close"], "playing", 0, None, level.id),
             ])
-            if has_guide:
-                steps.append(([p.SDLK_ESCAPE], "playing", 0, None, level.id))
-            steps.append((["close"], "playing", 0, None, level.id))
             view.run(levels)
             assert not steps
             assert games[-1].state == Game(level).state and not games[-1].history
@@ -482,7 +474,7 @@ def main():
         skip_logos()
         steps.extend([
             ([p.SDLK_6], "title", 0, None),
-            ([p.SDLK_2, "close"], "playing:device", 0, None, "stage_02"),
+            ([p.SDLK_2, "close"], "playing", 0, None, "stage_02"),
         ])
         view.run(levels[:2])
         assert not steps

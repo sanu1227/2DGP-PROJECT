@@ -20,7 +20,7 @@ from game.model import Game
 from game.navigation import TopDownBoard, find_path
 from game.play_menu import PlayMenu
 from game.inspection_controls import conduit_prompt
-from game.tutorial import device_introductions, first_room_hint
+from game.tutorial import device_lessons, first_room_hint
 from game.topdown import TopDownArt, device_entries
 from tests.solutions import SOLUTIONS
 from tools.solve_levels import key
@@ -142,7 +142,7 @@ class BlueprintGuideTests(unittest.TestCase):
         self.assertEqual(front.screen, "playing")
 
         level = blueprint_rooms(load_levels())[0]
-        lesson = next(lesson for lesson in device_introductions([level])[level.id]
+        lesson = next(lesson for lesson in device_lessons(level)
                       if lesson.kind == "routed_wiring")
         self.assertIn("B로 도면을 열고", lesson.instruction)
         self.assertIn("Enter", lesson.instruction)
@@ -151,7 +151,7 @@ class BlueprintGuideTests(unittest.TestCase):
         menu = PlayMenu()
         game = Game(blueprint_rooms(load_levels())[-1])
         display = Mock()
-        menu.offer(game, display)
+        menu.offer(game)
         menu.open(display)
         button = next(button for button in menu.buttons if button.action == "blueprint_guide")
         left, bottom, right, top = button.bounds
@@ -647,13 +647,12 @@ class BlueprintTests(unittest.TestCase):
                 self.assertIsNone(find_path(game, goal))
 
     def test_each_room_can_be_completed_using_its_painted_doors(self):
-        briefings = device_introductions(self.levels)
         for level in self.levels:
             with self.subTest(room=level.id):
                 game = Game(level)
                 self.assertIsNone(level.action_limit)
                 self.assertTrue(level.paint_plates and level.paint_gates)
-                self.assertTrue(any(lesson.kind == "routed_wiring" for lesson in briefings[level.id]))
+                self.assertTrue(any(lesson.kind == "routed_wiring" for lesson in device_lessons(level)))
                 if level.id == "stage_02":
                     # 이전 한도(43회)를 넘겨도 배선을 그리고 클리어할 수 있다.
                     for action in ("down", "up") * 22:

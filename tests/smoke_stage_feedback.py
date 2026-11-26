@@ -56,9 +56,9 @@ def render_checks(levels):
             p.draw_rectangle(0, 0, view.WIDTH - 1, view.HEIGHT - 1, 160, 160, 160, filled=True)
             with patch.object(display, "text", wraps=display.text) as labels:
                 feedback.draw(display, game, 3, len(levels))
-            shadow, theme = labels.call_args_list
-            x, y, value, size, color = theme.args
-            assert value == game.level.hint
+            shadow, title = labels.call_args_list
+            x, y, value, size, color = title.args
+            assert value == game.level.title
             assert x + display.text_width(value, size) / 2 == view.WIDTH / 2
             assert y == view.HEIGHT / 2 and color[:3] == INK
             assert abs(color[3] - 127.5) <= .5
@@ -116,16 +116,16 @@ def input_checks(levels):
                  "interact": p.SDLK_e}[SOLUTIONS[levels[0].id][-1]]
     batches = [
         ([], 0, False),
-        ([key(p.SDLK_ESCAPE)], 0, False),
+        ([], 0, False),
         ([key(final_key), key(p.SDLK_SPACE)], 0, True),
         ([key(p.SDLK_z)], 0, True),
         ([key(p.SDLK_BACKSPACE)], 0, True),
         ([key(p.SDLK_ESCAPE)], 0, True),
         ([key(p.SDLK_ESCAPE)], 0, True),
         ([click(800, 272), key(p.SDLK_d)], 1, False),
-        ([key(p.SDLK_ESCAPE), key(p.SDLK_d)], 1, False),
+        ([], 1, False),
         ([key(p.SDLK_8)], 7, True),
-        ([key(p.SDLK_ESCAPE)], 7, True),
+        ([], 7, True),
         ([], 7, True),
         ([click(800, 272), key(p.SDLK_SPACE)], 7, True),
         ([key(p.SDLK_RIGHT)], 7, True),

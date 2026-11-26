@@ -41,11 +41,9 @@ class PlayMenu:
         self.mode = None
         self.selected = 0
         self.room = None
-        self.introduced_rooms = set()
         self.lessons = ()
         self.pages = ()
         self.page_index = 0
-        self.return_mode = None
         self.guide_region = None
         self.guide_card = None
         self.catalog_page = 0
@@ -70,27 +68,16 @@ class PlayMenu:
         view.resume()
         view.mouse_position = None
 
-    def offer(self, game, view, *, intro_pages=()):
+    def offer(self, game):
         if self.room is game:
             return
         self.room = game
         self.lessons = device_lessons(game.level)
-        if intro_pages and game.level.id not in self.introduced_rooms:
-            self.introduced_rooms.add(game.level.id)
-            self.start_guide(intro_pages, "playing")
-            view.pause()
-            view.mouse_position = None
 
-    def start_guide(self, pages, return_mode):
+    def start_guide(self, pages):
         self.pages, self.page_index = pages, 0
-        self.mode, self.selected, self.return_mode = "device", 0, return_mode
+        self.mode, self.selected = "device", 0
         self.guide_card = None
-
-    def finish_guide(self):
-        if self.return_mode == "controls":
-            self.mode, self.selected = "controls", 0
-            return "controls"
-        return "resume"
 
     @property
     def buttons(self):
@@ -100,10 +87,7 @@ class PlayMenu:
             return (Button("blueprint_back", "메뉴로 돌아가기", (650, 44, 950, 100)),)
         if self.mode == "device":
             left, bottom, right, _ = self.guide_card
-            if self.page_index == len(self.pages) - 1:
-                label = "작업 시작" if self.return_mode == "playing" else "안내 마치기"
-            else:
-                label = "다음"
+            label = "안내 마치기" if self.page_index == len(self.pages) - 1 else "다음"
             return (Button("guide_next", label, (right - 138, bottom + 7, right - 14, bottom + 37)),
                     Button("guide_skip", "건너뛰기", (left + 14, bottom + 7, left + 138, bottom + 37)))
         if self.mode == "controls":
@@ -133,11 +117,12 @@ class PlayMenu:
             self.mode, self.selected = "pause", 4
         elif action in ("guide_next", "guide_skip"):
             if action == "guide_skip" or self.page_index + 1 == len(self.pages):
-                return self.finish_guide()
+                self.mode, self.selected = "controls", 0
+                return "controls"
             self.page_index += 1
             self.selected = 0
         elif action == "devices":
-            self.start_guide(self.lessons, "controls")
+            self.start_guide(self.lessons)
         elif action == "controls":
             self.mode, self.selected = "controls", 0
         elif action == "back":

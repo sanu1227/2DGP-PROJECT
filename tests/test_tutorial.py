@@ -5,7 +5,7 @@ import unittest
 
 from game.levels import load_levels
 from game.model import Game
-from game.tutorial import device_introductions, device_lessons, first_room_hint
+from game.tutorial import device_lessons, first_room_hint
 from tests.test_game import SOLUTIONS
 
 
@@ -71,13 +71,6 @@ class TutorialTests(unittest.TestCase):
         self.assertEqual(first_room_hint(game), initial)
         for level in load_levels()[1:]:
             self.assertIsNone(first_room_hint(Game(level)))
-
-    def test_device_introductions_follow_first_appearance(self):
-        introductions = device_introductions(load_levels())
-        self.assertEqual([tuple(lesson.kind for lesson in pages) for pages in introductions.values()],
-                         [("part", "trap", "trap"), ("bone", "assembly", "assembly"), (), ("plate", "plate", "rubble"),
-                          ("chute", "chute", "mirror", "fixed_mirror", "receiver"), ("beam_switch",),
-                          ("soldier", "helper", "helper", "helper"), ("worker_door",)])
 
     def test_reopened_guide_points_to_items_on_the_floor(self):
         level = load_levels()[1]

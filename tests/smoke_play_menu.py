@@ -98,7 +98,7 @@ def input_checks(levels):
         [key(p.SDLK_ESCAPE)], [key(p.SDLK_DOWN), key(p.SDLK_RETURN), key(p.SDLK_d)],
         [key(p.SDLK_d)], [key(p.SDLK_ESCAPE)],
         [key(p.SDLK_UP), key(p.SDLK_RETURN), key(p.SDLK_RETURN)],
-        [key(p.SDLK_1)], [key(p.SDLK_ESCAPE)], [key(p.SDLK_ESCAPE)],
+        [key(p.SDLK_1)], [], [key(p.SDLK_ESCAPE)],
         [click(800, 605), key(p.SDLK_d)], [key(p.SDLK_ESCAPE)],
         [SimpleNamespace(type=p.SDL_QUIT)],
     ]
@@ -111,7 +111,6 @@ def input_checks(levels):
     class ObservedMenu(PlayMenu):
         def __init__(self):
             super().__init__()
-            self.introduced_rooms.add(levels[0].id)
             menus.append(self)
 
     class ObservedFront(FrontEnd):
@@ -164,9 +163,7 @@ def input_checks(levels):
             assert fronts[-1].screen == "title" and not menu.active
         if frame >= 12:
             assert game.state.moves == 0
-        if frame == 12:
-            assert menu.mode == "device"
-        if frame in (13, 15):
+        if frame in (12, 13, 15):
             assert not menu.active
         original_update()
 

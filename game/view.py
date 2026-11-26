@@ -31,7 +31,7 @@ from game.circuit_art import CircuitFeedback
 from game.field_art import FieldArt
 from game.device_links import device_links, draw_link_line
 from game.device_reactions import DeviceReactions, crosswise
-from game.tutorial import device_introductions, first_room_hint
+from game.tutorial import first_room_hint
 from game.mechanics import fixed_devices, mirror_axis, mirror_cells, trace_magic, wire_obstructions
 from game.optics import TOPDOWN_SOURCE_REACH, trace_display_magic
 from game.play_menu import PlayClock, PlayMenu
@@ -1516,14 +1516,16 @@ class View:
             self.tutorial_phase = None
             self.tutorial_visible = False
             return
+        if self.tutorial_hidden:
+            self.tutorial_visible = False
+            return
 
         now = self.now()
         phase = (game, hint.step, hint.title)
         if self.tutorial_phase != phase:
             self.tutorial_phase = phase
             self.tutorial_started_at = now
-        self.tutorial_visible = (not self.tutorial_hidden
-                                 and (hint.persistent or now - self.tutorial_started_at < TUTORIAL_SECONDS))
+        self.tutorial_visible = hint.persistent or now - self.tutorial_started_at < TUTORIAL_SECONDS
 
     def tutorial_overlay(self, game):
         if not self.tutorial_visible:
@@ -1856,30 +1858,27 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         music = BackgroundMusic()
         play_menu = PlayMenu()
         feedback = StageFeedback()
-        introductions = device_introductions(levels)
         game = Game(levels[index], keep_history=False)
         track_progress = False
         saved_clear = None
 
-        def enter_game(next_game, *, replay_intro=False):
+        def enter_game(next_game):
             nonlocal game, inspection_look, workbench, trap_work
             game = next_game
             inspection_look = None
             workbench = None
             trap_work = None
             view.top_down = top_down or game.level.id == PRACTICE_ID
-            if replay_intro:
-                play_menu.introduced_rooms.discard(game.level.id)
             view.reset_player()
             view.hit_regions.clear()
             view.hit_masks.clear()
             view.mouse_position = None
             view.inspected = None
 
-        def select_room(new_index, *, replay_intro=False):
+        def select_room(new_index):
             nonlocal index
             index = new_index
-            enter_game(Game(levels[index], keep_history=False), replay_intro=replay_intro)
+            enter_game(Game(levels[index], keep_history=False))
 
         def next_room():
             if game.level.id == PRACTICE_ID:
@@ -2061,7 +2060,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     view.audio.play_ui("paper_close")
                 blueprint_editor = None
             if front_end.screen == "playing":
-                play_menu.offer(game, view, intro_pages=introductions.get(game.level.id, ()))
+                play_menu.offer(game)
             if isinstance(inspection_look, InspectionLook):
                 inspection_look.advance(view.now())
             screen_changed = workbench is not None and workbench.return_at is not None and view.now() >= workbench.return_at
@@ -2084,7 +2083,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     continue
                 elif (front_end.screen == "title" and event.type == p.SDL_KEYDOWN
                       and event.key in stage_keys and stage_keys[event.key] < len(levels)):
-                    select_room(stage_keys[event.key], replay_intro=True)
+                    select_room(stage_keys[event.key])
                     track_progress = False
                     feedback.replay = False
                     front_end.screen = "playing"
@@ -2097,18 +2096,17 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     if result == "quit":
                         running = False
                     elif result == "practice":
-                        play_menu.introduced_rooms.clear()
                         enter_game(PracticeGame())
                         track_progress = progress is not None
                         feedback.replay = False
                     elif result == "continue":
-                        select_room(progress.checkpoint, replay_intro=True)
+                        select_room(progress.checkpoint)
                         track_progress = True
                         feedback.replay = False
                     elif result == "midpoint_continue":
                         select_room(index + 1)
                     elif result and result.startswith("room:"):
-                        select_room(int(result.split(":")[1]), replay_intro=True)
+                        select_room(int(result.split(":")[1]))
                         track_progress = False
                         feedback.replay = True
                     if result is not None:
@@ -2313,7 +2311,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     elif event.key == p.SDLK_F2:
                         view.show_coordinates = not view.show_coordinates
                     elif event.key in stage_keys and stage_keys[event.key] < len(levels):
-                        select_room(stage_keys[event.key], replay_intro=True)
+                        select_room(stage_keys[event.key])
                         track_progress = False
                         feedback.replay = False
                         screen_changed = True
@@ -2353,7 +2351,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     and conduit_prompt(game, inspection_look.direction)[0]):
                 confirm_inspection(buffer=False)
             if front_end.screen == "playing":
-                play_menu.offer(game, view, intro_pages=introductions.get(game.level.id, ()))
+                play_menu.offer(game)
             now = view.now()
             front_end.update(perf_counter())
             if running:
@@ -2382,7 +2380,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     progress.complete(game.level.id, game.state.moves)
                     saved_clear = game.state
                 feedback.update(game, now)
-                view.tutorial_hidden = play_menu.mode == "device"
+                view.tutorial_hidden = play_menu.mode == "device" or feedback.entry_visible(now)
                 view.draw(game, index, len(levels))
                 if play_menu.active:
                     play_menu.draw(view, game)

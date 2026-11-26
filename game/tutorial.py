@@ -136,18 +136,6 @@ def routing_lesson(level: Level) -> DeviceLesson:
     return DeviceLesson("routed_wiring", "이 방의 배선 조건", "\n".join(lines), min(level.paint_plates))
 
 
-def device_introductions(levels):
-    """각 물건과 장치의 첫 등장 방에 입장 안내를 배정한다."""
-    known = set()
-    introductions = {}
-    for level in levels:
-        lessons = device_lessons(level)
-        introductions[level.id] = tuple(lesson for lesson in lessons
-                                         if lesson.kind == "routed_wiring" or lesson.kind not in known)
-        known.update(lesson.kind for lesson in lessons)
-    return introductions
-
-
 def first_room_hint(game: Game) -> TutorialHint | None:
     """별도 진행 기록을 두지 않아 내려놓기·되돌리기·재시작에도 일치한다."""
     if game.level.id != "stage_01":

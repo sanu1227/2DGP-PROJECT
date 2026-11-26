@@ -14,8 +14,8 @@ INK = (239, 237, 219)
 MUTED = (164, 182, 177)
 GOLD = (231, 190, 108)
 TEAL = (112, 216, 190)
-ENTRY_SECONDS = 5.0
-ENTRY_FADE_SECONDS = .7
+ENTRY_SECONDS = 2.4
+ENTRY_FADE_SECONDS = .55
 
 
 class StageFeedback:
@@ -45,21 +45,24 @@ class StageFeedback:
         label = "엔딩 보기" if index + 1 == total else "방 선택으로" if replay else "다음 방으로"
         return Button("next", label, (600, 240, 1000, 304))
 
+    def entry_visible(self, now):
+        return 0 <= now - self.entered_at < ENTRY_SECONDS
+
     def draw(self, view, game, index, total):
         now = view.now()
         if game.state.cleared:
             self.draw_result(view, game, index, total, max(0, now - self.completed_at))
-        elif game.level.id != "stage_01" and 0 <= now - self.entered_at < ENTRY_SECONDS:
+        elif self.entry_visible(now):
             self.draw_entry(view, game, now - self.entered_at)
 
     @staticmethod
     def draw_entry(view, game, elapsed):
         opacity = min(1, (ENTRY_SECONDS - elapsed) / ENTRY_FADE_SECONDS)
         alpha = round(255 * opacity)
-        theme = game.level.hint
+        title = game.level.title
         size = 32
         x, y = WIDTH // 2, HEIGHT // 2
-        shadow_width = view.text_width(theme, size) / 2 + 190
+        shadow_width = view.text_width(title, size) / 2 + 126
         with alpha_blend():
             radial_layer(x, y + 4, shadow_width, 82, (6, 9, 12), round(235 * opacity))
             ornament_y = y + 32
@@ -69,8 +72,8 @@ class StageFeedback:
             for offset in range(-4, 5):
                 span = 4 - abs(offset)
                 p.draw_line(x - span, ornament_y + offset, x + span, ornament_y + offset, *GOLD, alpha)
-        view.centered(x, y - 2, theme, size, (8, 11, 13, alpha))
-        view.centered(x, y, theme, size, (*INK, alpha))
+        view.centered(x, y - 2, title, size, (8, 11, 13, alpha))
+        view.centered(x, y, title, size, (*INK, alpha))
 
     def draw_result(self, view, game, index, total, elapsed):
         fade_to_black(.64)

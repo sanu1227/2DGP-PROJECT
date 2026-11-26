@@ -74,7 +74,7 @@ def render_checks(levels, folder=Path("docs/screenshots/gimmicks-v1/device-guide
         assert all(shade(x, 267) <= 40 for x in (218, 222))
         for level in levels:
             game = Game(level)
-            menu.offer(game, display)
+            menu.offer(game)
             assert not menu.active and display.clock.frozen is None
 
         # 이미 본 장치도 모든 방에서 다시 열어, 가까운 배치와 긴 이름을 검사한다.
@@ -82,7 +82,7 @@ def render_checks(levels, folder=Path("docs/screenshots/gimmicks-v1/device-guide
             game = Game(level)
             display.tutorial_hidden = True
             lessons = device_lessons(level)
-            menu.start_guide(lessons, "playing")
+            menu.start_guide(lessons)
             for page, lesson in enumerate(lessons):
                 menu.page_index = page
                 with patch.object(view.View, "text", checked_text):
@@ -101,34 +101,20 @@ def input_checks(levels):
     frame = -1
     original_update = p.update_canvas
     batches = [
-        ([click(800, 400), key(p.SDLK_RETURN)], "device", "stage_04"),
-        ([key(p.SDLK_d), key(p.SDLK_e), click(100, 100)], "device", "stage_04"),
-        ([key(p.SDLK_RETURN), key(p.SDLK_d)], "device", "stage_04"),
-        ([key(p.SDLK_RETURN), key(p.SDLK_d)], "device", "stage_04"),
-        ([key(p.SDLK_SPACE), key(p.SDLK_d)], None, "stage_04"),
+        ([], None, "stage_04"),
         ([key(p.SDLK_r)], None, "stage_04"),
-        ([key(p.SDLK_5), key(p.SDLK_RETURN)], "device", "stage_05"),
-        ([key(p.SDLK_ESCAPE)], None, "stage_05"),
-        ([key(p.SDLK_4)], "device", "stage_04"),
-        ([key(p.SDLK_ESCAPE)], None, "stage_04"),
-        ([key(p.SDLK_4)], "device", "stage_04"),
-        ([key(p.SDLK_ESCAPE)], None, "stage_04"),
+        ([key(p.SDLK_5), key(p.SDLK_RETURN)], None, "stage_05"),
+        ([key(p.SDLK_4)], None, "stage_04"),
         ([key(p.SDLK_ESCAPE)], "pause", "stage_04"),
         ([click(800, 445)], "controls", "stage_04"),
         ([click(600, 253), key(p.SDLK_d)], "device", "stage_04"),
-        ([key(p.SDLK_RETURN)], "device", "stage_04"),
+        ([key(p.SDLK_RETURN), key(p.SDLK_d)], "device", "stage_04"),
         ([key(p.SDLK_ESCAPE)], "controls", "stage_04"),
         ([key(p.SDLK_ESCAPE)], "pause", "stage_04"),
         ([key(p.SDLK_ESCAPE), key(p.SDLK_d)], None, "stage_04"),
-    ]
-    stage_two_entry = len(batches)
-    batches.extend([
-        ([key(p.SDLK_2)], "device", "stage_02"),
-        ([key(p.SDLK_RETURN)], "device", "stage_02"),
-        ([key(p.SDLK_SPACE)], "device", "stage_02"),
-        ([key(p.SDLK_ESCAPE)], None, "stage_02"),
+        ([key(p.SDLK_2)], None, "stage_02"),
         ([SimpleNamespace(type=p.SDL_QUIT)], None, "stage_02"),
-    ])
+    ]
 
     class ObservedGame(Game):
         def __init__(self, level, **options):
@@ -152,15 +138,8 @@ def input_checks(levels):
             assert menus[-1].mode == mode, (frame, menus[-1].mode, mode)
             assert games[-1].level.id == stage
             assert games[-1].state.moves == 0 and not games[-1].history
-            menu = menus[-1]
-            if mode == "device" and menu.return_mode == "playing":
-                titles = {"stage_02": ["뼈 묶음", "작업대", "초소"],
-                          "stage_04": ["발판", "연결문", "잔해"],
-                          "stage_05": ["뼈 투입구", "배출구", "이동 거울", "고정 거울", "빛 수신기"]}[stage]
-                assert [page.title for page in menu.pages] == titles
-                page = frame - stage_two_entry if stage == "stage_02" else {2: 1, 3: 2}.get(frame, 0)
-                assert menu.page_index == page
-                assert menu.buttons[0].label == ("작업 시작" if page == len(titles) - 1 else "다음")
+            if mode == "device":
+                assert tuple(menus[-1].pages) == device_lessons(games[-1].level)
         original_update()
 
     with patch.object(view, "Game", ObservedGame), patch.object(view, "PlayMenu", ObservedMenu), \
@@ -179,10 +158,8 @@ def first_room_checks(levels):
         original_initialize(display)
         displays.append(display)
     batches = [
-        ([], "device", 0),
-        ([key(p.SDLK_RETURN), key(p.SDLK_d)], "device", 0),
-        ([key(p.SDLK_RETURN)], "device", 0),
-        ([key(p.SDLK_SPACE), key(p.SDLK_d)], None, 0),
+        ([], None, 0),
+        ([], None, 0),
         ([key(p.SDLK_d)], None, 1),
         ([key(p.SDLK_z)], None, 1),
         ([key(p.SDLK_r)], None, 0),
@@ -221,13 +198,11 @@ def first_room_checks(levels):
             assert menus[-1].mode == mode, (frame, menus[-1].mode)
             assert games[-1].state.moves == moves, frame
             assert games[-1].level is levels[0]
-            assert displays[-1].tutorial_hidden == (mode == "device")
+            if frame == 0 or mode == "device":
+                assert not displays[-1].tutorial_visible
             if mode == "device":
                 assert [page.title for page in menus[-1].pages] == ["함정 부품", "함정", "가동 레버"]
-                if frame < 3:
-                    assert menus[-1].page_index == frame
-                    assert not displays[-1].tutorial_visible
-            if frame == 3:
+            if frame == 1:
                 assert displays[-1].tutorial.step == 1 and displays[-1].tutorial_visible
             if frame == len(batches) - 1:
                 assert games[-1].state.cleared
