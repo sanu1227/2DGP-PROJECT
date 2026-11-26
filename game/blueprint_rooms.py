@@ -167,6 +167,7 @@ def blueprint_rooms(levels: list[Level], *, top_down=False) -> list[Level]:
             if level.id == "stage_04":
                 level = replace(level, wire_slots=2, wire_limit=12,
                                 wall_conduits=frozenset({(6, 7)}),
+                                wall_levers={(4, 10): (5, 10)},
                                 hint="발판을 문과 연결해 무기고에 있는 뼈를 가져오세요.")
         campaign.append(level)
     return campaign

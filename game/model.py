@@ -133,6 +133,13 @@ class Game:
         """1인칭 작업에서 당긴 레버로 설치한 함정을 가동한다."""
         return self._turn("interact", fixture=("activate", lever))
 
+    def wall_lever_interaction(self, lever: Pos, state: State | None = None):
+        state = self.state if state is None else state
+        x, y = state.player
+        if lever not in self.level.wall_levers or abs(lever[0] - x) + abs(lever[1] - y) > 1:
+            return None, "레버 가까이 다가가세요."
+        return self._device_interaction(lever, state)
+
     def _turn(self, action: str, *, fixture: tuple[str, Pos] | None = None) -> bool:
         if self.state.cleared:
             self.message = "복구 완료! 다음 방으로 진행하세요."
@@ -531,6 +538,11 @@ class Game:
         if action == "drop":
             operation, message = self._drop_interaction(state)
             pos = state.player
+        elif fixture and fixture[0] == "activate" and fixture[1] in self.level.wall_levers:
+            pos = fixture[1]
+            operation, message = self.wall_lever_interaction(pos, state)
+            if operation is None:
+                return False, message
         else:
             operation, message, pos = self._interaction(state)
         if fixture is not None and (operation, pos) != fixture:

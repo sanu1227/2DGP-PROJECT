@@ -56,7 +56,7 @@ PAGE_COUNT = (len(CARDS) + CARDS_PER_PAGE - 1) // CARDS_PER_PAGE
 
 def present_devices(level):
     return {kind for kind, exists in (
-        ("trap", level.traps), ("lever", level.levers),
+        ("trap", level.traps), ("lever", level.floor_levers),
         ("assembly", level.benches and level.posts), ("plate", level.plates),
         ("chute", level.chutes), ("rubble", level.rubble), ("mirror", level.mirrors),
         ("helper", level.jobs)) if exists}

@@ -185,7 +185,7 @@ def device_entries(game, gate_statuses, powered, exit_ready):
         assigned = pos in state.soldiers
         entries[pos] = ("soldier_deployed", "초소 · 배치 완료", TEAL) if assigned else ("post_empty", "초소", GOLD)
     entries[level.exit] = ("exit_ready", "출구 · 열림", TEAL) if exit_ready else ("exit_closed", "출구 · 잠김", INK)
-    for pos in level.levers:
+    for pos in level.floor_levers:
         entries[pos] = ("lever_on", "레버 · 가동", TEAL) if state.active else ("lever_off", "레버", GOLD)
     for pos in level.benches:
         count = state.bench_bones.get(pos, 0)

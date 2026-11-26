@@ -1,12 +1,14 @@
 """1인칭 점검 카메라와 본편 복구 동선을 검사한다."""
 
 import unittest
+from math import atan2
 
 from game.blueprint_rooms import blueprint_rooms
-from game.inspection_controls import HEADINGS, InspectionLook
-from game.inspection_view import NEAR, clip_near
+from game.inspection_controls import HEADINGS, InspectionLook, RoomLook
+from game.inspection_view import Camera, NEAR, aimed_wall_lever, clip_near, wall_lever_point
 from game.levels import Wire, load_levels
 from game.model import Game
+from game.topdown import device_entries
 from tests.test_blueprint import WIRING_TURNS, blueprint_actions
 
 
@@ -56,6 +58,38 @@ class WallInspectionTests(unittest.TestCase):
         self.assertEqual(clipped[0], (1, 0, NEAR, .5, 0))
         self.assertEqual(clipped[-1], (1, 1, NEAR, .5, .5))
 
+    def test_room_mouse_look_and_grid_movement(self):
+        look = RoomLook("up")
+        look.turn(393, 2000)
+        self.assertLess(look.pitch, -.8)
+        look.press("w", 0)
+        self.assertEqual(look.movement(1.), "right")
+        self.assertIsNone(look.movement(1.05))
+        look.release("w")
+        look.press("a", -1)
+        look.release("a")
+        self.assertEqual(look.movement(1.3), "up")
+        self.assertIsNone(look.movement(1.6))
+        look.stride = (2, 3), 2.
+        self.assertEqual(look.camera_position((3, 3), 2.), (2, 3))
+        self.assertEqual(look.camera_position((3, 3), 2.2), (3, 3))
+
+    def test_prison_lever_is_only_usable_from_its_wall_in_first_person(self):
+        level = blueprint_rooms(load_levels(), top_down=True)[3]
+        lever, wall = next(iter(level.wall_levers.items()))
+        self.assertIn(wall, level.walls)
+        self.assertNotIn(lever, device_entries(Game(level), dict.fromkeys(level.gates, "closed"), set(), False))
+        game = Game(level)
+        game.state.installed.update(level.traps)
+        self.assertFalse(game.activate_traps(lever))
+        game.state.player = lever
+        self.assertIsNone(game.trap_work_target())
+        self.assertFalse(game.act("interact"))
+        self.assertIsNone(aimed_wall_lever(game, Camera(lever, HEADINGS["left"])))
+        self.assertEqual(aimed_wall_lever(game, Camera(lever, HEADINGS["right"])), lever)
+        self.assertTrue(game.activate_traps(lever))
+        self.assertTrue(game.state.active)
+
     def test_campaign_rooms_clear_with_their_real_wires_and_devices(self):
         for level in blueprint_rooms(load_levels(), top_down=True):
             with self.subTest(room=level.id):
@@ -71,7 +105,15 @@ class WallInspectionTests(unittest.TestCase):
                         if wires != game.state.wires:
                             self.assertTrue(game.apply_wiring(wires), (turn, game.message))
                     for step in (action, *TRAP_STATION_DETOURS.get((level.id, turn), ())):
-                        if step == "interact" and (work := game.trap_work_target()):
+                        if level.id == "stage_04" and turn == 83:
+                            self.assertEqual(step, "interact")
+                            lever, wall = next(iter(level.wall_levers.items()))
+                            x, y, _ = wall_lever_point(lever, wall)
+                            px, py = game.state.player
+                            camera = Camera(game.state.player, atan2(x - px, py - y))
+                            self.assertEqual(aimed_wall_lever(game, camera), lever)
+                            self.assertTrue(game.activate_traps(lever))
+                        elif step == "interact" and (work := game.trap_work_target()):
                             operation, target = work
                             self.assertFalse(game.act(step), (turn, game.state.player))
                             complete = game.install_trap if operation == "install" else game.activate_traps

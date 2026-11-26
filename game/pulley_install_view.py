@@ -455,7 +455,7 @@ def draw_workshop_hardware(view, game, lift, layout):
     return lid_eye
 
 
-def draw_trap_install_view(view, game, session):
+def draw_trap_install_view(view, game, session, *, room_return=False):
     now = view.now()
     lift = session.lift(now)
     x, y = session.target
@@ -512,8 +512,12 @@ def draw_trap_install_view(view, game, session):
         draw_arm(view, 1, contact, depth, reach, gloves=True)
 
     if session.completed_at is not None:
-        hint = ("덮개가 열렸어요. 남은 함정도 설치하세요." if game.level.traps - game.state.installed
-                else "덮개가 열렸어요. 레버에서 함정을 가동하세요.")
+        if game.level.traps - game.state.installed:
+            hint = "덮개가 열렸어요. 남은 함정도 설치하세요."
+        elif game.level.wall_levers:
+            hint = "덮개가 열렸어요. 1인칭에서 벽면의 가동 장치를 찾아보세요."
+        else:
+            hint = "덮개가 열렸어요. 레버에서 함정을 가동하세요."
     elif session.latched_at is not None:
         hint = "덮개 걸쇠가 물렸어요."
     elif session.handle_start_y is not None:
@@ -527,7 +531,7 @@ def draw_trap_install_view(view, game, session):
         hint = "줄 손잡이를 마우스로 잡고 아래로 드래그하세요."
     else:
         hint = "오른쪽 작업대의 도르래를 클릭해서 집으세요."
-    draw_work_frame(view, session, "함정 도르래 설치", hint)
+    draw_work_frame(view, session, "함정 도르래 설치", hint, room_return=room_return)
 
 
 def gripping_part(session, axles, now):

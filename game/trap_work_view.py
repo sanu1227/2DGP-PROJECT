@@ -2,14 +2,15 @@
 
 from dataclasses import dataclass
 from functools import cache
+from math import atan2
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 import pico2d.pico2d as p
 
 from game.field_art import ROOT
-from game.front_end import bevel
+from game.front_end import Button, bevel
 from game.inspection_controls import HEADINGS
-from game.inspection_view import Camera, FOCAL, GOLD, INK, PANEL, RETURN_BUTTON, TEAL, draw_button, polygon
+from game.inspection_view import Camera, FOCAL, GOLD, INK, PANEL, RETURN_BUTTON, TEAL, draw_button, polygon, wall_lever_point
 from game.layout import HEIGHT, WIDTH
 from game.levels import DIRECTIONS, Pos
 from game.play_effects import alpha_blend
@@ -22,6 +23,7 @@ FORCE_RISE = .75
 FORCE_FALL = .54
 SAFE_FORCE = (.43, .58)
 BALANCE_SECONDS = 1.10
+RETURN_TO_ROOM = Button("return", "F  탐색 복귀", RETURN_BUTTON.bounds)
 
 
 @dataclass
@@ -59,13 +61,13 @@ class TrapLeverView:
         return False
 
 
-def draw_work_frame(view, session, title, hint):
+def draw_work_frame(view, session, title, hint, *, room_return=False):
     bevel((36, HEIGHT - 116, 353, HEIGHT - 30), PANEL, (124, 105, 75))
     view.text(56, HEIGHT - 53, "1인칭 작업", 18, GOLD)
     view.text(56, HEIGHT - 90, title, 26, INK)
     p.draw_rectangle(36, 28, WIDTH - 37, 119, *PANEL, filled=True)
     view.text(58, 74, hint, 22, TEAL if session.completed_at is not None else INK)
-    draw_button(view, RETURN_BUTTON, session.pointer)
+    draw_button(view, RETURN_TO_ROOM if room_return else RETURN_BUTTON, session.pointer)
 
 
 @cache
@@ -87,11 +89,17 @@ def lever_bitmaps():
     return base, handle
 
 
-def draw_trap_lever_view(view, game, session):
+def draw_trap_lever_view(view, game, session, *, room_return=False):
     player = game.state.player
-    direction = (session.target[0] - player[0], session.target[1] - player[1])
-    facing = next(side for side, offset in DIRECTIONS.items() if offset == direction)
-    camera = Camera(player, HEADINGS[facing], pitch=-.17, focal=FOCAL * .59)
+    wall = game.level.wall_levers.get(session.target)
+    if wall is not None:
+        x, y, _ = wall_lever_point(session.target, wall)
+        yaw = atan2(x - player[0], player[1] - y)
+    else:
+        direction = (session.target[0] - player[0], session.target[1] - player[1])
+        facing = next(side for side, offset in DIRECTIONS.items() if offset == direction)
+        yaw = HEADINGS[facing]
+    camera = Camera(player, yaw, pitch=-.17, focal=FOCAL * .59)
     view.inspection_backdrop.draw(camera, view, game)
     with alpha_blend():
         radial_layer(800, 257, 425, 82, (13, 10, 11), 202)
@@ -106,7 +114,7 @@ def draw_trap_lever_view(view, game, session):
     draw_force_meter(force, session.stable_seconds / BALANCE_SECONDS)
     hint = ("함정을 가동했어요. 열린 길로 복귀하세요." if complete else
             "스페이스바를 눌렀다 떼며 화살표를 초록 구간에 유지하세요.")
-    draw_work_frame(view, session, "함정 가동 레버", hint)
+    draw_work_frame(view, session, "함정 가동 레버", hint, room_return=room_return)
 
 
 def draw_force_meter(force, progress):

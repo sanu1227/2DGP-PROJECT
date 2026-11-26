@@ -179,7 +179,7 @@ class WorkFeedback:
                 kind = "deliver"
         elif state.active and not before.active:
             kind = "lever"
-            pos = next(cell for cell in neighbors(pos) if cell in level.levers)
+            pos = next(cell for cell in (pos, *neighbors(pos)) if cell in level.levers)
             self.events.update(((trap, "trap"), now) for trap in level.traps)
         if kind:
             self.events[pos, kind] = now

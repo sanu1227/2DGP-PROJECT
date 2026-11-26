@@ -11,6 +11,7 @@ import pico2d.pico2d as p
 from game.front_end import Button, bevel
 from game.layout import HEIGHT, WIDTH
 from game.levels import DIRECTIONS
+from game.model import ITEM_NAMES
 from game.play_effects import alpha_blend
 from game.scenery import texture_tint
 from game.inspection_controls import conduit_prompt, nearest_heading
@@ -64,7 +65,7 @@ UV_QUAD = ((0, 1), (1, 1), (1, 0), (0, 0))
 
 @dataclass(frozen=True)
 class Camera:
-    position: tuple[int, int]
+    position: tuple[float, float]
     yaw: float
     pitch: float = 0
     focal: float = FOCAL
@@ -249,6 +250,42 @@ def conduit_parts(port, wall):
     yield conduit_bounds(port, wall, .334, .35, .096), 1.14, PIPE_MOUTH, .95
 
 
+def wall_lever_point(lever, wall):
+    x, y = lever
+    return x + (wall[0] - x) * .39, y + (wall[1] - y) * .39, 1.13
+
+
+def wall_lever_parts(lever, wall):
+    yield conduit_bounds(lever, wall, .459, .506, .23), 1.28, (87, 79, 68), .91
+    yield conduit_bounds(lever, wall, .405, .467, .225), .974, (116, 93, 68), .911
+    yield conduit_bounds(lever, wall, .462, .496, .023), .95, (134, 101, 68), .03
+
+
+def wall_lever_face(camera, lever, wall):
+    x, y, height = wall_lever_point(lever, wall)
+    dx, dy = wall[0] - lever[0], wall[1] - lever[1]
+    if (camera.position[0] - x) * dx + (camera.position[1] - y) * dy >= 0:
+        return None
+    left, right = (x + dy * .213, y - dx * .213), (x - dy * .213, y + dx * .213)
+    uv = tuple(((23 + 210 * u) / 256, (90 + 143 * v) / 256) for u, v in UV_QUAD)
+    return surface(camera, wall_face(left, right, height - .152, height + .137), (255, 247, 231),
+                   material="wall_lever", uv=uv)
+
+
+def room_camera(game, look, now):
+    return Camera(look.camera_position(game.state.player, now), look.yaw, pitch=look.pitch, focal=FOCAL * .69)
+
+
+def aimed_wall_lever(game, camera):
+    px, py = game.state.player
+    for lever, wall in game.level.wall_levers.items():
+        x, y, depth = camera.space(wall_lever_point(lever, wall))
+        if (abs(lever[0] - px) + abs(lever[1] - py) <= 1 and NEAR <= depth <= 1.55
+                and abs(x) <= depth * .20 and abs(y) <= depth * .24):
+            return lever
+    return None
+
+
 def conduit_faces(camera, port, wall):
     x, y = port
     dx, dy = wall[0] - x, wall[1] - y
@@ -271,7 +308,7 @@ def conduit_faces(camera, port, wall):
             yield face
 
 
-def world_faces(camera, game):
+def world_faces(camera, game, *, roaming=False):
     level, state = game.level, game.state
     for y in range(level.height):
         for x in range(level.width):
@@ -286,7 +323,15 @@ def world_faces(camera, game):
                     yield face
                 if face := surface(camera, rectangle(*bounds, 2.48), (91, 91, 90), material="floor"):
                     yield face
-    furniture = (*material_at(level, state), *gate_material(game))
+    furniture = [*material_at(level, state), *gate_material(game)]
+    if roaming:
+        for lever, wall in level.wall_levers.items():
+            furniture.extend(wall_lever_parts(lever, wall))
+            if face := wall_lever_face(camera, lever, wall):
+                yield face
+        for x, y in level.traps:
+            furniture.append(((x - .38, y - .36, x + .38, y + .36), .035,
+                              (136, 79, 56) if state.active else (113, 95, 72)))
     for bounds, top, color, *bottom in furniture:
         for points, shade in prism(camera, bounds, top, color, bottom=bottom[0] if bottom else 0):
             if face := surface(camera, points, shade):
@@ -330,12 +375,16 @@ def texture_regions(view, stage):
     return regions
 
 
-def draw_surfaces(camera, view, game):
+def draw_surfaces(camera, view, game, *, roaming=False):
     regions = texture_regions(view, game.level.id)
+    if roaming and game.level.wall_levers:
+        frame = "on" if game.state.active else "off"
+        lever = view.field_art.image(f"topdown_v1/sprites/td_lever_{frame}.png")
+        regions["wall_lever"] = (lever.texture, 0, 0, 1, 1)
     with ExitStack() as stack:
         for texture in {id(region[0]): region[0] for region in regions.values()}.values():
             stack.enter_context(texture_tint(texture, (255, 255, 255)))
-        for face in sorted(world_faces(camera, game), key=lambda item: -item.depth):
+        for face in sorted(world_faces(camera, game, roaming=roaming), key=lambda item: -item.depth):
             fog = max(.42, 1 - face.depth * .089)
             if face.material:
                 texture, left, top, width, height = regions[face.material]
@@ -372,25 +421,25 @@ class InspectionBackdrop:
         self.state = None
         self.pose = None
 
-    def draw(self, camera, view, game):
+    def draw(self, camera, view, game, *, roaming=False):
         if not self.initialized:
             self.initialize()
         if not self.texture:
-            self.paint(camera, view, game)
+            self.paint(camera, view, game, roaming=roaming)
             return
         pose = (game.level.id, camera.position, round(camera.yaw, 4), round(camera.pitch, 4),
-                camera.focal)
+                camera.focal, roaming)
         if self.state is not game.state or self.pose != pose:
             previous = p.SDL_GetRenderTarget(p.renderer)
             sx, sy = c_float(), c_float()
             p.SDL_RenderGetScale(p.renderer, byref(sx), byref(sy))
             if p.SDL_SetRenderTarget(p.renderer, self.texture) < 0:
                 self.close()
-                self.paint(camera, view, game)
+                self.paint(camera, view, game, roaming=roaming)
                 return
             try:
                 p.SDL_RenderSetScale(p.renderer, self.scale, self.scale)
-                self.paint(camera, view, game)
+                self.paint(camera, view, game, roaming=roaming)
             finally:
                 p.SDL_SetRenderTarget(p.renderer, previous)
                 p.SDL_RenderSetScale(p.renderer, sx.value, sy.value)
@@ -408,12 +457,34 @@ class InspectionBackdrop:
             p.SDL_SetTextureScaleMode(self.texture, p.SDL_ScaleModeLinear)
 
     @staticmethod
-    def paint(camera, view, game):
+    def paint(camera, view, game, *, roaming=False):
         stone = STONE[game.level.id]
         p.draw_rectangle(0, 0, WIDTH - 1, HEIGHT - 1, 18, 27, 31, filled=True)
         p.draw_rectangle(0, 0, WIDTH - 1, HORIZON, *tint(stone, .32), filled=True)
-        draw_surfaces(camera, view, game)
+        draw_surfaces(camera, view, game, roaming=roaming)
         light_scene(game.level.id)
+
+
+def draw_room_view(view, game, look):
+    camera = room_camera(game, look, view.now())
+    view.inspection_backdrop.draw(camera, view, game, roaming=True)
+    lever = aimed_wall_lever(game, camera)
+    operation, hint = game.wall_lever_interaction(lever) if lever is not None else (None, "")
+    if operation == "activate":
+        hint = "E  레버 잡기"
+    elif lever is None and (work := game.trap_work_target()) and work[0] == "install":
+        operation, hint = "install", "E  도르래 설치"
+    x, y = WIDTH / 2, HORIZON
+    color = TEAL if operation else INK
+    p.draw_line(x - 7, y, x + 7, y, *color)
+    p.draw_line(x, y - 7, x, y + 7, *color)
+    if hint:
+        view.centered(x, y - 39, hint, 18, color)
+    controls = "WASD  이동    마우스  시점    F  탑다운"
+    if game.state.carrying:
+        controls += f"    ·    {ITEM_NAMES[game.state.carrying]} 운반 중"
+    bevel((32, 28, 65 + view.text_width(controls, 18), 73), PANEL, (98, 104, 95))
+    view.text(47, 50, controls, 18, INK)
 
 
 def draw_conduit_view(view, game, look):
