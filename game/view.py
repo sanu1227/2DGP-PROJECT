@@ -14,7 +14,7 @@ from game.art import Art, MAGIC_BEAM_HEIGHT
 from game.scenery import draw_rubble_track, draw_scars, draw_tinted, floor_style, wall_style
 from game.navigation import IsoBoard, TopDownBoard, find_path
 from game.room_sections import RoomCamera, explored_room, room_section
-from game.inspection_controls import InspectionLook, RoomLook, conduit_prompt, nearest_heading
+from game.inspection_controls import InspectionLook, RoomLook, conduit_prompt
 from game.inspection_view import (
     CONDUIT_ENTER, CONDUIT_MARK, RETURN_BUTTON, TURN_BUTTONS,
     InspectionBackdrop, aimed_wall_lever, draw_button as draw_inspection_button, draw_conduit_marks, draw_conduit_view,
@@ -68,7 +68,6 @@ ITEM_SPRITES = {"part": "part", "bone": "bone_bundle", "soldier": "soldier_carri
 FACING = {"up": "ne", "right": "se", "down": "sw", "left": "nw"}
 FACING_DIRECTION = {sprite: direction for direction, sprite in FACING.items()}
 LOOK_ENTER = replace(CONDUIT_ENTER, label="F  1인칭 탐색")
-LOOK_STEPS = {p.SDLK_w: 0, p.SDLK_d: 1, p.SDLK_s: 2, p.SDLK_a: -1}
 GATE_SECONDS = 0.36
 PLATE_SECONDS = 0.24
 PUSH_SECONDS = 0.28
@@ -1865,8 +1864,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         def enter_game(next_game, *, replay_intro=False):
             nonlocal game, inspection_look, workbench, trap_work
             game = next_game
-            if isinstance(inspection_look, RoomLook):
-                p.SDL_SetRelativeMouseMode(False)
             inspection_look = None
             workbench = None
             trap_work = None
@@ -1904,8 +1901,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
 
         def restart_room():
             nonlocal inspection_look, workbench, trap_work
-            if isinstance(inspection_look, RoomLook):
-                p.SDL_SetRelativeMouseMode(False)
             inspection_look = None
             workbench = None
             trap_work = None
@@ -1938,10 +1933,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         def enter_trap_work(operation, target):
             nonlocal trap_work
             trap_work = TrapInstallView.open(game.level, target) if operation == "install" else TrapLeverView(target)
-            if isinstance(inspection_look, RoomLook):
-                inspection_look.clear_movement()
-                if operation != "activate" or target not in game.level.wall_levers:
-                    p.SDL_SetRelativeMouseMode(False)
             view.mouse_position = None
             view.inspected = None
             view.audio.play_ui("ui_confirm")
@@ -1949,11 +1940,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
 
         def leave_trap_work(*, play_sound=True):
             nonlocal trap_work
-            if isinstance(inspection_look, RoomLook):
-                if isinstance(trap_work, TrapLeverView) and trap_work.target in game.level.wall_levers:
-                    p.SDL_GetRelativeMouseState(None, None)
-                else:
-                    p.SDL_SetRelativeMouseMode(True)
             trap_work = None
             if play_sound:
                 view.audio.play_ui("ui_back")
@@ -1988,7 +1974,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             direction = FACING_DIRECTION[view.facing]
             if game.level.wall_levers:
                 inspection_look = RoomLook(direction)
-                p.SDL_SetRelativeMouseMode(True)
             elif game.conduit_at():
                 inspection_look = InspectionLook(direction, view.now())
             else:
@@ -2001,8 +1986,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         def leave_inspection():
             nonlocal inspection_look
             if isinstance(inspection_look, RoomLook):
-                view.facing = FACING[nearest_heading(inspection_look.yaw)]
-                p.SDL_SetRelativeMouseMode(False)
+                view.facing = FACING[inspection_look.direction]
             inspection_look = None
             view.audio.play_ui("ui_back")
 
@@ -2054,12 +2038,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 leave_trap_work(play_sound=False)
                 screen_changed = True
             events = p.get_events()
-            if isinstance(inspection_look, RoomLook) and trap_work is None and not screen_changed:
-                dx, dy = ctypes.c_int(), ctypes.c_int()
-                p.SDL_GetRelativeMouseState(ctypes.byref(dx), ctypes.byref(dy))
-                inspection_look.turn(dx.value, dy.value)
-                if not p.SDL_GetWindowFlags(p.window) & p.SDL_WINDOW_INPUT_FOCUS:
-                    inspection_look.clear_movement()
             if trap_work is not None and trap_work.advance(view.now()):
                 confirm_trap_work()
             for event in events:
@@ -2220,29 +2198,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         elif (event.key in (p.SDLK_LEFT, p.SDLK_RIGHT) and not workbench.design.bone_pile
                               and workbench.can_fit(game, view.now())):
                             workbench.step_part(-1 if event.key == p.SDLK_LEFT else 1)
-                elif isinstance(inspection_look, RoomLook):
-                    if event.type == p.SDL_KEYUP:
-                        inspection_look.release(event.key)
-                    elif event.type == p.SDL_KEYDOWN:
-                        if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
-                            leave_inspection()
-                            screen_changed = True
-                        elif event.key == p.SDLK_r:
-                            restart_room()
-                            screen_changed = True
-                        elif event.key in LOOK_STEPS:
-                            inspection_look.press(event.key, LOOK_STEPS[event.key])
-                        elif event.key in (p.SDLK_e, p.SDLK_SPACE):
-                            lever = aimed_wall_lever(game, room_camera(game, inspection_look, view.now()))
-                            if lever is not None:
-                                operation, _ = game.wall_lever_interaction(lever)
-                                if operation:
-                                    screen_changed = enter_trap_work(operation, lever)
-                                elif not game.state.active:
-                                    view.audio.play_ui("ui_error", cooldown=.25)
-                            elif work := game.trap_work_target():
-                                screen_changed = enter_trap_work(*work)
-                elif isinstance(inspection_look, InspectionLook):
+                elif inspection_look is not None:
+                    room_look = isinstance(inspection_look, RoomLook)
                     if event.type == p.SDL_MOUSEMOTION:
                         inspection_look.pointer = (event.x, HEIGHT - 1 - event.y)
                     elif event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT:
@@ -2251,7 +2208,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         if RETURN_BUTTON.contains(point):
                             leave_inspection()
                             screen_changed = True
-                        elif CONDUIT_MARK.contains(point):
+                        elif not room_look and CONDUIT_MARK.contains(point):
                             screen_changed = confirm_inspection()
                         else:
                             for button, step in TURN_BUTTONS:
@@ -2266,7 +2223,16 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             restart_room()
                             screen_changed = True
                         elif event.key in (p.SDLK_e, p.SDLK_SPACE):
-                            screen_changed = confirm_inspection()
+                            if not room_look:
+                                screen_changed = confirm_inspection()
+                            elif (lever := aimed_wall_lever(game, room_camera(game, inspection_look))) is not None:
+                                operation, _ = game.wall_lever_interaction(lever)
+                                if operation:
+                                    screen_changed = enter_trap_work(operation, lever)
+                                elif not game.state.active:
+                                    view.audio.play_ui("ui_error", cooldown=.25)
+                            elif work := game.trap_work_target():
+                                screen_changed = enter_trap_work(*work)
                 elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_f:
                     screen_changed = enter_inspection()
                 elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_ESCAPE:
@@ -2346,18 +2312,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             view.audio.play_ui("ui_error", cooldown=.25)
                         elif not game.state.cleared and not game.failed:
                             view.audio.play_ui("bump", cooldown=.24)
-            if running and isinstance(inspection_look, RoomLook) and trap_work is None and not screen_changed:
-                now = view.now()
-                if direction := inspection_look.movement(now):
-                    previous = game.state
-                    if game.act(direction):
-                        inspection_look.stride = previous.player, now
-                        view.animate_move(game, previous, direction)
-                        view.animate_devices(game, previous)
-                        if game.state.cleared or game.failed:
-                            leave_inspection()
-                    else:
-                        view.audio.play_ui("bump", cooldown=.24)
             if (isinstance(inspection_look, InspectionLook) and inspection_look.pending_until is not None
                     and conduit_prompt(game, inspection_look.direction)[0]):
                 confirm_inspection(buffer=False)
@@ -2411,8 +2365,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             if smoke_frames is not None and frames >= smoke_frames:
                 running = False
     finally:
-        if isinstance(inspection_look, RoomLook):
-            p.SDL_SetRelativeMouseMode(False)
         if music:
             music.close()
         if front_end:

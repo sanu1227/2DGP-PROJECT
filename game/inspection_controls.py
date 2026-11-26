@@ -2,16 +2,10 @@
 
 from math import exp, pi
 
-from game.worker_animation import smooth
-
-
 HEADINGS = {"up": 0.0, "right": pi / 2, "down": pi, "left": -pi / 2}
 TURN_RATE = 23.0
 AIM_WINDOW = .28
 CONFIRM_BUFFER = .24
-LOOK_SENSITIVITY = .004
-WALK_INTERVAL = .19
-WALK_SECONDS = .15
 
 
 def angle_delta(target, current):
@@ -69,42 +63,15 @@ class InspectionLook:
 
 
 class RoomLook:
-    """시야는 자유롭게 돌고 이동 입력은 기존 격자의 한 칸을 요청한다."""
+    """탑다운에서 선 칸을 기준으로 네 방향을 점검한다."""
 
     def __init__(self, direction):
-        self.yaw = HEADINGS[direction]
-        self.pitch = -.07
-        self.keys = {}
-        self.pending_step = None
-        self.next_move = 0.
-        self.stride = None
+        self.direction = direction
+        self.pointer = None
 
-    def turn(self, dx, dy):
-        self.yaw = angle_delta(self.yaw + dx * LOOK_SENSITIVITY, 0.)
-        self.pitch = max(-.93, min(.82, self.pitch - dy * LOOK_SENSITIVITY))
+    @property
+    def yaw(self):
+        return HEADINGS[self.direction]
 
-    def press(self, key, offset):
-        self.keys[key] = offset
-        self.pending_step = offset
-
-    def release(self, key):
-        self.keys.pop(key, None)
-
-    def clear_movement(self):
-        self.keys.clear()
-        self.pending_step = None
-
-    def movement(self, now):
-        if (self.pending_step is None and not self.keys) or now < self.next_move:
-            return None
-        offset = self.pending_step if self.pending_step is not None else next(reversed(self.keys.values()))
-        self.pending_step = None
-        self.next_move = now + WALK_INTERVAL
-        return nearest_heading(self.yaw + offset * pi / 2)
-
-    def camera_position(self, player, now):
-        if self.stride is None:
-            return player
-        start, began = self.stride
-        mix = smooth((now - began) / WALK_SECONDS)
-        return tuple(a + (b - a) * mix for a, b in zip(start, player))
+    def turn(self, step):
+        self.direction = nearest_heading(self.yaw + step * pi / 2)

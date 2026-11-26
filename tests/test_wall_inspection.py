@@ -1,11 +1,10 @@
 """1인칭 점검 카메라와 본편 복구 동선을 검사한다."""
 
 import unittest
-from math import atan2
 
 from game.blueprint_rooms import blueprint_rooms
 from game.inspection_controls import HEADINGS, InspectionLook, RoomLook
-from game.inspection_view import Camera, NEAR, aimed_wall_lever, clip_near, wall_lever_point
+from game.inspection_view import Camera, NEAR, aimed_wall_lever, clip_near, room_camera, wall_lever_face
 from game.levels import Wire, load_levels
 from game.model import Game
 from game.topdown import device_entries
@@ -58,21 +57,16 @@ class WallInspectionTests(unittest.TestCase):
         self.assertEqual(clipped[0], (1, 0, NEAR, .5, 0))
         self.assertEqual(clipped[-1], (1, 1, NEAR, .5, .5))
 
-    def test_room_mouse_look_and_grid_movement(self):
+    def test_room_clicks_turn_exactly_one_quarter_from_the_same_cell(self):
+        game = Game(blueprint_rooms(load_levels(), top_down=True)[3])
         look = RoomLook("up")
-        look.turn(393, 2000)
-        self.assertLess(look.pitch, -.8)
-        look.press("w", 0)
-        self.assertEqual(look.movement(1.), "right")
-        self.assertIsNone(look.movement(1.05))
-        look.release("w")
-        look.press("a", -1)
-        look.release("a")
-        self.assertEqual(look.movement(1.3), "up")
-        self.assertIsNone(look.movement(1.6))
-        look.stride = (2, 3), 2.
-        self.assertEqual(look.camera_position((3, 3), 2.), (2, 3))
-        self.assertEqual(look.camera_position((3, 3), 2.2), (3, 3))
+        for direction in ("right", "down", "left", "up"):
+            look.turn(1)
+            camera = room_camera(game, look)
+            self.assertEqual(camera.yaw, HEADINGS[direction])
+            self.assertEqual(camera.position, game.level.start)
+        look.turn(-1)
+        self.assertEqual(look.direction, "left")
 
     def test_prison_lever_is_only_usable_from_its_wall_in_first_person(self):
         level = blueprint_rooms(load_levels(), top_down=True)[3]
@@ -82,6 +76,17 @@ class WallInspectionTests(unittest.TestCase):
         game = Game(level)
         game.state.installed.update(level.traps)
         self.assertFalse(game.activate_traps(lever))
+        game.state.player = (2, 9)
+        distant = room_camera(game, RoomLook("right"))
+        face = wall_lever_face(distant, lever, wall)
+        self.assertIsNotNone(face)
+        x_values = [x for x, _ in face.points]
+        self.assertGreater(max(x_values) - min(x_values), 115)
+        self.assertIsNone(aimed_wall_lever(game, distant))
+        game.state.player = (4, 9)
+        self.assertIsNone(aimed_wall_lever(game, room_camera(game, RoomLook("down"))))
+        game.state.player = (3, 10)
+        self.assertEqual(aimed_wall_lever(game, room_camera(game, RoomLook("right"))), lever)
         game.state.player = lever
         self.assertIsNone(game.trap_work_target())
         self.assertFalse(game.act("interact"))
@@ -107,12 +112,13 @@ class WallInspectionTests(unittest.TestCase):
                     for step in (action, *TRAP_STATION_DETOURS.get((level.id, turn), ())):
                         if level.id == "stage_04" and turn == 83:
                             self.assertEqual(step, "interact")
-                            lever, wall = next(iter(level.wall_levers.items()))
-                            x, y, _ = wall_lever_point(lever, wall)
-                            px, py = game.state.player
-                            camera = Camera(game.state.player, atan2(x - px, py - y))
-                            self.assertEqual(aimed_wall_lever(game, camera), lever)
+                            self.assertTrue(game.act("left"))
+                            self.assertTrue(game.act("down"))
+                            lever = aimed_wall_lever(game, room_camera(game, RoomLook("right")))
+                            self.assertIn(lever, level.wall_levers)
                             self.assertTrue(game.activate_traps(lever))
+                            self.assertTrue(game.act("up"))
+                            self.assertTrue(game.act("right"))
                         elif step == "interact" and (work := game.trap_work_target()):
                             operation, target = work
                             self.assertFalse(game.act(step), (turn, game.state.player))

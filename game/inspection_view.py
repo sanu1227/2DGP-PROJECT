@@ -63,6 +63,7 @@ PIPE_MOUTH = (42, 34, 26)
 UV_QUAD = ((0, 1), (1, 1), (1, 0), (0, 0))
 LEVER_ART_CROP = (23, 90, 233, 233)
 LEVER_PIVOT = (128, 180)
+LEVER_ART_SCALE = .00260
 
 
 @dataclass(frozen=True)
@@ -254,13 +255,13 @@ def conduit_parts(port, wall):
 
 def wall_lever_point(lever, wall):
     x, y = lever
-    return x + (wall[0] - x) * .39, y + (wall[1] - y) * .39, 1.13
+    return x + (wall[0] - x) * .39, y + (wall[1] - y) * .39, 1.173
 
 
 def wall_lever_parts(lever, wall):
-    yield conduit_bounds(lever, wall, .407, .507, .212), .99, (115, 108, 90), .946
+    yield conduit_bounds(lever, wall, .407, .507, .267), .99, (115, 108, 90), .946
     dx, dy = wall[0] - lever[0], wall[1] - lever[1]
-    for shift in (-.15, .15):
+    for shift in (-.195, .195):
         anchor = lever[0] - dy * shift, lever[1] + dx * shift
         stone = wall[0] - dy * shift, wall[1] + dx * shift
         yield conduit_bounds(anchor, stone, .455, .504, .027), .953, (77, 71, 64), .865
@@ -286,13 +287,13 @@ def wall_lever_face(camera, lever, wall, *, handle_angle=None):
         sx, sy = px - LEVER_PIVOT[0], py - LEVER_PIVOT[1]
         rotated_x = LEVER_PIVOT[0] + sx * cos(angle) - sy * sin(angle)
         rotated_y = LEVER_PIVOT[1] + sx * sin(angle) + sy * cos(angle)
-        shift = (rotated_x - 128) * .00202
-        points.append((x - shift * dy, y + shift * dx, height - (rotated_y - 158) * .00202))
+        shift = (rotated_x - 128) * LEVER_ART_SCALE
+        points.append((x - shift * dy, y + shift * dx, height - (rotated_y - 158) * LEVER_ART_SCALE))
     return surface(camera, points, (255, 247, 231), material="wall_lever", uv=uv)
 
 
-def room_camera(game, look, now):
-    return Camera(look.camera_position(game.state.player, now), look.yaw, pitch=look.pitch, focal=FOCAL * .69)
+def room_camera(game, look):
+    return Camera(game.state.player, look.yaw, pitch=-.07, focal=FOCAL * .69)
 
 
 def aimed_wall_lever(game, camera):
@@ -300,7 +301,7 @@ def aimed_wall_lever(game, camera):
     for lever, wall in game.level.wall_levers.items():
         x, y, depth = camera.space(wall_lever_point(lever, wall))
         if (abs(lever[0] - px) + abs(lever[1] - py) <= 1 and NEAR <= depth <= 1.55
-                and abs(x) <= depth * .20 and abs(y) <= depth * .24):
+                and abs(x) <= depth * .26 and abs(y) <= depth * .24):
             return lever
     return None
 
@@ -486,7 +487,7 @@ class InspectionBackdrop:
 
 
 def draw_room_view(view, game, look):
-    camera = room_camera(game, look, view.now())
+    camera = room_camera(game, look)
     view.inspection_backdrop.draw(camera, view, game, roaming=True)
     lever = aimed_wall_lever(game, camera)
     operation, hint = game.wall_lever_interaction(lever) if lever is not None and not game.state.active else (None, "")
@@ -494,17 +495,18 @@ def draw_room_view(view, game, look):
         hint = "E  레버 잡기"
     elif lever is None and (work := game.trap_work_target()) and work[0] == "install":
         operation, hint = "install", "E  도르래 설치"
-    x, y = WIDTH / 2, HORIZON
-    color = TEAL if operation else INK
-    p.draw_line(x - 7, y, x + 7, y, *color)
-    p.draw_line(x, y - 7, x, y + 7, *color)
     if hint:
-        view.centered(x, y - 39, hint, 18, color)
-    controls = "WASD  이동    마우스  시점    F  탑다운"
+        width = view.text_width(hint, 18) + 34
+        left = (WIDTH - width) / 2
+        bevel((left, 49, left + width, 99), PANEL, (98, 104, 95))
+        view.centered(WIDTH / 2, 73, hint, 18, TEAL if operation else INK)
+    controls = f"{LOOK_NAMES[look.direction]}쪽    ·    화살표 클릭  90°"
     if game.state.carrying:
         controls += f"    ·    {ITEM_NAMES[game.state.carrying]} 운반 중"
     bevel((32, 28, 65 + view.text_width(controls, 18), 73), PANEL, (98, 104, 95))
     view.text(47, 50, controls, 18, INK)
+    draw_button(view, RETURN_BUTTON, look.pointer)
+    draw_turn_arrows(look.pointer)
 
 
 def draw_conduit_view(view, game, look):
@@ -521,10 +523,14 @@ def draw_conduit_view(view, game, look):
               22, TEAL if ready else INK)
     draw_button(view, CONDUIT_MARK, look.pointer, active=ready)
     draw_button(view, RETURN_BUTTON, look.pointer)
+    draw_turn_arrows(look.pointer)
+
+
+def draw_turn_arrows(pointer):
     for button, step in TURN_BUTTONS:
         left, bottom, right, top = button.bounds
         x, y = (left + right) / 2, (bottom + top) / 2
-        hovered = look.pointer and button.contains(look.pointer)
+        hovered = pointer and button.contains(pointer)
         tip = (x + 13 * step, y)
         base_top = (x - 10 * step, y + 17)
         base_bottom = (x - 10 * step, y - 17)

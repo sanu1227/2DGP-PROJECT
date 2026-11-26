@@ -109,7 +109,7 @@ def lever_bitmaps(*, wall=False):
 
 def draw_wall_lever_work(view, game, session, look):
     now = view.now()
-    camera = room_camera(game, look, now)
+    camera = room_camera(game, look)
     view.inspection_backdrop.draw(camera, view, game, roaming=True, working_lever=session.target)
     wall = game.level.wall_levers[session.target]
     complete = session.completed_at is not None
