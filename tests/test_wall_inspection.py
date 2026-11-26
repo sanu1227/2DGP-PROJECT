@@ -98,12 +98,14 @@ class WallInspectionTests(unittest.TestCase):
         level = blueprint_rooms(load_levels(), top_down=True)[3]
         lever, wall = next(iter(level.wall_levers.items()))
         camera = Camera((3, 10), HEADINGS["right"])
-        depths = [face.depth for face in wall_lever_faces(camera, lever, wall)]
+        faces = tuple(wall_lever_faces(camera, lever, wall))
+        depths = [face.depth for face in faces]
         self.assertGreater(max(depths) - min(depths), .20)
+        self.assertTrue(any(len(set(face.vertex_colors)) > 1 for face in faces))
         idle = tuple(rotating_handle(0.))
         pulled = tuple(rotating_handle(1.))
-        self.assertLess(min(x for points, _ in idle for x, _, _ in points), -.21)
-        self.assertGreater(max(x for points, _ in pulled for x, _, _ in points), .18)
+        self.assertLess(min(x for face in idle for x, _, _ in face.points), -.21)
+        self.assertGreater(max(x for face in pulled for x, _, _ in face.points), .18)
         self.assertEqual(idle[-18:], pulled[-18:])
 
     def test_campaign_rooms_clear_with_their_real_wires_and_devices(self):

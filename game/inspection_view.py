@@ -17,7 +17,7 @@ from game.scenery import texture_tint
 from game.inspection_controls import conduit_prompt, nearest_heading
 from game.topdown import STAGE_THEMES, TopDownArt
 from game.topdown_terrain import materials_for, radial_layer
-from game.wall_lever import visible_faces as visible_lever_faces
+from game.wall_lever import housing, rotating_handle, visible_faces as visible_lever_faces
 
 
 EYE = 1.19
@@ -113,12 +113,13 @@ def triangle_fan(count):
     return (c_int * len(indices))(*indices)
 
 
-def polygon(points, color, texture=None, uv=None, *, alpha=255):
+def polygon(points, color, texture=None, uv=None, *, alpha=255, vertex_colors=()):
     shade = p.SDL_Color(*color, alpha)
     mesh = (p.SDL_Vertex * len(points))()
     for index, (x, y) in enumerate(points):
         coord = p.SDL_FPoint(*uv[index]) if uv else p.SDL_FPoint()
-        mesh[index] = p.SDL_Vertex(p.SDL_FPoint(x, HEIGHT - 1 - y), shade, coord)
+        vertex_shade = p.SDL_Color(*vertex_colors[index]) if vertex_colors else shade
+        mesh[index] = p.SDL_Vertex(p.SDL_FPoint(x, HEIGHT - 1 - y), vertex_shade, coord)
     indices = triangle_fan(len(points))
     p.SDL_RenderGeometry(p.renderer, texture, mesh, len(mesh), indices, len(indices))
 
@@ -131,11 +132,16 @@ class Face:
     material: str | None
     uv: tuple
     outline: bool
+    vertex_colors: tuple = ()
 
 
-def surface(camera, points, color, *, material=None, uv=UV_QUAD, outline=True):
-    current = clip_near([(*camera.space(point), *texel) for point, texel in zip(points, uv)]
-                        if material else [camera.space(point) for point in points])
+def surface(camera, points, color, *, material=None, uv=UV_QUAD, outline=True, vertex_colors=()):
+    vertices = [camera.space(point) for point in points]
+    if material:
+        vertices = [(*point, *texel) for point, texel in zip(vertices, uv)]
+    if vertex_colors:
+        vertices = [(*point, *rgba) for point, rgba in zip(vertices, vertex_colors)]
+    current = clip_near(vertices)
     if len(current) < 3:
         return None
     projected = [camera.screen(point) for point in current]
@@ -144,7 +150,8 @@ def surface(camera, points, color, *, material=None, uv=UV_QUAD, outline=True):
         return None
     depth = sum(point[2] for point in current) / len(current)
     return Face(depth, projected, color, material,
-                tuple(point[3:] for point in current) if material else (), outline)
+                tuple(point[3:5] for point in current) if material else (), outline,
+                tuple(point[-4:] for point in current) if vertex_colors else ())
 
 
 def rectangle(left, top, right, bottom, h):
@@ -257,23 +264,58 @@ def wall_lever_point(lever, wall):
     return x + (wall[0] - x) * .39, y + (wall[1] - y) * .39, 1.173
 
 
-def wall_lever_faces(camera, lever, wall, *, force=0., active=False):
+def wall_lever_world_point(lever, wall, point):
+    x, y = lever
+    dx, dy = wall[0] - x, wall[1] - y
+    side, height, depth = point
+    return x + dx * (.5 - depth) - dy * side, y + dy * (.5 - depth) + dx * side, height
+
+
+def wall_lever_shadows(camera, lever, wall):
+    x, y = lever
+    dx, dy = wall[0] - x, wall[1] - y
+    px, py = camera.position[0] - x, camera.position[1] - y
+    if .5 <= dx * px + dy * py:
+        return
+    color = (10, 13, 16)
+    for offset, height, width, radius, opacity in ((.047, 1.097, .349, .297, 104),
+                                                    (.02, .927, .315, .102, 121),
+                                                    (.02, .48, .051, .47, 103)):
+        center = wall_lever_world_point(lever, wall, (offset, height, .018))
+        rim = tuple(wall_lever_world_point(lever, wall, (offset + width * cos(angle), height + radius * sin(angle), .018))
+                    for angle in (tau * index / 16 for index in range(16)))
+        shades = ((*color, opacity), (*color, 0), (*color, 0))
+        for left, right in zip(rim, rim[1:] + rim[:1]):
+            if face := surface(camera, (center, left, right), color, outline=False, vertex_colors=shades):
+                yield face
+
+
+def project_lever_faces(camera, lever, wall, mesh):
     x, y = lever
     dx, dy = wall[0] - x, wall[1] - y
     px, py = camera.position[0] - x, camera.position[1] - y
     eye = -dy * px + dx * py, EYE, .5 - dx * px - dy * py
     if eye[2] <= 0:
         return
-    for mesh_face, color in visible_lever_faces(eye, force, active):
-        points = [(x + dx * (.5 - depth) - dy * side, y + dy * (.5 - depth) + dx * side, height)
-                  for side, height, depth in mesh_face]
-        if face := surface(camera, points, color, outline=False):
+    for mesh_face, colors in visible_lever_faces(eye, mesh):
+        points = [wall_lever_world_point(lever, wall, point) for point in mesh_face]
+        if face := surface(camera, points, colors[0][:3], outline=False, vertex_colors=colors):
             yield face
+
+
+@lru_cache(maxsize=12)
+def wall_lever_housing_faces(camera, lever, wall, active):
+    return tuple(project_lever_faces(camera, lever, wall, housing(active)))
+
+
+def wall_lever_faces(camera, lever, wall, *, force=0., active=False):
+    yield from wall_lever_housing_faces(camera, lever, wall, active)
+    yield from project_lever_faces(camera, lever, wall, rotating_handle(force))
 
 
 def draw_wall_lever(camera, lever, wall, force, active):
     for face in sorted(wall_lever_faces(camera, lever, wall, force=force, active=active), key=lambda item: -item.depth):
-        polygon(face.points, tint(face.color, max(.42, 1 - face.depth * .089)))
+        draw_untextured(face, max(.42, 1 - face.depth * .089))
 
 
 def room_camera(game, look):
@@ -330,6 +372,7 @@ def world_faces(camera, game, *, roaming=False, working_lever=None):
     furniture = [*material_at(level, state), *gate_material(game)]
     if roaming:
         for lever, wall in level.wall_levers.items():
+            yield from wall_lever_shadows(camera, lever, wall)
             if lever != working_lever:
                 yield from wall_lever_faces(camera, lever, wall, force=float(state.active), active=state.active)
         for x, y in level.traps:
@@ -381,6 +424,8 @@ def texture_regions(view, stage):
 def draw_surfaces(camera, view, game, *, roaming=False, working_lever=None):
     regions = texture_regions(view, game.level.id)
     with ExitStack() as stack:
+        if roaming and game.level.wall_levers:
+            stack.enter_context(alpha_blend())
         for texture in {id(region[0]): region[0] for region in regions.values()}.values():
             stack.enter_context(texture_tint(texture, (255, 255, 255)))
         for face in sorted(world_faces(camera, game, roaming=roaming, working_lever=working_lever),
@@ -391,10 +436,15 @@ def draw_surfaces(camera, view, game, *, roaming=False, working_lever=None):
                 uv = [(left + u * width, top + v * height) for u, v in face.uv]
                 polygon(face.points, tint(face.color, fog), texture, uv)
             else:
-                polygon(face.points, tint(face.color, fog))
-                if face.outline:
-                    for a, b in zip(face.points, face.points[1:] + face.points[:1]):
-                        p.draw_line(*a, *b, *tint(face.color, fog * .73))
+                draw_untextured(face, fog)
+
+
+def draw_untextured(face, fog):
+    shades = tuple((*tint(rgba[:3], fog), round(rgba[3])) for rgba in face.vertex_colors)
+    polygon(face.points, tint(face.color, fog), vertex_colors=shades)
+    if face.outline:
+        for start, end in zip(face.points, face.points[1:] + face.points[:1]):
+            p.draw_line(*start, *end, *tint(face.color, fog * .73))
 
 
 def light_scene(stage):
