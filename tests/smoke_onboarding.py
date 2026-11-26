@@ -153,13 +153,13 @@ def practice_sequence(*, capture_frames=False, apply_on_plate=False):
         frame([p.SDLK_RIGHT, p.SDLK_SPACE], 9, wiring, "practice-b"),
         *([frame([p.SDLK_a, p.SDLK_a, p.SDLK_s], wire_moves, wiring)] if apply_on_plate else []),
         frame([p.SDLK_b, p.SDLK_d], wire_moves, "editor", "practice-split"),
-        frame([p.SDLK_RETURN, p.SDLK_TAB], wire_moves, "editor"),
+        frame([p.SDLK_SPACE, p.SDLK_TAB], wire_moves, "editor"),
         frame([p.SDLK_ESCAPE], wire_moves, "editor"),
         frame([], wire_moves, wiring),
         frame([p.SDLK_b], wire_moves, "editor"),
         frame([("room-plate", 2, 3)], wire_moves, "editor"),
         frame([("draw-down", 2, 3), ("draw-motion", 4, 3), ("draw-up", 4, 3)], wire_moves, "wired", "practice-wired"),
-        frame([p.SDLK_RETURN, p.SDLK_w], wire_moves, "wired"),
+        frame([p.SDLK_SPACE, p.SDLK_w], wire_moves, "wired"),
         frame([], wire_moves, verifying, "practice-check-plate"),
         frame([], wire_moves, verifying),
         frame([], wire_moves, verifying),
@@ -360,7 +360,7 @@ def main():
                         assert editor.room.screen(game.state.player)[0] < 800 < editor.paper.screen(game.state.player)[0]
                         assert not editor.viewing_room
                         assert bool(editor.wires) == (expected == "wired")
-                        if current[0] == [p.SDLK_RETURN, p.SDLK_TAB]:
+                        if current[0] == [p.SDLK_SPACE, p.SDLK_TAB]:
                             assert "먼저 이으세요" in editor.notice
                     else:
                         assert game.step is expected, (current[0], game.step, expected)

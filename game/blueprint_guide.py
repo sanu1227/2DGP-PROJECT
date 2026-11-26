@@ -100,7 +100,7 @@ def draw_blueprint_guide(view):
     p.draw_line(788, 499, 811, 499, *TEAL)
     p.draw_line(803, 507, 811, 499, *TEAL)
     p.draw_line(803, 491, 811, 499, *TEAL)
-    keycap(view, "Enter", 868, 99)
+    keycap(view, "Space", 868, 99)
     view.text(985, 707, "배선 적용", 32, INK)
     view.text(868, 654, "발판이 눌린 동안 배선으로 연결된 문만 열려요.", 22, MUTED)
     draw_result(view)

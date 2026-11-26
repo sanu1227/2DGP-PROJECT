@@ -153,7 +153,7 @@ class BlueprintGuideTests(unittest.TestCase):
         lesson = next(lesson for lesson in device_lessons(level)
                       if lesson.kind == "routed_wiring")
         self.assertIn("B로 도면을 열고", lesson.instruction)
-        self.assertIn("Enter", lesson.instruction)
+        self.assertIn("Space", lesson.instruction)
 
     def test_pause_menu_reopens_the_skill_screen_and_returns_to_menu(self):
         menu = PlayMenu()
@@ -217,7 +217,7 @@ class BlueprintTests(unittest.TestCase):
         self.mouse(editor, game, route[-1], p.SDL_MOUSEBUTTONUP)
 
     def apply(self, editor, game):
-        event = SimpleNamespace(type=p.SDL_KEYDOWN, key=p.SDLK_RETURN)
+        event = SimpleNamespace(type=p.SDL_KEYDOWN, key=p.SDLK_SPACE)
         self.assertEqual(editor.handle(game, event), "apply", editor.notice)
         return game.apply_wiring(editor.wires)
 
@@ -250,7 +250,12 @@ class BlueprintTests(unittest.TestCase):
         self.assertTrue(game.discover_conduit("down"))
         editor = BlueprintEditor(game)
         self.draw(editor, game, WORKSHOP_BYPASS)
-        editor.begin_close("apply")
+        for key in (p.SDLK_RETURN, p.SDLK_KP_ENTER):
+            self.assertIsNone(editor.handle(game, SimpleNamespace(type=p.SDL_KEYDOWN, key=key)))
+            self.assertIsNone(editor.closing)
+        result = editor.handle(game, SimpleNamespace(type=p.SDL_KEYDOWN, key=p.SDLK_SPACE))
+        self.assertEqual(result, "apply")
+        editor.begin_close(result)
         closing = editor.closing
         self.assertEqual(closing.sheet, PAPER_BOUNDS)
         self.mouse(editor, game, WORKSHOP_BYPASS[0], p.SDL_MOUSEBUTTONDOWN, p.SDL_BUTTON_RIGHT)
@@ -276,7 +281,7 @@ class BlueprintTests(unittest.TestCase):
             self.mouse(editor, game, SEWER_ENTRY[2], p.SDL_MOUSEMOTION)
             self.mouse(editor, game, SEWER_ENTRY[-1], p.SDL_MOUSEBUTTONUP)
             self.mouse(editor, game, SEWER_SUPPLIES[0], p.SDL_MOUSEBUTTONDOWN, p.SDL_BUTTON_RIGHT)
-            self.assertIsNone(editor.handle(game, SimpleNamespace(type=p.SDL_KEYDOWN, key=p.SDLK_RETURN)))
+            self.assertIsNone(editor.handle(game, SimpleNamespace(type=p.SDL_KEYDOWN, key=p.SDLK_SPACE)))
             editor.handle(game, SimpleNamespace(type=p.SDL_KEYUP, key=p.SDLK_TAB))
             editor.draw(display, game)
             paper.assert_called_once_with(display, game)

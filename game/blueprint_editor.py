@@ -39,7 +39,7 @@ REVERSE_SPEED = 1.35
 
 BUTTONS = (Button("undo", "편집 취소", (833, 37, 1020, 99)),
            Button("cancel", "Esc  닫기", (1041, 37, 1228, 99)),
-           Button("apply", "Enter  적용", (1249, 37, 1525, 99)))
+           Button("apply", "Space  적용", (1249, 37, 1525, 99)))
 TOOLS = (Button("pencil", "연필", (770, 884, 882, 930)),
          Button("eraser", "지우개", (894, 884, 1019, 930)))
 
@@ -286,8 +286,7 @@ class BlueprintEditor:
         if self.viewing_room:
             return None
         if event.type == p.SDL_KEYDOWN:
-            action = {p.SDLK_ESCAPE: "cancel", p.SDLK_b: "cancel",
-                      p.SDLK_RETURN: "apply", p.SDLK_KP_ENTER: "apply"}.get(event.key)
+            action = {p.SDLK_ESCAPE: "cancel", p.SDLK_b: "cancel", p.SDLK_SPACE: "apply"}.get(event.key)
             if action is not None:
                 return self.activate(action)
         elif event.type in (p.SDL_MOUSEMOTION, p.SDL_MOUSEBUTTONDOWN, p.SDL_MOUSEBUTTONUP):
@@ -541,7 +540,7 @@ class PracticeBlueprintEditor(BlueprintEditor):
     buttons = (
         Button("cancel", "Esc  닫기", (820, 48, 1012, 106)),
         Button("undo", "편집 취소", (1027, 48, 1244, 106)),
-        Button("apply", "Enter  적용", (1259, 48, 1562, 106)),
+        Button("apply", "Space  적용", (1259, 48, 1562, 106)),
     )
 
     def __init__(self, game):
@@ -580,6 +579,6 @@ class PracticeBlueprintEditor(BlueprintEditor):
         if self.notice:
             view.text(824, 129, self.notice, 18, GOLD)
         elif self.wires:
-            view.text(824, 129, "연결 완료 · Enter로 적용", 18, TEAL)
+            view.text(824, 129, "연결 완료 · Space로 적용", 18, TEAL)
         view.text(42, 169, "같은 위치의 발판과 문이 오른쪽 도면에 표시돼요.", 22, MUTED)
         self.draw_buttons(view)
