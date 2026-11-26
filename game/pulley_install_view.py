@@ -15,6 +15,7 @@ from game.inspection_view import Camera, EYE, FOCAL, HORIZON, TEAL, UV_QUAD, pol
 from game.layout import HEIGHT, WIDTH
 from game.levels import Pos
 from game.play_effects import alpha_blend
+from game.pulley_hands import draw_arms
 from game.topdown_terrain import radial_layer
 from game.trap_work_view import SPRITES, draw_work_frame
 from game.worker_animation import smooth
@@ -32,6 +33,7 @@ SLOT_TURNS = {"upper": 1, "lower": 0}
 SHELF_TURNS = {NARROW: -1, WIDE: 1}
 TURN_ANGLE = pi / 4
 GRAB_SECONDS, TURN_SECONDS, SEAT_SECONDS = .16, .15, .24
+RELEASE_SECONDS = .20
 FIXED = (.43, 3.05, 1.44)
 BEAM_HEIGHT = 1.78
 PULL_HANDLE = (.43 + RADII["fixed"], 3.05, .67)
@@ -299,11 +301,15 @@ def draw_trap_install_view(view, game, session):
     }
     draw_rigging(session, axles, lift, lid_eye, now)
     selected = session.hovered_slot()
+    grip = gripping_part(session, axles, now)
+    handled = grip[0] if grip is not None else None
     draw_pulley(view, "fixed", FIXED, 0., -2.6 * lift)
     for slot, point in axles.items():
         part = session.placed.get(slot)
         yaw = SLOT_TURNS[slot] * TURN_ANGLE
         if part is not None and part != session.held:
+            if part == handled:
+                continue
             draw_pulley(view, part, session.seated_axle(part, point, now), yaw,
                         lift * (1.7 if slot == "lower" else 3.))
         else:
@@ -314,8 +320,13 @@ def draw_trap_install_view(view, game, session):
     for part in PARTS:
         if part != session.held and session.slot_of(part) is None:
             draw_pulley(view, part, SHELF_AXLES[part], SHELF_TURNS[part] * TURN_ANGLE)
-    if session.held is not None:
-        draw_pulley(view, session.held, session.held_axle(now), session.held_angle(now))
+    if grip is not None:
+        part, axle, yaw, separation, spin = grip
+        contacts = grip_contacts(axle, RADII[part], yaw)
+        depth = camera_space(axle)[2]
+        draw_arms(view, contacts, depth, separation, gloves=False)
+        draw_pulley(view, part, axle, yaw, spin)
+        draw_arms(view, contacts, depth, separation, gloves=True)
 
     if session.completed_at is not None:
         hint = "덮개가 열렸어요. 건너편 레버에서 함정을 가동하세요."
@@ -334,6 +345,31 @@ def draw_trap_install_view(view, game, session):
     else:
         hint = "오른쪽 작업대에서 도르래를 집고, 휠로 축을 맞춰 고리에 끼우세요."
     draw_work_frame(view, session, "함정 도르래 설치", hint)
+
+
+def gripping_part(session, axles, now):
+    if session.held is not None:
+        reach = 1. - smooth((now - session.held_at) / GRAB_SECONDS)
+        return session.held, session.held_axle(now), session.held_angle(now), reach, 0.
+    if session.seating is None:
+        return None
+    part, _, started = session.seating
+    retreat = smooth((now - started - SEAT_SECONDS * .72) / RELEASE_SECONDS)
+    slot = session.slot_of(part)
+    if slot is None or retreat >= 1.:
+        return None
+    axle = session.seated_axle(part, axles[slot], now)
+    spin = session.lift(now) * (1.7 if slot == "lower" else 3.)
+    return part, axle, SLOT_TURNS[slot] * TURN_ANGLE, retreat, spin
+
+
+def grip_contacts(axle, radius, yaw):
+    x, z, _ = axle
+    side = -.23 if x * sin(yaw) + z * cos(yaw) >= 0 else .23
+    turn = .19 * sin(2 * yaw)
+    contacts = (project(wheel_point(axle, yaw, radius * cos(angle), radius * sin(angle), side * radius))
+                for angle in (pi + .42 + turn, 2 * pi - .43 + turn))
+    return tuple(sorted(contacts))
 
 
 def draw_rigging(session, axles, lift, lid_eye, now):
