@@ -10,7 +10,7 @@ from game.pulley_hands import FOREARM_LENGTH, UPPER_ARM_LENGTH, arm_joints
 from game.pulley_install_view import (
     DEFAULT_LAYOUT, NARROW, SNAP_RADIUS, WIDE, TrapInstallView, camera_space, traced_sections,
 )
-from game.trap_work_view import BALANCE_SECONDS, FORCE_FALL, FORCE_RISE, SAFE_FORCE, TrapLeverView
+from game.trap_work_view import BALANCE_SECONDS, FORCE_FALL, FORCE_RISE, LATCH_ANIMATION_SECONDS, SAFE_FORCE, TrapLeverView
 
 
 PART_HOME, SLOTS = DEFAULT_LAYOUT.part_home, DEFAULT_LAYOUT.slots
@@ -179,6 +179,15 @@ class TrapInstallTests(unittest.TestCase):
         ):
             with self.subTest(focus=focus, pulling=pulling, placed=placed, held=held):
                 self.assertEqual(traced_sections(focus, pulling, placed, held), expected)
+
+    def test_wall_lever_settles_from_current_force_into_latched_position(self):
+        lever = TrapLeverView((4, 10), force=.5)
+        self.assertEqual(lever.wall_force(5.), .5)
+        lever.completed_at = 5.
+        self.assertEqual(lever.wall_force(5.), .5)
+        self.assertAlmostEqual(lever.wall_force(5. + LATCH_ANIMATION_SECONDS / 2), .75)
+        self.assertEqual(lever.wall_force(6.), 1.)
+        self.assertEqual(lever.force, .5)
 
     def test_lever_balance_uses_elapsed_time_across_hold_and_release(self):
         smooth_frames = TrapLeverView((6, 5), holding_space=True, updated_at=0.)

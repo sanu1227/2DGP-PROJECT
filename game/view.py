@@ -1940,7 +1940,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             trap_work = TrapInstallView.open(game.level, target) if operation == "install" else TrapLeverView(target)
             if isinstance(inspection_look, RoomLook):
                 inspection_look.clear_movement()
-                p.SDL_SetRelativeMouseMode(False)
+                if operation != "activate" or target not in game.level.wall_levers:
+                    p.SDL_SetRelativeMouseMode(False)
             view.mouse_position = None
             view.inspected = None
             view.audio.play_ui("ui_confirm")
@@ -1948,9 +1949,12 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
 
         def leave_trap_work(*, play_sound=True):
             nonlocal trap_work
-            trap_work = None
             if isinstance(inspection_look, RoomLook):
-                p.SDL_SetRelativeMouseMode(True)
+                if isinstance(trap_work, TrapLeverView) and trap_work.target in game.level.wall_levers:
+                    p.SDL_GetRelativeMouseState(None, None)
+                else:
+                    p.SDL_SetRelativeMouseMode(True)
+            trap_work = None
             if play_sound:
                 view.audio.play_ui("ui_back")
 
@@ -2133,13 +2137,14 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         blueprint_editor.begin_close(result)
                         screen_changed = True
                 elif trap_work is not None:
-                    if event.type == p.SDL_MOUSEMOTION:
+                    wall_lever_work = isinstance(trap_work, TrapLeverView) and trap_work.target in game.level.wall_levers
+                    if event.type == p.SDL_MOUSEMOTION and not wall_lever_work:
                         trap_work.pointer = (event.x, HEIGHT - 1 - event.y)
                     elif (event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_RIGHT
                           and isinstance(trap_work, TrapInstallView)):
                         if trap_work.cancel_grab():
                             view.audio.play_ui("ui_back")
-                    elif event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT:
+                    elif event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT and not wall_lever_work:
                         point = (event.x, HEIGHT - 1 - event.y)
                         if RETURN_BUTTON.contains(point):
                             leave_trap_work()
@@ -2371,7 +2376,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             elif isinstance(trap_work, TrapInstallView):
                 draw_trap_install_view(view, game, trap_work, room_return=isinstance(inspection_look, RoomLook))
             elif isinstance(trap_work, TrapLeverView):
-                draw_trap_lever_view(view, game, trap_work, room_return=isinstance(inspection_look, RoomLook))
+                draw_trap_lever_view(view, game, trap_work,
+                                     room_look=inspection_look if isinstance(inspection_look, RoomLook) else None)
             elif workbench is not None:
                 draw_workbench_view(view, game, workbench)
             elif isinstance(inspection_look, RoomLook):
