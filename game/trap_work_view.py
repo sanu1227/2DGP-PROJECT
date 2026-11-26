@@ -23,8 +23,9 @@ SPRITES = "topdown_v1/sprites"
 RETURN_SECONDS = .46
 FORCE_RISE = .75
 FORCE_FALL = .54
-SAFE_FORCE = (.43, .58)
-BALANCE_SECONDS = 1.10
+SAFE_FORCE = (.39, .67)
+BALANCE_SECONDS = .95
+BALANCE_DECAY = 1.5
 LATCH_ANIMATION_SECONDS = .24
 RETURN_TO_ROOM = Button("return", "F  탐색 복귀", RETURN_BUTTON.bounds)
 
@@ -40,7 +41,7 @@ class TrapLeverView:
     updated_at: float | None = None
 
     def advance(self, now):
-        """프레임 사이에도 초록 구간을 벗어난 시간을 판정한다."""
+        """초록 구간 안에서는 진행도가 쌓이고 밖에서는 서서히 줄어든다."""
         if self.completed_at is not None:
             return False
         previous = self.updated_at
@@ -51,16 +52,17 @@ class TrapLeverView:
         speed = FORCE_RISE if self.holding_space else -FORCE_FALL
         low, high = SAFE_FORCE
         enter, leave = sorted(((low - self.force) / speed, (high - self.force) / speed))
-        inside_start, inside_end = max(0., enter), min(elapsed, leave)
-        carried = self.stable_seconds if low <= self.force <= high else 0.
+        inside_start = max(0., min(elapsed, enter))
+        inside_end = max(0., min(elapsed, leave))
+        carried = max(0., self.stable_seconds - BALANCE_DECAY * inside_start)
         next_force = max(0., min(1., self.force + speed * elapsed))
-        balanced = carried + max(0., inside_end - inside_start)
+        balanced = carried + inside_end - inside_start
         if balanced >= BALANCE_SECONDS:
             self.force = max(low, min(high, self.force + speed * (inside_start + BALANCE_SECONDS - carried)))
             self.stable_seconds = BALANCE_SECONDS
             return True
         self.force = next_force
-        self.stable_seconds = balanced if low <= next_force <= high else 0.
+        self.stable_seconds = max(0., balanced - BALANCE_DECAY * (elapsed - inside_end))
         return False
 
     def wall_force(self, now):

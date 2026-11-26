@@ -110,7 +110,7 @@ class TrapInstallTests(unittest.TestCase):
         work.completed_at = 4.3
         self.assertFalse(work.advance(5.))
 
-    def test_lever_resets_progress_when_marker_leaves_the_green_band(self):
+    def test_lever_loses_progress_when_marker_stays_outside_the_green_band(self):
         lever = TrapLeverView((6, 5), holding_space=True, updated_at=0.)
         middle = sum(SAFE_FORCE) / 2
         self.assertFalse(lever.advance(middle / FORCE_RISE))
@@ -122,6 +122,18 @@ class TrapInstallTests(unittest.TestCase):
         self.assertFalse(lever.advance(4.))
         self.assertEqual(lever.force, 0.)
         self.assertEqual(lever.stable_seconds, 0.)
+
+    def test_lever_keeps_progress_after_a_brief_overshoot(self):
+        high = SAFE_FORCE[1]
+        lever = TrapLeverView((6, 5), holding_space=True, force=high, stable_seconds=.45, updated_at=0.)
+        self.assertFalse(lever.advance(.05))
+        self.assertGreater(lever.force, high)
+        self.assertGreater(lever.stable_seconds, .3)
+        self.assertLess(lever.stable_seconds, .45)
+        lever.holding_space = False
+        self.assertFalse(lever.advance(.22))
+        self.assertLess(lever.force, high)
+        self.assertGreater(lever.stable_seconds, .2)
 
     def test_fixed_wall_guide_never_replaces_a_moving_connection(self):
         for arrangement, issue in (
@@ -206,7 +218,7 @@ class TrapInstallTests(unittest.TestCase):
             finished = coarse_frames.advance(now)
             self.assertEqual(midpoint or smooth_frames.advance(now), finished)
             if finished:
-                self.assertGreaterEqual(swing, 3)
+                self.assertGreaterEqual(swing, 1)
                 break
         else:
             self.fail("Repeated hold and release should finish the balance")
