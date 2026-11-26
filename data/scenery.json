@@ -38,6 +38,10 @@
       {"sprite": "crypt_sarcophagus", "cell": [4, 1], "facing": "right", "scale": 0.72},
       {"sprite": "crypt_sarcophagus", "cell": [6, 6], "facing": "up", "scale": 0.64},
       {"sprite": "crypt_candles", "cell": [4, 4], "facing": "left", "scale": 0.51}
+    ],
+    "campaign_decorations": [
+      {"sprite": "crypt_sarcophagus", "cell": [4, 1], "facing": "right", "scale": 0.72},
+      {"sprite": "crypt_sarcophagus", "cell": [6, 6], "facing": "up", "scale": 0.64}
     ]
   },
   "stage_03": {

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from game.blueprint_rooms import blueprint_rooms
 from game.levels import load_levels
 from game.scenery import wall_style
 from game.themes import low_wall_sprite, scene_for
@@ -58,6 +59,11 @@ class WallConnectionTests(unittest.TestCase):
                                 walls=frozenset((x, y) for x in range(7) for y in range(7)))
         with patch("game.themes.wall_style", return_value=("wall_low", (255, 255, 255))):
             self.assertEqual(low_wall_sprite(self.scene, self.center, level), "wall_low")
+
+    def test_campaign_scenery_fits_every_top_down_room(self):
+        for level in blueprint_rooms(load_levels(), top_down=True):
+            with self.subTest(room=level.id):
+                self.assertIsNotNone(scene_for(level))
 
     def test_actual_rooms_use_existing_assets_and_keep_maps_unchanged(self):
         root = Path(__file__).resolve().parents[1]
