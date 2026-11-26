@@ -2027,7 +2027,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     and view.now() >= trap_work.completed_at + TRAP_RETURN_SECONDS):
                 trap_work = None
                 screen_changed = True
-            for event in p.get_events():
+            events = p.get_events()
+            if isinstance(trap_work, TrapLeverView) and trap_work.advance(view.now()):
+                confirm_trap_work()
+            for event in events:
                 if event.type == p.SDL_QUIT:
                     running = False
                     break
@@ -2129,14 +2132,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             restart_room()
                             screen_changed = True
                         elif event.key == p.SDLK_SPACE and isinstance(trap_work, TrapLeverView):
-                            trap_work.press_space(view.now())
+                            trap_work.holding_space = True
                     elif (event.type == p.SDL_KEYUP and event.key == p.SDLK_SPACE
                           and isinstance(trap_work, TrapLeverView)):
-                        pulled = trap_work.release_space(view.now())
-                        if pulled:
-                            confirm_trap_work()
-                        elif pulled is False:
-                            view.audio.play_ui("ui_error")
+                        trap_work.holding_space = False
                 elif workbench is not None:
                     if event.type == p.SDL_MOUSEMOTION:
                         workbench.pointer = (event.x, HEIGHT - 1 - event.y)

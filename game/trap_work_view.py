@@ -27,8 +27,10 @@ SNAP_RADIUS = 54
 SETTLE_SECONDS = .19
 RETURN_SECONDS = .46
 LOCK_PIN = Button("lock_pin", "", (874, 381, 959, 455))
-FULL_FORCE_SECONDS = 1.3
-SAFE_FORCE = (.62, .88)
+FORCE_RISE = .75
+FORCE_FALL = .54
+SAFE_FORCE = (.39, .64)
+BALANCE_SECONDS = .72
 
 
 @dataclass
@@ -80,33 +82,35 @@ class TrapInstallView:
 class TrapLeverView:
     target: Pos
     pointer: tuple[int, int] | None = None
-    started_at: float | None = None
     completed_at: float | None = None
-    notice: str = ""
-    released_force: float = 0.
+    holding_space: bool = False
+    force: float = 0.
+    stable_seconds: float = 0.
+    updated_at: float | None = None
 
-    def press_space(self, now):
-        if self.started_at is None and self.completed_at is None:
-            self.started_at = now
-            self.notice = ""
-
-    def force(self, now):
-        if self.started_at is None:
-            return 0
-        return max(0, min(1, (now - self.started_at) / FULL_FORCE_SECONDS))
-
-    def release_space(self, now):
-        if self.started_at is None or self.completed_at is not None:
-            return None
-        force = self.force(now)
-        self.released_force = force
-        self.started_at = None
+    def advance(self, now):
+        """프레임 사이에도 초록 구간을 벗어난 시간을 판정한다."""
+        if self.completed_at is not None:
+            return False
+        previous = self.updated_at
+        self.updated_at = now
+        if previous is None or now <= previous:
+            return False
+        elapsed = now - previous
+        speed = FORCE_RISE if self.holding_space else -FORCE_FALL
         low, high = SAFE_FORCE
-        if force < low:
-            self.notice = "힘이 약해요. 스페이스바를 조금 더 길게 누르세요."
-        elif force > high:
-            self.notice = "힘이 너무 셌어요. 표시된 구간에서 조금 일찍 떼세요."
-        return low <= force <= high
+        enter, leave = sorted(((low - self.force) / speed, (high - self.force) / speed))
+        inside_start, inside_end = max(0., enter), min(elapsed, leave)
+        carried = self.stable_seconds if low <= self.force <= high else 0.
+        next_force = max(0., min(1., self.force + speed * elapsed))
+        balanced = carried + max(0., inside_end - inside_start)
+        if balanced >= BALANCE_SECONDS:
+            self.force = max(low, min(high, self.force + speed * (inside_start + BALANCE_SECONDS - carried)))
+            self.stable_seconds = BALANCE_SECONDS
+            return True
+        self.force = next_force
+        self.stable_seconds = balanced if low <= next_force <= high else 0.
+        return False
 
 
 @cache
@@ -190,7 +194,6 @@ def lever_bitmaps():
 
 
 def draw_trap_lever_view(view, game, session):
-    now = view.now()
     player = game.state.player
     direction = (session.target[0] - player[0], session.target[1] - player[1])
     facing = next(side for side, offset in DIRECTIONS.items() if offset == direction)
@@ -199,30 +202,34 @@ def draw_trap_lever_view(view, game, session):
     with alpha_blend():
         radial_layer(800, 257, 425, 82, (13, 10, 11), 202)
     complete = session.completed_at is not None
-    force = session.force(now)
+    force = session.force
     if complete:
         view.field_art.image(f"{SPRITES}/td_lever_on.png").draw(800, 520, 667, 667)
     else:
         base, handle = lever_bitmaps()
         view.field_art.rgba_image("trap_lever_base", base).draw(800, 520, 667, 667)
         view.field_art.rgba_image("trap_lever_handle", handle).rotate_draw(-force * 1.50, 800, 384, 667, 667)
-    draw_force_meter(force if session.started_at is not None else session.released_force)
+    draw_force_meter(force, session.stable_seconds / BALANCE_SECONDS)
     hint = ("함정을 가동했어요. 열린 길로 복귀하세요." if complete else
-            session.notice or "스페이스바를 꾹 누르고, 힘이 금색 구간에 들면 떼세요.")
+            "스페이스바를 눌렀다 떼며 화살표를 초록 구간에 유지하세요.")
     draw_work_frame(view, session, "함정 가동 레버", hint)
 
 
-def draw_force_meter(force):
-    left, right = 560, 1040
-    bottom, top = 206, 230
-    bevel((left - 10, bottom - 10, right + 10, top + 10), (24, 26, 25), (127, 98, 64))
-    p.draw_rectangle(left, bottom, right, top, 48, 41, 36, filled=True)
-    if force:
-        tip = left + (right - left) * force
-        color = TEAL if SAFE_FORCE[0] <= force <= SAFE_FORCE[1] else (206, 137, 78)
-        p.draw_rectangle(left, bottom, tip, top, *color, filled=True)
-    for edge in SAFE_FORCE:
-        x = left + (right - left) * edge
-        p.draw_line(x, bottom - 3, x, top + 3, *GOLD)
-    p.draw_line(left + (right - left) * SAFE_FORCE[0], top,
-                left + (right - left) * SAFE_FORCE[1], top, *GOLD)
+def draw_force_meter(force, progress):
+    left, right = 540, 1060
+    bottom, top = 748, 766
+    width = right - left
+    safe_left = left + width * SAFE_FORCE[0]
+    safe_right = left + width * SAFE_FORCE[1]
+    bevel((left - 7, bottom - 7, right + 7, top + 7), (26, 23, 23), (140, 105, 66))
+    p.draw_rectangle(left, bottom, right, top, 82, 47, 48, filled=True)
+    p.draw_rectangle(safe_left, bottom, safe_right, top, 71, 159, 117, filled=True)
+    for x in (left, safe_left, safe_right, right):
+        p.draw_line(x, bottom - 3, x, top + 3, 213, 167, 104)
+    if progress:
+        filled = safe_left + (safe_right - safe_left) * progress
+        p.draw_rectangle(safe_left, bottom, filled, bottom + 4, 198, 244, 193, filled=True)
+    marker = left + width * force
+    polygon(((marker - 10, top + 24), (marker + 10, top + 24), (marker, top + 10)), (34, 25, 23))
+    polygon(((marker - 8, top + 23), (marker + 8, top + 23), (marker, top + 12)), GOLD)
+    p.draw_line(marker, bottom - 6, marker, top + 9, 247, 226, 165)

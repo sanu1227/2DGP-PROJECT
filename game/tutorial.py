@@ -44,7 +44,7 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
         lessons.append(DeviceLesson("trap", "함정", install_hint, min(level.traps)))
         lever_hint = "함정을 모두 설치한 뒤 레버 옆에서\n빈손으로 레버를 당겨요."
         if level.first_person_traps:
-            lever_hint = "설치를 마치면 레버 옆에서 E를 눌러요.\n스페이스바로 당기는 힘을 조절해요."
+            lever_hint = "설치를 마치면 레버 옆에서 E를 눌러요.\n스페이스바로 화살표를 초록 구간에 유지해요."
         lessons.append(DeviceLesson("trap", "가동 레버", lever_hint, min(level.levers)))
     if level.benches and level.posts:
         assembly_hint = ("뼈를 두 번 가져와 조합대 옆에서 각각 E를 눌러요.\n"

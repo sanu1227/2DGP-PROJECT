@@ -5,7 +5,7 @@ import unittest
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import load_levels
 from game.model import Game
-from game.trap_work_view import FULL_FORCE_SECONDS, LOCK_PIN, PART_HOME, SAFE_FORCE, SOCKET, TrapInstallView, TrapLeverView
+from game.trap_work_view import BALANCE_SECONDS, LOCK_PIN, PART_HOME, SAFE_FORCE, SOCKET, TrapInstallView, TrapLeverView
 
 
 class TrapInstallTests(unittest.TestCase):
@@ -48,17 +48,31 @@ class TrapInstallTests(unittest.TestCase):
         self.assertEqual(work.part_position(0), (slot_x + 20, slot_y))
         self.assertEqual(work.part_position(1), SOCKET)
 
-    def test_lever_accepts_only_a_release_in_the_force_band(self):
-        lever = TrapLeverView((6, 5))
-        began = 10
-        self.assertIsNone(lever.release_space(began))
-        lever.press_space(began)
-        self.assertFalse(lever.release_space(began + .2))
-        self.assertIn("약해요", lever.notice)
-        lever.press_space(began)
-        self.assertFalse(lever.release_space(began + FULL_FORCE_SECONDS))
-        self.assertIn("너무", lever.notice)
-        lever.press_space(began)
-        lever.press_space(began + .2)
-        self.assertTrue(lever.release_space(began + FULL_FORCE_SECONDS * sum(SAFE_FORCE) / 2))
-        self.assertIsNone(lever.release_space(began + 3))
+    def test_lever_resets_progress_when_marker_leaves_the_green_band(self):
+        lever = TrapLeverView((6, 5), holding_space=True, updated_at=0.)
+        self.assertFalse(lever.advance(.8))
+        self.assertGreater(lever.stable_seconds, 0.)
+        self.assertFalse(lever.advance(2.))
+        self.assertEqual(lever.force, 1.)
+        self.assertEqual(lever.stable_seconds, 0.)
+        lever.holding_space = False
+        self.assertFalse(lever.advance(4.))
+        self.assertEqual(lever.force, 0.)
+        self.assertEqual(lever.stable_seconds, 0.)
+
+    def test_lever_balance_uses_elapsed_time_across_hold_and_release(self):
+        smooth_frames = TrapLeverView((6, 5), holding_space=True, updated_at=0.)
+        coarse_frames = TrapLeverView((6, 5), holding_space=True, updated_at=0.)
+        self.assertFalse(smooth_frames.advance(.4))
+        for lever in (smooth_frames, coarse_frames):
+            self.assertFalse(lever.advance(.8))
+            lever.holding_space = False
+        self.assertFalse(smooth_frames.advance(.94))
+        for lever in (smooth_frames, coarse_frames):
+            self.assertFalse(lever.advance(1.08))
+            lever.holding_space = True
+            self.assertTrue(lever.advance(1.25))
+            self.assertEqual(lever.stable_seconds, BALANCE_SECONDS)
+            self.assertLessEqual(SAFE_FORCE[0], lever.force)
+            self.assertLessEqual(lever.force, SAFE_FORCE[1])
+        self.assertAlmostEqual(smooth_frames.force, coarse_frames.force)
