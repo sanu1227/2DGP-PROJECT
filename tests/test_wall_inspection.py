@@ -165,7 +165,7 @@ class WallInspectionTests(unittest.TestCase):
             with self.subTest(room=level.id):
                 game = Game(level)
                 for turn, action in enumerate(blueprint_actions(level.id), 1):
-                    if port := game.conduit_at():
+                    if level.wiring_required_for_exit and (port := game.conduit_at()):
                         self.assertTrue(game.discover_conduit(port[1]))
                     routes = WIRING_TURNS[level.id].get(turn)
                     if level.id == "stage_04" and turn in (32, 35):
@@ -202,3 +202,7 @@ class WallInspectionTests(unittest.TestCase):
                         else:
                             self.assertTrue(game.act(step), (turn, game.state.player, game.message))
                 self.assertTrue(game.state.cleared)
+                if level.id == "stage_03":
+                    self.assertFalse(game.state.discovered_conduits)
+                    self.assertFalse(game.blueprint_complete(game.state))
+                    self.assertTrue(all(game.gate_status(gate) == "closed" for gate in level.paint_gates))

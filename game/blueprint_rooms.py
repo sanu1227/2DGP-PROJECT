@@ -6,7 +6,7 @@ from game.levels import Level
 
 
 def fit_blueprint(level, plates, doors, budget, *, rubble=(), walls=(), slots=1, blocks=(), ports=(),
-                  hinged=(), hint):
+                  hinged=(), wiring_required_for_exit=True, hint):
     rows = [list(row) for row in level.rows]
     for glyph, positions in (("#", walls), ("R", rubble), ("F", plates), ("G", doors)):
         for x, y in positions:
@@ -19,6 +19,7 @@ def fit_blueprint(level, plates, doors, budget, *, rubble=(), walls=(), slots=1,
                    gates=level.gates | dict.fromkeys(doors), device_labels=labels,
                    walls=level.walls | set(walls), rubble=level.rubble | set(rubble),
                    wire_limit=budget, wire_slots=slots, wire_blocks=frozenset(blocks),
+                   wiring_required_for_exit=wiring_required_for_exit,
                    wall_conduits=level.wall_conduits | {wall for _, wall in ports},
                    conduit_ports=dict(ports),
                    hinged_gates=dict(hinged),
@@ -122,7 +123,8 @@ def blueprint_rooms(levels: list[Level], *, top_down=False) -> list[Level]:
                          rubble=((2, 6),), walls=((5, 1), (2, 3), (5, 3), (3, 4)),
                          ports=(((3, 6), (4, 6)), ((4, 5), (4, 6))),
                          hinged=(((5, 2), "right"),),
-                         hint="위아래 재료실을 열고, 함정 가동 전 아래쪽 벽 속 도선 통로로 선을 우회하세요."),
+                         wiring_required_for_exit=False,
+                         hint="위아래 재료실의 문을 배선으로 열고, 복구를 마치면 출구로 돌아가세요."),
         "stage_04": dict(plates=((3, 5), (1, 6)), doors=((5, 5), (8, 5)), budget=8,
                          walls=((4, 6), (1, 7), (1, 9), (5, 9)),
                          hint="밟히거나 무게가 실린 발판을 지금 통과할 문에 연결하세요."),

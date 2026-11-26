@@ -96,7 +96,7 @@ class Game:
         remaining_traps = len(level.traps - state.installed)
         remaining_posts = len(level.posts - state.soldiers)
         requirements = []
-        if not self.blueprint_complete(state):
+        if level.wiring_required_for_exit and not self.blueprint_complete(state):
             requirements.append("B로 마력 배선 복구 필요")
         if remaining_traps:
             requirements.append(f"함정 {remaining_traps}개 설치 필요")
@@ -624,7 +624,10 @@ class Game:
             return True, "병사를 배치했습니다. 이 칸은 다시 들어올 수 없습니다."
         state.active = True
         if any(self.level.traps.intersection(wire.path[1:-1]) for wire in state.wires):
-            return True, "가동된 함정이 배선을 끊었습니다. B로 우회 배선하세요."
+            message = "가동된 함정이 배선을 끊었습니다."
+            if self.level.wiring_required_for_exit:
+                message += " B로 우회 배선하세요."
+            return True, message
         return True, "모든 함정을 가동했습니다. 출구로 돌아가세요."
 
     def _record_step(self, state: State, action: str) -> None:
