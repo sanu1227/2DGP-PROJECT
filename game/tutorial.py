@@ -155,11 +155,16 @@ def first_room_hint(game: Game) -> TutorialHint | None:
                        "잔해 왼쪽에서 D를 눌러\n발판 위까지 밀어 주세요.")
         step = 4 if state.installed == level.traps else 1
         return TutorialHint(step, "잔해로 발판 누르기", instruction, None, persistent=True)
+    if level.conduit_ports and not game.known_conduits:
+        target = min(level.conduit_ports, key=lambda pos: (pos in level.gates, pos))
+        at_port = state.player == target
+        instruction = ("F로 들어가 벽을 보고\nE로 도면에 표시하세요." if at_port
+                       else "표시된 칸으로 이동하세요.")
+        step = 4 if state.installed == level.traps else 1
+        return TutorialHint(step, "황동 배선관 찾기", instruction, target,
+                            "F  벽 살펴보기" if at_port else "배선관 조사 위치", persistent=True)
     if state.installed == level.traps:
         target = min(level.levers)
-        if level.conduit_ports and not game.known_conduits:
-            return TutorialHint(4, "황동 배선관 찾기", "벽의 황동관 앞에서 F로 살펴보세요.\n관을 바라보고 E로 표시하세요.",
-                                None, persistent=True)
         if level.paint_plates and not state.wires:
             return TutorialHint(4, "발판과 문 연결", "B로 도면 열기\n청록색 통로로 발판과 문 잇기",
                                 None, persistent=True)

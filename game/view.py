@@ -1995,12 +1995,13 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             view.audio.play_ui("ui_confirm")
             return True
 
-        def leave_inspection():
+        def leave_inspection(*, play_sound=True):
             nonlocal inspection_look
             if isinstance(inspection_look, RoomLook):
                 view.facing = FACING[inspection_look.direction]
             inspection_look = None
-            view.audio.play_ui("ui_back")
+            if play_sound:
+                view.audio.play_ui("ui_back")
 
         def confirm_room_inspection():
             if inspection_look.turning:
@@ -2023,6 +2024,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             if changed:
                 view.animate_devices(game, previous)
                 view.audio.play_ui("ui_confirm")
+                if target.action == "conduit" and game.level.id == "stage_01":
+                    leave_inspection(play_sound=False)
+                    return True
             return False
 
         def confirm_inspection(*, buffer=True):

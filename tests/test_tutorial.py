@@ -3,6 +3,7 @@
 from copy import deepcopy
 import unittest
 
+from game.blueprint_rooms import blueprint_rooms
 from game.levels import load_levels
 from game.model import Game
 from game.tutorial import device_lessons, first_room_hint
@@ -84,6 +85,23 @@ class TutorialTests(unittest.TestCase):
         self.assertTrue(game.act("up"))
         self.assertTrue(game.act("interact"))
         self.assertEqual(device_lessons(level, game.state)[0].target, game.state.player)
+
+    def test_first_room_marks_the_reachable_conduit_port_after_pushing_the_rubble(self):
+        level = blueprint_rooms(load_levels(), top_down=True)[0]
+        game = Game(level)
+        for action in ("right", "down", "down", "right", "right"):
+            self.assertTrue(game.act(action), game.message)
+        hint = first_room_hint(game)
+        self.assertEqual((hint.title, hint.target, hint.target_label),
+                         ("황동 배선관 찾기", game.state.player, "F  벽 살펴보기"))
+        self.assertNotIn(hint.target, level.gates)
+        self.assertTrue(game.act("left"))
+        self.assertEqual(first_room_hint(game).target, hint.target)
+        self.assertTrue(game.act("right"))
+        self.assertTrue(game.discover_conduit("down"))
+        self.assertEqual(first_room_hint(game).title, "부품까지 이동")
+        self.assertTrue(game.undo())
+        self.assertEqual(first_room_hint(game), hint)
 
 
 if __name__ == "__main__":
