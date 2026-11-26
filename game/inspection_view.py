@@ -466,15 +466,13 @@ def world_faces(camera, game, *, roaming=False, working_lever=None):
         yield from conduit_faces(camera, port, wall)
 
 
-def draw_conduit_marks(view, game):
+def draw_conduit_marks(game, projection, *, top_down, visible=None):
     if not game.level.conduit_ports:
         return
-    projection = view.play_projection(game)
-    section = view.work_section(game)
     for port, wall in game.level.conduit_ports.items():
-        if view.top_down and wall not in game.known_conduits:
+        if top_down and wall not in game.known_conduits:
             continue
-        if section and port not in section.floor:
+        if visible is not None and port not in visible:
             continue
         for (left, top, right, bottom), _, color, _ in conduit_parts(port, wall):
             polygon([projection.screen(point) for point in

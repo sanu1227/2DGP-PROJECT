@@ -22,6 +22,27 @@ def point_on_edge(start, end, t):
     return start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t
 
 
+def edge_pieces(points):
+    edges = tuple(zip(points, points[1:]))
+    lengths = [hypot(b[0] - a[0], b[1] - a[1]) for a, b in edges]
+    total = sum(lengths)
+    traveled = 0.
+    for (start, end), length in zip(edges, lengths):
+        if length:
+            yield start, end, traveled / total, (traveled + length) / total
+            traveled += length
+
+
+def conduit_edge(board, port, wall, floor_anchor):
+    floor_center, wall_center = board.screen(port), board.screen(wall)
+    if floor_center[0] == wall_center[0]:
+        return floor_anchor, wall_center
+    # 황동관 입구에 닿기 전에 바닥 도선의 높이에서 통로 중심선으로 맞춘다.
+    lead_x, lead_y = point_on_edge(floor_center, wall_center, .24)
+    offset = floor_anchor[1] - floor_center[1]
+    return floor_anchor, (lead_x, lead_y + offset), (lead_x, lead_y), wall_center
+
+
 def cable(start, end, color, live):
     x, y = start
     nx, ny = end
@@ -77,15 +98,25 @@ class CircuitFeedback:
     def draw(self, game, board, art, now, *, visible=None):
         level, state = game.level, game.state
         hinges = level.hinged_gates if isinstance(board, TopDownBoard) else {}
+        conduits = game.known_conduits & set(level.conduit_ports.values())
 
         def point(cell):
             x, y = board.screen(cell)
+            if cell in conduits:
+                return x, y
             if direction := hinges.get(cell):
                 dx, dy = DIRECTIONS[direction]
                 # 문짝에서 벗어나도록 단자를 문틀 쪽으로 옮긴다.
                 x += board.half_width * (.44 * dx - .54 * dy)
                 y -= board.half_height * (.44 * dy + .54 * dx)
             return x, y - board.half_height * .48
+
+        def edge(start, end):
+            if end in conduits and level.conduit_ports.get(start) == end:
+                return conduit_edge(board, start, end, point(start))
+            if start in conduits and level.conduit_ports.get(end) == start:
+                return conduit_edge(board, end, start, point(end))[::-1]
+            return point(start), point(end)
 
         size = max(22, min(32, round(board.half_width * .66)))
         with alpha_blend():
@@ -94,7 +125,7 @@ class CircuitFeedback:
                 live = game.gate_status(wire.gate, state) == "open"
                 signal = (AMBER, TEAL)[index % 2]
                 color = signal if live else DIM
-                self.draw_wire(wire, point, color, live, obstructions, now, visible=visible)
+                self.draw_wire(wire, edge, color, live, obstructions, now, visible=visible)
                 for cell in obstructions:
                     if visible is not None and cell not in visible:
                         continue
@@ -119,7 +150,7 @@ class CircuitFeedback:
                 opened = game.gate_status(cell) == "open"
                 socket(art, point(cell), size, "gate", TEAL if opened else AMBER, opened)
 
-    def draw_wire(self, wire, point, color, live, obstructions, now, *, visible=None):
+    def draw_wire(self, wire, edge, color, live, obstructions, now, *, visible=None):
         began = self.connected_at.get(wire)
         pulse = None
         if live:
@@ -130,11 +161,16 @@ class CircuitFeedback:
         for index, (start, end) in enumerate(zip(wire.path, wire.path[1:])):
             if visible is not None and (start not in visible or end not in visible):
                 continue
-            a, b = point(start), point(end)
             left = .22 if start in obstructions else 0
             right = .78 if end in obstructions else 1
-            cable(point_on_edge(a, b, left), point_on_edge(a, b, right), color, live)
-            if pulse is not None:
-                lo, hi = max(left, pulse - index - .38), min(right, pulse - index)
-                if lo < hi:
-                    p.draw_line(*point_on_edge(a, b, lo), *point_on_edge(a, b, hi), *HIGHLIGHT)
+            for a, b, begin, finish in edge_pieces(edge(start, end)):
+                lo, hi = max(left, begin), min(right, finish)
+                if lo >= hi:
+                    continue
+                span = finish - begin
+                cable(point_on_edge(a, b, (lo - begin) / span), point_on_edge(a, b, (hi - begin) / span), color, live)
+                if pulse is not None:
+                    glow_start, glow_end = max(lo, pulse - index - .38), min(hi, pulse - index)
+                    if glow_start < glow_end:
+                        p.draw_line(*point_on_edge(a, b, (glow_start - begin) / span),
+                                    *point_on_edge(a, b, (glow_end - begin) / span), *HIGHLIGHT)

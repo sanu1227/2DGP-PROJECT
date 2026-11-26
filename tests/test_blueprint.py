@@ -2,6 +2,7 @@
 
 import unittest
 from collections import deque
+from contextlib import nullcontext
 from types import SimpleNamespace
 from dataclasses import replace
 from unittest.mock import Mock, patch
@@ -15,7 +16,7 @@ from game.layout import HEIGHT
 from game.levels import DIRECTIONS, Wire, load_levels
 from game.mechanics import fixed_devices, trace_magic, wire_obstructions
 from game.model import Game
-from game.navigation import find_path
+from game.navigation import TopDownBoard, find_path
 from game.play_menu import PlayMenu
 from game.inspection_controls import conduit_prompt
 from game.tutorial import device_introductions, first_room_hint
@@ -467,6 +468,27 @@ class BlueprintTests(unittest.TestCase):
         for action in actions[CRYPT_ACTIVATION:]:
             self.assertTrue(game.act(action), game.message)
         self.assertTrue(game.state.cleared)
+
+    def test_archive_wire_crosses_both_visible_conduit_mouths(self):
+        game = Game(self.levels[2])
+        game.state.player = (3, 6)
+        game.state.rubble = {(2, 4)}
+        self.assertTrue(game.discover_conduit("right"))
+        self.assertTrue(game.apply_wiring((Wire(LOWER_BYPASS),)))
+        self.assertEqual(game.gate_status((5, 5)), "open")
+        board = TopDownBoard.fit(game.level.width, game.level.height, game.level.walls)
+        with (patch("game.circuit_art.alpha_blend", return_value=nullcontext()),
+              patch("game.circuit_art.cable") as cables,
+              patch("game.circuit_art.socket"), patch.object(p, "draw_line")):
+            CircuitFeedback().draw(game, board, Mock(), 0.)
+        west_x, west_y = board.screen((3.345, 6))
+        north_x, north_y = board.screen((4, 5.345))
+        segments = [call.args[:2] for call in cables.call_args_list]
+        self.assertTrue(any(y == ny == west_y and min(x, nx) <= west_x <= max(x, nx)
+                            for (x, y), (nx, ny) in segments))
+        self.assertTrue(any(x == nx == north_x and min(y, ny) <= north_y <= max(y, ny)
+                            for (x, y), (nx, ny) in segments))
+        self.assertEqual(sum(board.screen((4, 6)) in edge for edge in segments), 2)
 
     def test_relay_block_switches_between_the_two_storage_doors(self):
         game = Game(self.levels[5])

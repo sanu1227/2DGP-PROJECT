@@ -600,7 +600,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     if not preview and paper is None and level.paint_plates:
         if section:
             visible_wires = section.floor | (section.walls & game.known_conduits)
-            view.circuit_feedback.draw(game, board, view.field_art, now, visible=visible_wires)
+            view.draw_circuits(game, board, visible=visible_wires)
         else:
             view.draw_circuits(game, board)
     if reveals:

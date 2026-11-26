@@ -1680,8 +1680,9 @@ class View:
             axes = "x 오른쪽 / y 아래" if self.top_down else "x 오른쪽 아래 / y 왼쪽 아래"
             self.text(32, 27, f"F2 좌표 · {axes}", 16, MUTED)
 
-    def draw_circuits(self, game, board):
-        self.circuit_feedback.draw(game, board, self.field_art, self.now())
+    def draw_circuits(self, game, board, *, visible=None):
+        draw_conduit_marks(game, board, top_down=self.top_down, visible=visible)
+        self.circuit_feedback.draw(game, board, self.field_art, self.now(), visible=visible)
 
     def blueprint_conditions(self, game):
         level, wires = game.level, game.state.wires
@@ -1821,7 +1822,6 @@ class View:
         if game.level.id == PRACTICE_ID:
             draw_guide(self, game)
             return
-        draw_conduit_marks(self, game)
         if game.state.recording and game.state.replay_workers:
             section = self.work_section(game)
             worker = game.state.replay_workers.get(game.state.recording.origin)
