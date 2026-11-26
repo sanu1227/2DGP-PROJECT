@@ -1969,9 +1969,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             if not workbench.can_confirm(game, now):
                 return
             if workbench.can_fit(game, now):
-                if workbench.complete_gesture(now):
-                    view.audio.cue("bone_drop", now + .17, gain=.89)
-                elif not workbench.design.bone_pile and workbench.fit_selected(now):
+                if not workbench.design.bone_pile and workbench.fit_selected(now):
                     view.audio.play_ui("ui_confirm")
                 return
             previous = game.state
@@ -2209,18 +2207,11 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         elif workbench.clicked_action(workbench.pointer):
                             confirm_workbench()
                         elif workbench.can_fit(game, view.now()):
-                            if workbench.begin_gesture(workbench.pointer, view.now()) or workbench.grab_part(workbench.pointer):
+                            if workbench.grab_part(workbench.pointer):
                                 view.audio.play_ui("ui_move")
                     elif event.type == p.SDL_MOUSEBUTTONUP and event.button == p.SDL_BUTTON_LEFT:
                         workbench.pointer = (event.x, HEIGHT - 1 - event.y)
                         now = view.now()
-                        adjusted = workbench.release_gesture(workbench.pointer, now)
-                        if adjusted is not None:
-                            if adjusted:
-                                view.audio.cue("bone_drop", now + .10, gain=.89)
-                            else:
-                                view.audio.play_ui("ui_error")
-                            continue
                         fitted = workbench.drop_part(workbench.pointer, now)
                         if fitted:
                             view.audio.cue("bone_drop", now + SNAP_SECONDS * .65, gain=.79)

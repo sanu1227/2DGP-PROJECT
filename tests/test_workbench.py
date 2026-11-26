@@ -10,7 +10,7 @@ from game.levels import load_levels
 from game.model import Game
 from game.play_effects import WorkFeedback
 from game.workbench_view import (
-    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, GESTURE_SECONDS, SNAP_MARGIN, SNAP_SECONDS,
+    ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, SNAP_MARGIN, SNAP_SECONDS,
     WorkbenchView, assembly_design, socket_at,
 )
 
@@ -103,42 +103,13 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
                 self.assertNotIn(design.art, guards)
                 guards.add(design.art)
                 session = WorkbenchView((0, 0), design)
-                blocked = design.gesture.blocks if design.gesture else None
-                order = sorted(range(len(design.parts)), key=lambda index: index == blocked)
+                order = sorted(range(len(design.parts)), key=lambda index: design.parts[index].tray.action != "fragment_06")
                 for index in order:
-                    if index == blocked:
-                        self.assertTrue(session.complete_gesture(1))
                     part = design.parts[index]
                     self.assertTrue((ART_ROOT / part.image_path).is_file(), part.image_path)
                     self.assertTrue(session.grab_part(pickup_point(session, index)))
                     self.assertTrue(session.drop_part(part.anchor))
-                if design.gesture and session.gesture_done is None:
-                    self.assertTrue(session.complete_gesture(1))
                 self.assertTrue(session.assembly_ready)
-
-    def test_room_gestures_require_their_bones_and_the_correct_motion(self):
-        for room in range(3, 7):
-            with self.subTest(room=room):
-                design = assembly_design(f"stage_0{room}")
-                session = WorkbenchView(self.bench, design)
-                gesture = design.gesture
-                x, y = (round(value) for value in gesture.handle)
-                dx, dy = gesture.travel
-                self.assertFalse(session.begin_gesture((x, y), 1))
-                if gesture.blocks is not None:
-                    self.assertFalse(session.grab_part(pickup_point(session, gesture.blocks)))
-                for index in gesture.requires:
-                    part = design.parts[index]
-                    self.assertTrue(session.grab_part(pickup_point(session, index)))
-                    self.assertTrue(session.drop_part(part.anchor))
-                self.assertTrue(session.begin_gesture((x, y), 1))
-                wrong = (x - dx, y - dy) if gesture.travel != (0, 0) else (x + 81, y)
-                self.assertFalse(session.release_gesture(wrong, 1))
-                self.assertTrue(session.begin_gesture((x, y), 2))
-                self.assertTrue(session.release_gesture((x + dx, y + dy), 2))
-                self.assertEqual(session.gesture_amount(2 + GESTURE_SECONDS + .01), 1)
-                if gesture.blocks is not None:
-                    self.assertTrue(session.grab_part(pickup_point(session, gesture.blocks)))
 
     def test_every_assembly_has_its_own_fragment_count(self):
         levels = blueprint_rooms(load_levels(), top_down=True)

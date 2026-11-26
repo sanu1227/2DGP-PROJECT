@@ -1,7 +1,6 @@
 {
   "solid_silhouette": true,
   "reserved_parts": ["left_arm"],
-  "gesture_block": "fragment_06",
   "bone_pile": {
     "fragment_02": [516,277,1.49,0.71],
     "fragment_03": [629,207,-1.23,0.77],
