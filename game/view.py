@@ -1191,6 +1191,7 @@ class View:
         half_width, half_height = projection.half_width, projection.half_height
         scale = half_width * 2 / self.art.manifest["coordinates"]["tile_footprint"]["width"]
         screen = projection.screen
+        relief_origin = screen(scene["wall_relief"]) if scene and "wall_relief" in scene else None
         outlet_labels = self.chute_outlet_labels(level)
         self.hit_regions.clear()
         self.hit_masks.clear()
@@ -1445,6 +1446,12 @@ class View:
                     height = 1 - .11 * sin(pi * progress)
                 if (sx, sy) in wall_tints and (sprite.startswith("wall_low") or "_wall_" in sprite):
                     draw_tinted(self.art, sprite, sx, sy, scale, wall_tints[(sx, sy)])
+                    if (sx, sy) == relief_origin and sprite.endswith("_wall_tall_ne"):
+                        width = half_width * .80
+                        self.field_art.wall_relief(STAGE_THEMES[level.id], sx + half_width / 2,
+                                                   sy + half_height / 2 + 151 * scale,
+                                                   width, width * .56, shear=width / 4,
+                                                   tint=wall_tints[(sx, sy)])
                 else:
                     self.art.draw(sprite, sx, sy, scale, height_scale=height)
                 if sprite == "trap_active":
@@ -1805,19 +1812,6 @@ class View:
 
     def draw_room_backdrop(self, game):
         box(0, 0, WIDTH, HEIGHT, room_background(scene_for(game.level)))
-        if self.work_section(game):
-            return
-        stage = STAGE_THEMES.get(game.level.id)
-        if stage:
-            projection = self.projection(game.level)
-            left, right = WIDTH * .23, WIDTH * .77
-            if isinstance(projection, TopDownBoard):
-                level = game.level
-                columns = [projection.screen((x, y))[0]
-                           for y in range(level.height) for x in range(level.width) if (x, y) not in level.walls]
-                margin = projection.cell_size * 3
-                left, right = min(columns) - margin, max(columns) + margin
-            self.field_art.room_reliefs(stage, ((0, left), (right, WIDTH)), HEIGHT)
 
     def draw(self, game, index, total):
         self.update_tutorial(game)

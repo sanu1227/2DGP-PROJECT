@@ -1,6 +1,7 @@
 """탑다운 격자에 퍼즐 상태와 전용 스프라이트를 표시한다."""
 
 import json
+from functools import partial
 from math import ceil, cos, hypot, pi, sin
 from pathlib import Path
 
@@ -400,7 +401,10 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
 
     background = room_background(scene)
     materials = materials_for(stage)
-    draw_terrain(art, board, level, materials, lights, background, now, recesses, section=section)
+    relief_cell = scene.get("topdown_wall_relief", scene.get("wall_relief")) if scene else None
+    draw_terrain(art, board, level, materials, lights, background, now, recesses, section=section,
+                 relief_cell=tuple(relief_cell) if relief_cell else None,
+                 draw_relief=partial(view.field_art.wall_relief, stage) if relief_cell else None)
     if not section:
         view.device_reactions.draw(board, level, now)
     if not section or level.rubble_track <= section.floor:

@@ -1,6 +1,7 @@
 {
   "stage_01": {
     "name": "무너진 정비실", "packs": ["forge"],
+    "wall_relief": [1, 0],
     "topdown_finish": {
       "floor": {"workshop": [[1, 1, 5, 3]], "passage": [[2, 4, 6, 6]]},
       "partitions": [[1, 2, 5, 2], [1, 4, 6, 4]]
@@ -19,6 +20,7 @@
   },
   "stage_02": {
     "name": "왕실 납골당", "packs": ["crypt"],
+    "wall_relief": [3, 0],
     "topdown_finish": {
       "floor": {"workshop": [[1, 1, 3, 5]], "storage": [[5, 1, 8, 5]], "passage": [[1, 6, 3, 7]]},
       "partitions": [[4, 1, 4, 5], [4, 4, 7, 4], [3, 6, 8, 6]]
@@ -46,6 +48,7 @@
   },
   "stage_03": {
     "name": "봉인된 마력 서고", "packs": ["archive"],
+    "wall_relief": [1, 0],
     "topdown_finish": {
       "floor": {"workshop": [[1, 1, 4, 4]], "storage": [[6, 1, 8, 3], [6, 5, 8, 7]],
                 "passage": [[1, 5, 5, 7]]},
@@ -69,6 +72,7 @@
   },
   "stage_04": {
     "name": "지하 감옥", "packs": ["crypt", "archive"],
+    "wall_relief": [3, 0],
     "topdown_finish": {
       "floor": {"workshop": [[1, 6, 5, 8]], "storage": [[5, 1, 7, 3], [9, 5, 11, 6]],
                 "passage": [[3, 5, 8, 5], [2, 9, 4, 10]]},
@@ -96,6 +100,8 @@
   },
   "stage_05": {
     "name": "이끼 배수로", "packs": ["sewer"],
+    "wall_relief": [2, 0],
+    "topdown_wall_relief": [5, 2],
     "topdown_finish": {
       "floor": {"workshop": [[1, 1, 3, 4], [5, 2, 7, 4], [6, 6, 11, 8]], "storage": [[8, 1, 11, 4]],
                 "passage": [[1, 5, 4, 9], [5, 7, 6, 9]]},
@@ -130,6 +136,7 @@
   },
   "stage_06": {
     "name": "마력 중계실", "packs": ["forge", "sewer"],
+    "wall_relief": [2, 0],
     "topdown_finish": {
       "floor": {"workshop": [[4, 4, 7, 7], [9, 7, 11, 9]], "storage": [[8, 1, 11, 3]],
                 "passage": [[1, 7, 8, 9], [1, 10, 3, 10]]},
@@ -158,6 +165,7 @@
   },
   "stage_07": {
     "name": "왕실 보물창고",
+    "wall_relief": [3, 0],
     "topdown_finish": {
       "floor": {"workshop": [[1, 1, 5, 2], [1, 4, 6, 8]], "storage": [[8, 6, 11, 9], [2, 7, 3, 8]],
                 "passage": [[7, 2, 9, 5]]},
@@ -192,6 +200,7 @@
   },
   "stage_08": {
     "name": "마왕의 왕좌실",
+    "wall_relief": [2, 0],
     "topdown_finish": {
       "floor": {"workshop": [[7, 6, 10, 8]], "storage": [[7, 1, 10, 4]],
                 "passage": [[1, 6, 5, 8], [3, 9, 3, 10]]},

@@ -49,6 +49,11 @@ def _checked_scene(identifier, width, height, walls, campaign):
                 if not mount and not (0 < x < width - 1 and 0 < y < height - 1):
                     raise ValueError(f"{identifier}: {entry['sprite']}는 방 안쪽 벽칸에 둬야 합니다.")
                 occupied.add(cell)
+        for key in ("wall_relief", "topdown_wall_relief"):
+            if key in scene:
+                x, y = cell = tuple(scene[key])
+                if cell not in walls or cell in occupied or (x, y + 1) in walls or y + 1 >= height:
+                    raise ValueError(f"{identifier}: 부조는 남쪽이 실내인 빈 벽면에 둬야 합니다.")
     return scene
 
 
