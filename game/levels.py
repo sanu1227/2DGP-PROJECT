@@ -81,6 +81,7 @@ class Level:
     first_person_traps: bool = False
     first_person_levers: bool = False
     wall_levers: dict[Pos, Pos] = field(default_factory=dict)
+    inspection_mirrors: frozenset[Pos] = frozenset()
     drop_blocks: frozenset[Pos] = frozenset()  # 좁은 통로에 물건을 놓거나 밀어 넣지 못한다.
 
     @property
@@ -94,6 +95,10 @@ class Level:
     @cached_property
     def floor_levers(self) -> frozenset[Pos]:
         return self.levers - self.wall_levers.keys()
+
+    @property
+    def has_inspection_devices(self) -> bool:
+        return bool(self.conduit_ports or self.wall_levers or self.inspection_mirrors)
 
     @cached_property
     def solid_devices(self) -> frozenset[Pos]:

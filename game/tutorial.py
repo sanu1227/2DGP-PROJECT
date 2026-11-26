@@ -80,7 +80,7 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
             lessons.append(DeviceLesson("rubble", "잔해", "빈손으로 잔해를 향해 움직이면 한 칸 밀 수 있어요.", min(rubble)))
     movable = level.movable_mirrors if state is None else state.movable_mirrors
     mirrors = level.mirrors if state is None else mirror_cells(level, state)
-    fixed = mirrors - movable
+    fixed = mirrors - movable - level.inspection_mirrors
     if movable:
         lessons.append(DeviceLesson("mirror", "이동 거울", "빈손으로 거울을 향해 움직이면 밀 수 있어요.\n"
                                     "옆 칸에서 거울을 돌려 빛의 방향을 바꿔요.", min(movable)))
@@ -169,9 +169,8 @@ def first_room_hint(game: Game) -> TutorialHint | None:
     if state.installed == level.traps:
         target = min(level.levers)
         if level.conduit_ports and not game.known_conduits:
-            port = next(iter(level.conduit_ports))
             return TutorialHint(4, "황동 배선관 찾기", "벽의 황동관 앞에서 F로 살펴보세요.\n관을 바라보고 E로 표시하세요.",
-                                port, "F 벽 살펴보기", persistent=True)
+                                None, persistent=True)
         if level.paint_plates and not state.wires:
             return TutorialHint(4, "발판과 문 연결", "B로 도면 열기\n청록색 통로로 발판과 문 잇기",
                                 None, persistent=True)

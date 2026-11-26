@@ -4,14 +4,16 @@ from contextlib import ExitStack
 from ctypes import byref, c_float, c_int
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
-from math import cos, sin, tau
+from math import ceil, cos, hypot, sin, tau
 
 import pico2d.pico2d as p
 
 from game.front_end import Button, bevel
 from game.layout import HEIGHT, WIDTH
 from game.levels import DIRECTIONS
+from game.magic import mirror_output
 from game.model import ITEM_NAMES
+from game.optics import TOPDOWN_SOURCE_REACH, trace_display_magic
 from game.play_effects import alpha_blend
 from game.scenery import texture_tint
 from game.inspection_controls import conduit_prompt, nearest_heading
@@ -62,6 +64,7 @@ BRASS = (185, 126, 63)
 BRASS_RIM = (235, 178, 95)
 PIPE_MOUTH = (42, 34, 26)
 UV_QUAD = ((0, 1), (1, 1), (1, 0), (0, 0))
+INSPECTION_BEAM_HEIGHT = 1.22
 
 
 @dataclass(frozen=True)
@@ -205,7 +208,7 @@ def material_at(level, state):
     for x, y in set(state.soldiers) | set(state.replay_workers.values()):
         yield (x - .19, y - .16, x + .19, y + .16), 1.33, (139, 142, 117)
         yield (x - .13, y - .13, x + .13, y + .13), 1.64, (186, 177, 148)
-    for x, y in level.sources.keys() | level.receivers | level.mirrors:
+    for x, y in level.sources.keys() | level.receivers | (level.mirrors - level.inspection_mirrors):
         yield (x - .21, y - .21, x + .21, y + .21), .72, (98, 129, 130)
     for x, y in level.benches:
         yield (x - .30, y - .30, x + .30, y + .30), .72, (79, 62, 48)
@@ -354,6 +357,78 @@ def conduit_faces(camera, port, wall):
             yield face
 
 
+def inspection_mirror_faces(camera, cell, rotation):
+    x, y = cell
+    nx, ny = mirror_output(rotation)
+
+    def point(side, height, depth):
+        return x + side * ny + depth * nx, y - side * nx + depth * ny, height
+
+    for bounds, high, color, low in (
+        ((x - .24, y - .24, x + .24, y + .24), .15, (91, 92, 84), .01),
+        ((x - .083, y - .083, x + .083, y + .083), 1.0, (117, 96, 67), .13),
+        ((x - .136, y - .136, x + .136, y + .136), .986, (151, 113, 72), .884),
+    ):
+        for points, shade in prism(camera, bounds, high, color, bottom=low):
+            if face := surface(camera, points, shade, outline=False):
+                yield face
+
+    def octagon(width, bottom, top, depth):
+        cut = .055
+        return tuple(point(side, height, depth) for side, height in (
+            (-width + cut, bottom), (width - cut, bottom), (width, bottom + cut), (width, top - cut),
+            (width - cut, top), (-width + cut, top), (-width, top - cut), (-width, bottom + cut)))
+
+    front = octagon(.293, .946, 1.493, .046)
+    back = octagon(.293, .946, 1.493, -.071)
+    eye_in_front = (camera.position[0] - x) * nx + (camera.position[1] - y) * ny >= 0
+    for index in range(len(front)):
+        following = (index + 1) % len(front)
+        if face := surface(camera, (front[index], front[following], back[following], back[index]),
+                           tint((154, 111, 65), .72 + .11 * (index % 3)), outline=False):
+            yield face
+    if face := surface(camera, front if eye_in_front else back, (185, 137, 76) if eye_in_front else (120, 90, 57),
+                       outline=False):
+        yield face
+    if eye_in_front:
+        glass = octagon(.246, .99, 1.451, .057)
+        shades = ((72, 119, 122, 255),) * 3 + ((188, 232, 225, 255),) * 3 + ((114, 175, 170, 255),) * 2
+        if face := surface(camera, glass, (116, 182, 176), vertex_colors=shades, outline=False):
+            yield face
+        colors = ((233, 253, 233, 80), (233, 253, 233, 80), (233, 253, 233, 0), (233, 253, 233, 0))
+        glint = (point(-.215, 1.254, .059), point(.207, 1.394, .059),
+                 point(.215, 1.424, .059), point(-.215, 1.287, .059))
+        if face := surface(camera, glint, (233, 253, 233), vertex_colors=colors, outline=False):
+            yield face
+    else:
+        plate = octagon(.222, 1.004, 1.439, -.078)
+        if face := surface(camera, plate, (72, 78, 80), outline=False):
+            yield face
+
+
+def inspection_beam_faces(camera, segments):
+    height = INSPECTION_BEAM_HEIGHT
+    for (x, y), (end_x, end_y) in segments:
+        dx, dy = end_x - x, end_y - y
+        length = hypot(dx, dy)
+        if length < .002:
+            continue
+        parts = ceil(length / .65)
+        ux, uy = -dy / length, dx / length
+        for index in range(parts):
+            a = x + dx * index / parts, y + dy * index / parts
+            b = x + dx * (index + 1) / parts, y + dy * (index + 1) / parts
+            for width, color, opacity in ((.036, (117, 208, 228), 54), (.009, (191, 246, 239), 155)):
+                quads = (((*a, height - width), (*b, height - width), (*b, height + width), (*a, height + width)),
+                         ((a[0] - ux * width, a[1] - uy * width, height),
+                          (b[0] - ux * width, b[1] - uy * width, height),
+                          (b[0] + ux * width, b[1] + uy * width, height),
+                          (a[0] + ux * width, a[1] + uy * width, height)))
+                for quad in quads:
+                    if face := surface(camera, quad, color, vertex_colors=((*color, opacity),) * 4, outline=False):
+                        yield face
+
+
 def world_faces(camera, game, *, roaming=False, working_lever=None):
     level, state = game.level, game.state
     for y in range(level.height):
@@ -375,6 +450,11 @@ def world_faces(camera, game, *, roaming=False, working_lever=None):
             yield from wall_lever_shadows(camera, lever, wall)
             if lever != working_lever:
                 yield from wall_lever_faces(camera, lever, wall, force=float(state.active), active=state.active)
+        if level.inspection_mirrors:
+            for mirror in level.inspection_mirrors:
+                yield from inspection_mirror_faces(camera, mirror, state.mirror_rotations.get(mirror, 0))
+            segments, _ = trace_display_magic(level, state, state.mirror_rotations, source_reach=TOPDOWN_SOURCE_REACH)
+            yield from inspection_beam_faces(camera, segments)
         for x, y in level.traps:
             furniture.append(((x - .38, y - .36, x + .38, y + .36), .035,
                               (136, 79, 56) if state.active else (113, 95, 72)))
@@ -392,6 +472,8 @@ def draw_conduit_marks(view, game):
     projection = view.play_projection(game)
     section = view.work_section(game)
     for port, wall in game.level.conduit_ports.items():
+        if view.top_down and wall not in game.known_conduits:
+            continue
         if section and port not in section.floor:
             continue
         for (left, top, right, bottom), _, color, _ in conduit_parts(port, wall):
@@ -424,7 +506,7 @@ def texture_regions(view, stage):
 def draw_surfaces(camera, view, game, *, roaming=False, working_lever=None):
     regions = texture_regions(view, game.level.id)
     with ExitStack() as stack:
-        if roaming and game.level.wall_levers:
+        if roaming and (game.level.wall_levers or game.level.inspection_mirrors):
             stack.enter_context(alpha_blend())
         for texture in {id(region[0]): region[0] for region in regions.values()}.values():
             stack.enter_context(texture_tint(texture, (255, 255, 255)))
@@ -516,20 +598,39 @@ class InspectionBackdrop:
         light_scene(game.level.id)
 
 
+@dataclass(frozen=True)
+class InspectionTarget:
+    action: str
+    cell: tuple[int, int]
+    ready: bool
+    hint: str
+
+
+def room_inspection_target(game, look):
+    if (port := game.conduit_at()) and port[1] == look.direction:
+        return InspectionTarget("conduit", port[0], True, "E  황동관을 도면에 표시")
+    if not game.state.active and (lever := aimed_wall_lever(game, room_camera(game, look))) is not None:
+        operation, hint = game.wall_lever_interaction(lever)
+        return InspectionTarget("activate", lever, bool(operation), "E  레버 잡기" if operation else hint)
+    x, y = game.state.player
+    dx, dy = DIRECTIONS[look.direction]
+    mirror = x + dx, y + dy
+    if mirror in game.level.inspection_mirrors:
+        operation, hint = game.inspection_mirror_interaction(mirror)
+        return InspectionTarget("mirror", mirror, bool(operation), hint)
+    if (work := game.trap_work_target()) and work[0] == "install":
+        return InspectionTarget("install", work[1], True, "E  도르래 설치")
+    return None
+
+
 def draw_room_view(view, game, look):
     camera = room_camera(game, look)
     view.inspection_backdrop.draw(camera, view, game, roaming=True)
-    lever = aimed_wall_lever(game, camera)
-    operation, hint = game.wall_lever_interaction(lever) if lever is not None and not game.state.active else (None, "")
-    if operation == "activate":
-        hint = "E  레버 잡기"
-    elif lever is None and (work := game.trap_work_target()) and work[0] == "install":
-        operation, hint = "install", "E  도르래 설치"
-    if hint:
-        width = view.text_width(hint, 18) + 34
+    if target := room_inspection_target(game, look):
+        width = view.text_width(target.hint, 18) + 34
         left = (WIDTH - width) / 2
         bevel((left, 49, left + width, 99), PANEL, (98, 104, 95))
-        view.centered(WIDTH / 2, 73, hint, 18, TEAL if operation else INK)
+        view.centered(WIDTH / 2, 73, target.hint, 18, TEAL if target.ready else INK)
     controls = f"{LOOK_NAMES[look.direction]}쪽    ·    화살표 클릭  90°"
     if game.state.carrying:
         controls += f"    ·    {ITEM_NAMES[game.state.carrying]} 운반 중"

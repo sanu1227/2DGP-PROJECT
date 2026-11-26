@@ -206,6 +206,9 @@ def device_entries(game, gate_statuses, powered, exit_ready):
     for pos in level.sources:
         entries[pos] = "source", "광원", GOLD
     for pos in mirror_cells(level, state):
+        if pos in level.inspection_mirrors:
+            entries[pos] = "mirror_base", "", INK
+            continue
         facing = state.mirror_rotations.get(pos, 0) + 1
         entries[pos] = ("mirror_base", "이동 거울", TEAL) if pos in state.movable_mirrors else (
             "mirror_base", f"거울 {facing}/4", GOLD)
@@ -583,6 +586,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     draw_beams(board, beam_segments, section.doorways if section else ())
     beam_contacts(board, rubble_contacts, now)
     for pos, position in mirror_positions.items():
+        if pos in level.inspection_mirrors:
+            continue
         draw_mirror(*board.screen(position), size * DEVICE_SCALES["mirror_base"], rotations[pos], span=.51,
                     opacity=device_opacity.get(pos, 1))
         view.draw_mirror_stop(board, pos, board.screen(position), now)
@@ -602,7 +607,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         draw_room_reveals(board, background, reveals, player)
     if preview or paper is not None:
         return paper
-    details = {pos: (label, color) for pos, (_, label, color) in entries.items()}
+    details = {pos: (label, color) for pos, (_, label, color) in entries.items() if label}
     if level.sources:
         details.update({pos: ("차광 블록", GOLD) for pos in rubble})
     visible_markers = visible

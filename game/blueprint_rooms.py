@@ -149,6 +149,16 @@ def blueprint_rooms(levels: list[Level], *, top_down=False) -> list[Level]:
         "stage_02": ((4, 4), (3, 4), (4, 6)),
         "stage_05": ((4, 8), (3, 8), (2, 9)),
     }
+    wall_levers = {
+        "stage_02": {(4, 6): (5, 6)},
+        "stage_04": {(4, 10): (5, 10)},
+        "stage_06": {(3, 1): (3, 0)},
+        "stage_07": {(11, 9): (11, 10)},
+    }
+    inspection_mirrors = {
+        "stage_05": ((6, 3), "F로 고정 거울을 찾아 동쪽 문을 여세요. 뼈는 투입구로 보내고, 아래 발판은 배선하세요."),
+        "stage_08": ((3, 2), "F로 거울을 찾아 전실을 열고 인부에게 네 걸음을 맡기세요. 복귀문은 배선하세요."),
+    }
     campaign = []
     for level in levels:
         if layout := workspaces.get(level.id):
@@ -162,12 +172,16 @@ def blueprint_rooms(levels: list[Level], *, top_down=False) -> list[Level]:
                 level = add_trap_station(level, *station)
             if level.traps:
                 level = replace(level, first_person_traps=True)
+            if mounts := wall_levers.get(level.id):
+                level = replace(level, wall_levers=mounts)
+            if optics := inspection_mirrors.get(level.id):
+                mirror, hint = optics
+                level = replace(level, inspection_mirrors=frozenset({mirror}), hint=hint)
             if level.id == "stage_01":
                 level = replace(level, first_person_levers=True)
             if level.id == "stage_04":
                 level = replace(level, wire_slots=2, wire_limit=12,
                                 wall_conduits=frozenset({(6, 7)}),
-                                wall_levers={(4, 10): (5, 10)},
                                 hint="발판을 문과 연결해 무기고에 있는 뼈를 가져오세요.")
         campaign.append(level)
     return campaign

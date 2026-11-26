@@ -4,7 +4,7 @@ import unittest
 
 from game.blueprint_rooms import blueprint_rooms
 from game.inspection_controls import HEADINGS, InspectionLook, RoomLook
-from game.inspection_view import Camera, NEAR, aimed_wall_lever, clip_near, room_camera, wall_lever_faces
+from game.inspection_view import Camera, NEAR, aimed_wall_lever, clip_near, room_camera, room_inspection_target, wall_lever_faces
 from game.levels import Wire, load_levels
 from game.model import Game
 from game.topdown import device_entries
@@ -19,6 +19,13 @@ TRAP_STATION_DETOURS = {
     ("stage_02", 38): ("interact", "right", "interact", "left", "down", "down", "interact", "up", "up"),
     ("stage_05", 75): ("interact", "right", "interact", "left"),
     ("stage_05", 76): ("interact",),
+}
+CAMPAIGN_INSPECTIONS = {
+    ("stage_02", 38, (3, 6)): "right",
+    **{("stage_05", turn, (6, 4)): "up" for turn in (1, 2, 17, 18)},
+    ("stage_06", 103, (3, 2)): "up",
+    ("stage_07", 67, (11, 8)): "down",
+    ("stage_08", 2, (3, 3)): "up",
 }
 
 
@@ -108,6 +115,31 @@ class WallInspectionTests(unittest.TestCase):
         self.assertGreater(max(x for face in pulled for x, _, _ in face.points), .18)
         self.assertEqual(idle[-18:], pulled[-18:])
 
+    def test_inspection_devices_keep_their_existing_cells_and_require_facing(self):
+        levels = blueprint_rooms(load_levels(), top_down=True)
+        self.assertTrue(all(level.has_inspection_devices for level in levels))
+        for level in levels:
+            with self.subTest(room=level.id):
+                self.assertTrue(level.wall_levers.keys() <= level.levers)
+                self.assertTrue(set(level.wall_levers.values()) <= level.walls)
+                self.assertTrue(level.inspection_mirrors <= level.mirrors - level.movable_mirrors)
+        for index, position in ((4, (6, 4)), (7, (3, 3))):
+            game = Game(levels[index])
+            game.state.player = position
+            mirror = next(iter(game.level.inspection_mirrors))
+            self.assertFalse(game.act("interact"))
+            self.assertIsNone(room_inspection_target(game, RoomLook("down")))
+            target = room_inspection_target(game, RoomLook("up"))
+            self.assertEqual((target.action, target.cell, target.ready), ("mirror", mirror, True))
+            self.assertTrue(game.rotate_inspection_mirror(mirror))
+        game = Game(levels[0])
+        game.state.player = (4, 3)
+        self.assertIsNone(room_inspection_target(game, RoomLook("up")))
+        target = room_inspection_target(game, RoomLook("down"))
+        self.assertEqual((target.action, target.cell), ("conduit", (4, 4)))
+        self.assertTrue(game.discover_conduit("down"))
+        self.assertIsNone(room_inspection_target(game, RoomLook("down")))
+
     def test_campaign_rooms_clear_with_their_real_wires_and_devices(self):
         for level in blueprint_rooms(load_levels(), top_down=True):
             with self.subTest(room=level.id):
@@ -132,6 +164,12 @@ class WallInspectionTests(unittest.TestCase):
                             self.assertTrue(game.activate_traps(lever))
                             self.assertTrue(game.act("up"))
                             self.assertTrue(game.act("right"))
+                        elif step == "interact" and (direction := CAMPAIGN_INSPECTIONS.get((level.id, turn, game.state.player))):
+                            target = room_inspection_target(game, RoomLook(direction))
+                            self.assertIsNotNone(target, (level.id, turn, game.state.player))
+                            self.assertTrue(target.ready, (level.id, turn, target.hint))
+                            complete = game.activate_traps if target.action == "activate" else game.rotate_inspection_mirror
+                            self.assertTrue(complete(target.cell), (level.id, turn, game.message))
                         elif step == "interact" and (work := game.trap_work_target()):
                             operation, target = work
                             self.assertFalse(game.act(step), (turn, game.state.player))

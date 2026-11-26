@@ -58,7 +58,7 @@ def present_devices(level):
     return {kind for kind, exists in (
         ("trap", level.traps), ("lever", level.floor_levers),
         ("assembly", level.benches and level.posts), ("plate", level.plates),
-        ("chute", level.chutes), ("rubble", level.rubble), ("mirror", level.mirrors),
+        ("chute", level.chutes), ("rubble", level.rubble), ("mirror", level.mirrors - level.inspection_mirrors),
         ("helper", level.jobs)) if exists}
 
 

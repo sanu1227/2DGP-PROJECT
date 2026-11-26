@@ -17,8 +17,8 @@ from game.room_sections import RoomCamera, explored_room, room_section
 from game.inspection_controls import InspectionLook, RoomLook, conduit_prompt
 from game.inspection_view import (
     CONDUIT_ENTER, CONDUIT_MARK, RETURN_BUTTON, TURN_BUTTONS,
-    InspectionBackdrop, aimed_wall_lever, draw_button as draw_inspection_button, draw_conduit_marks, draw_conduit_view,
-    draw_room_view, room_camera,
+    InspectionBackdrop, draw_button as draw_inspection_button, draw_conduit_marks, draw_conduit_view,
+    draw_room_view, room_inspection_target,
 )
 from game.themes import boundary_walls, low_wall_sprite, room_background, scene_for, themed_floor
 from game.layout import (
@@ -1018,7 +1018,7 @@ class View:
         targets.update({pos: "병사 배치" for pos in level.posts - state.soldiers})
         targets.update({pos: "해골 병사 조립" for pos in level.benches})
         targets.update({pos: "뼈 투입구" for pos in level.chutes})
-        mirrors = mirror_cells(level, state)
+        mirrors = mirror_cells(level, state) - level.inspection_mirrors
         targets.update({pos: "이동 거울 · 방향키로 밀기" if pos in state.movable_mirrors else "거울 회전"
                         for pos in mirrors})
         targets.update({pos: "인부 회수" if pos in state.workers else "인부 배치"
@@ -1672,8 +1672,8 @@ class View:
         if not draw_worker_status(self, game, context, color, link_symbols=self.top_down) and context:
             self.play_status_panel(78 + self.text_width(context, 18), color)
             self.text(58, STATUS_Y, context, 18, color)
-        if not game.state.cleared and (game.level.wall_levers or game.conduit_at()):
-            button = LOOK_ENTER if game.level.wall_levers else CONDUIT_ENTER
+        if not game.state.cleared and ((self.top_down and game.level.has_inspection_devices) or game.conduit_at()):
+            button = LOOK_ENTER if self.top_down else CONDUIT_ENTER
             draw_inspection_button(self, button, self.mouse_position, active=not game.failed)
         self.text(WIDTH - 32 - self.text_width("Esc  메뉴", 16), 27, "Esc  메뉴", 16, MUTED)
         if self.show_coordinates:
@@ -1972,7 +1972,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             if game.state.cleared or game.failed:
                 return False
             direction = FACING_DIRECTION[view.facing]
-            if game.level.wall_levers:
+            if view.top_down and game.level.has_inspection_devices:
                 inspection_look = RoomLook(direction)
             elif game.conduit_at():
                 inspection_look = InspectionLook(direction, view.now())
@@ -1989,6 +1989,25 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                 view.facing = FACING[inspection_look.direction]
             inspection_look = None
             view.audio.play_ui("ui_back")
+
+        def confirm_room_inspection():
+            target = room_inspection_target(game, inspection_look)
+            if target is None:
+                return False
+            if not target.ready:
+                view.audio.play_ui("ui_error", cooldown=.25)
+                return False
+            if target.action in ("install", "activate"):
+                return enter_trap_work(target.action, target.cell)
+            previous = game.state
+            if target.action == "conduit":
+                changed = game.discover_conduit(inspection_look.direction)
+            else:
+                changed = game.rotate_inspection_mirror(target.cell)
+            if changed:
+                view.animate_devices(game, previous)
+                view.audio.play_ui("ui_confirm")
+            return False
 
         def confirm_inspection(*, buffer=True):
             nonlocal inspection_look
@@ -2225,14 +2244,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         elif event.key in (p.SDLK_e, p.SDLK_SPACE):
                             if not room_look:
                                 screen_changed = confirm_inspection()
-                            elif (lever := aimed_wall_lever(game, room_camera(game, inspection_look))) is not None:
-                                operation, _ = game.wall_lever_interaction(lever)
-                                if operation:
-                                    screen_changed = enter_trap_work(operation, lever)
-                                elif not game.state.active:
-                                    view.audio.play_ui("ui_error", cooldown=.25)
-                            elif work := game.trap_work_target():
-                                screen_changed = enter_trap_work(*work)
+                            else:
+                                screen_changed = confirm_room_inspection()
                 elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_f:
                     screen_changed = enter_inspection()
                 elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_ESCAPE:
@@ -2254,7 +2267,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     elif (event.button == p.SDL_BUTTON_RIGHT and not game.state.cleared
                           and game.level.id != PRACTICE_ID):
                         view.inspect_cell(game, view.pick_cell(game, *view.mouse_position))
-                    elif (event.button == p.SDL_BUTTON_LEFT and (game.level.wall_levers or game.conduit_at())
+                    elif (event.button == p.SDL_BUTTON_LEFT
+                          and ((view.top_down and game.level.has_inspection_devices) or game.conduit_at())
                           and CONDUIT_ENTER.contains(view.mouse_position)):
                         screen_changed = enter_inspection()
                     elif (event.button == p.SDL_BUTTON_LEFT and (work := game.trap_work_target())

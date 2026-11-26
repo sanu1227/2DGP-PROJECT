@@ -140,6 +140,17 @@ class Game:
             return None, "레버 가까이 다가가세요."
         return self._device_interaction(lever, state)
 
+    def rotate_inspection_mirror(self, mirror: Pos) -> bool:
+        return self._turn("interact", fixture=("rotate", mirror))
+
+    def inspection_mirror_interaction(self, mirror: Pos, state: State | None = None):
+        state = self.state if state is None else state
+        if mirror not in self.level.inspection_mirrors or mirror not in neighbors(state.player):
+            return None, "거울 가까이 다가가세요."
+        if state.recording or state.carrying is not None:
+            return None, "빈손으로 거울을 돌리세요."
+        return "rotate", "E  거울 돌리기"
+
     def _turn(self, action: str, *, fixture: tuple[str, Pos] | None = None) -> bool:
         if self.state.cleared:
             self.message = "복구 완료! 다음 방으로 진행하세요."
@@ -360,7 +371,8 @@ class Game:
                     return "deliver", "E: 뼈 납품·병사 조립" if stored else "E: 뼈 납품 (1/2)", target
                 else:
                     nearby_hint = nearby_hint or f"뼈 묶음을 가져오세요. ({stored}/2)"
-            elif target in (self.level.mirrors - self.level.movable_mirrors) or target in state.movable_mirrors:
+            elif (target in self.level.mirrors - self.level.movable_mirrors - self.level.inspection_mirrors
+                  or target in state.movable_mirrors):
                 if state.carrying is None:
                     return "rotate", "E / Space: 거울 90도 회전 · 화살표 방향으로 빛 방출", target
                 nearby_hint = nearby_hint or "거울은 빈손으로 돌리세요."
@@ -541,6 +553,11 @@ class Game:
         elif fixture and fixture[0] == "activate" and fixture[1] in self.level.wall_levers:
             pos = fixture[1]
             operation, message = self.wall_lever_interaction(pos, state)
+            if operation is None:
+                return False, message
+        elif fixture and fixture[0] == "rotate":
+            pos = fixture[1]
+            operation, message = self.inspection_mirror_interaction(pos, state)
             if operation is None:
                 return False, message
         else:
