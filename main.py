@@ -5,7 +5,6 @@ import sys
 
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import load_levels
-from game.seals import inspection_rooms
 
 
 def main() -> int:
@@ -20,9 +19,7 @@ def main() -> int:
     if args.smoke_frames is not None and args.smoke_frames < 1:
         parser.error("--smoke-frames는 1 이상이어야 합니다.")
     try:
-        levels = blueprint_rooms(load_levels())
-        if not args.isometric:
-            levels = inspection_rooms(levels)
+        levels = blueprint_rooms(load_levels(), top_down=not args.isometric)
         if args.stage is not None and not 1 <= args.stage <= len(levels):
             parser.error(f"--stage는 1~{len(levels)} 사이여야 합니다.")
         if args.check:

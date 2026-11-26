@@ -14,7 +14,7 @@ from game.layout import HEIGHT, WIDTH
 from game.levels import Pos
 from game.play_effects import alpha_blend
 from game.scenery import texture_tint
-from game.seal_view import GOLD, INK, MUTED, PANEL, RETURN_BUTTON, TEAL, draw_button, polygon
+from game.inspection_view import GOLD, INK, MUTED, PANEL, RETURN_BUTTON, TEAL, draw_button, polygon
 from game.topdown_terrain import radial_layer
 from game.worker_animation import smooth
 

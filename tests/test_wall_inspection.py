@@ -1,0 +1,74 @@
+"""1인칭 점검 카메라와 본편 복구 동선을 검사한다."""
+
+import unittest
+
+from game.blueprint_rooms import blueprint_rooms
+from game.inspection_controls import HEADINGS, InspectionLook
+from game.inspection_view import NEAR, clip_near
+from game.levels import Wire, load_levels
+from game.model import Game
+from tests.test_blueprint import WIRING_TURNS, blueprint_actions
+
+
+PRISON_INNER_WIRE = ((3, 5), (4, 5), (5, 5))
+PRISON_OUTER_WIRE = ((1, 6), (2, 6), (2, 7), (3, 7), (4, 7), (5, 7),
+                     (6, 7), (6, 6), (6, 5), (7, 5), (8, 5))
+
+
+class WallInspectionTests(unittest.TestCase):
+    def test_smooth_turn_and_buffer_use_time_not_frame_count(self):
+        steady = InspectionLook("up", 0)
+        quick = InspectionLook("up", 0)
+        for look in (steady, quick):
+            look.turn(1)
+            look.buffer_confirm(0)
+        for time in (.02, .04, .06, .08, .10):
+            steady.advance(time)
+        quick.advance(.10)
+        self.assertAlmostEqual(steady.yaw, quick.yaw)
+        self.assertEqual(quick.direction, "right")
+        self.assertIsNotNone(quick.pending_until)
+        quick.advance(.25)
+        self.assertIsNone(quick.pending_until)
+
+    def test_quarter_turns_wrap_and_keep_the_chosen_rotation_direction(self):
+        look = InspectionLook("up", 0)
+        for heading in ("right", "down", "left"):
+            look.turn(1)
+            self.assertEqual(look.target_direction, heading)
+        self.assertIsNone(look.direction)
+        look.advance(.02)
+        self.assertGreater(look.yaw, HEADINGS["up"])
+        look.advance(.40)
+        self.assertEqual(look.direction, "left")
+        look.turn(-1)
+        look.advance(.80)
+        self.assertEqual(look.direction, "down")
+
+    def test_near_plane_interpolates_texture_coordinates_at_the_cut(self):
+        points = [(0, 0, 0, 0, 0), (2, 0, 2 * NEAR, 1, 0), (2, 2, 2 * NEAR, 1, 1)]
+        clipped = clip_near(points)
+        self.assertEqual(clipped[0], (1, 0, NEAR, .5, 0))
+        self.assertEqual(clipped[-1], (1, 1, NEAR, .5, .5))
+
+    def test_campaign_rooms_clear_with_their_real_wires_and_devices(self):
+        for level in blueprint_rooms(load_levels(), top_down=True):
+            with self.subTest(room=level.id):
+                game = Game(level)
+                for turn, action in enumerate(blueprint_actions(level.id), 1):
+                    if port := game.conduit_at():
+                        self.assertTrue(game.discover_conduit(port[1]))
+                    routes = WIRING_TURNS[level.id].get(turn)
+                    if level.id == "stage_04" and turn in (32, 35):
+                        routes = (PRISON_INNER_WIRE, PRISON_OUTER_WIRE)
+                    if routes:
+                        wires = tuple(Wire(path) for path in routes)
+                        if wires != game.state.wires:
+                            self.assertTrue(game.apply_wiring(wires), (turn, game.message))
+                    if action == "interact" and (target := game.workbench_target()):
+                        self.assertTrue(game.act_at_workbench(target), (turn, game.state.player, game.message))
+                        if game.state.bench_bones.get(target) == 2:
+                            self.assertTrue(game.act_at_workbench(target), (turn, game.state.player, game.message))
+                    else:
+                        self.assertTrue(game.act(action), (turn, game.state.player, game.message))
+                self.assertTrue(game.state.cleared)

@@ -6,7 +6,6 @@ from dataclasses import dataclass, field, replace
 from game.levels import DIRECTIONS, Level, Pos, Wire, neighbors
 from game.magic import MIRROR_DIRECTIONS, MIRROR_LABELS
 from game.mechanics import trace_magic, fixed_devices, wire_obstructions
-from game.seals import inspection_status
 
 
 ITEM_NAMES = {"part": "함정 부품", "bone": "뼈 묶음", "soldier": "해골 병사"}
@@ -48,7 +47,6 @@ class State:
     replay_workers: dict[Pos, Pos] = field(default_factory=dict)
     recorded_stations: set[Pos] = field(default_factory=set)
     wires: tuple[Wire, ...] = ()
-    seal_restored: bool = False
     discovered_conduits: frozenset[Pos] = frozenset()
 
 
@@ -78,14 +76,13 @@ class Game:
     @property
     def repair_percent(self) -> int:
         """현재 방의 복구 작업 진행률. 운반·출구 복귀는 작업량에 포함하지 않는다."""
-        total = 2 * len(self.level.traps) + 3 * len(self.level.posts) + int(self.level.seal is not None)
+        total = 2 * len(self.level.traps) + 3 * len(self.level.posts)
         if not total:
             return 100
         state = self.state
         assembled = sum(kind == "soldier" for kind in state.items.values()) + int(state.carrying == "soldier") + len(state.workers)
         done = (len(state.installed) + (len(self.level.traps) if state.active else 0)
-                + sum(state.bench_bones.values()) + 2 * assembled + 3 * len(state.soldiers)
-                + int(state.seal_restored))
+                + sum(state.bench_bones.values()) + 2 * assembled + 3 * len(state.soldiers))
         return min(100, done * 100 // total)
 
     @property
@@ -107,8 +104,6 @@ class Game:
             requirements.append("레버로 함정 가동 필요")
         if remaining_posts:
             requirements.append(f"병사 {remaining_posts}명 배치 필요")
-        if level.seal and not state.seal_restored:
-            requirements.append(f"{level.seal.name} 인장 복구 필요")
         if state.carrying is not None:
             requirements.append("물건을 내려놓으세요")
         if state.recording is not None:
@@ -192,29 +187,6 @@ class Game:
         self.state = replace(self.state, discovered_conduits=self.state.discovered_conduits | {port[0]})
         self.message = "황동 배선관을 도면에 표시했습니다."
         return True
-
-    def restore_seal(self, direction: str | None) -> bool:
-        """고정 시점의 인장을 복구한다. 점검 중 인부의 남은 걸음은 유지한다."""
-        if self.state.cleared or self.failed:
-            return False
-        ready, self.message = inspection_status(self, direction)
-        if not ready:
-            return False
-        if self.keep_history:
-            self.history.append(self.state)
-        self.state = deepcopy(self.state)
-        self.state.seal_restored = True
-        self.state.moves += 1
-        self.state.cleared = self.state.player == self.level.exit and not self.exit_requirements()
-        self.message = f"{self.level.seal.name} 인장을 복구했습니다."
-        return True
-
-    def _seal_lock(self, action: str, pos: Pos, state: State) -> str | None:
-        seal = self.level.seal
-        if (seal and not state.seal_restored and seal.lock == action
-                and (seal.target is None or seal.target == pos)):
-            return seal.locked_message
-        return None
 
     def undo(self) -> bool:
         if not self.history:
@@ -324,7 +296,7 @@ class Game:
             powered = control in state.workers
         else:
             powered = self.plate_pressed(control, state)
-        if powered and not self._seal_lock("gate", pos, state):
+        if powered:
             return "open"
         if state.player == pos or pos in state.items:
             return "held"
@@ -401,8 +373,6 @@ class Game:
         if pos in state.items:
             if state.carrying is not None:
                 return None, "손이 찼습니다. 먼저 내려놓으세요."
-            if blocker := self._seal_lock("pickup", pos, state):
-                return None, blocker
             return "pickup", f"E: {ITEM_NAMES[state.items[pos]]} 줍기"
         if pos in state.movable_mirrors:
             return (None, "거울은 빈손으로 돌리세요.") if state.carrying else ("rotate", "E / Space: 거울 90도 회전 · 화살표 방향으로 빛 방출")
@@ -442,8 +412,6 @@ class Game:
             outlet = self.level.chutes[pos]
             if state.carrying != "bone":
                 return None, "투입구에는 뼈 묶음만 넣을 수 있습니다."
-            if blocker := self._seal_lock("send_bone", pos, state):
-                return None, blocker
             if outlet in state.items or outlet in state.soldiers or outlet in state.rubble:
                 return None, "배출구가 막혔습니다. 물건이나 병사를 치우세요."
             return "send_bone", "E: 연결된 배출구로 뼈 보내기"
@@ -458,8 +426,6 @@ class Game:
                 return None, "함정이 이미 가동되었습니다."
             if state.installed != self.level.traps:
                 return None, "모든 함정을 먼저 설치하세요."
-            if blocker := self._seal_lock("activate", pos, state):
-                return None, blocker
             if any(pos in state.items for pos in self.level.traps):
                 return None, "함정 위의 물건을 먼저 치우세요."
             if self.level.id == "stage_01" and self.level.paint_gates:
@@ -526,8 +492,6 @@ class Game:
                 state.player = destination
                 return True, "한 칸 이동했습니다."
             if destination in self.level.gates:
-                if blocker := self._seal_lock("gate", destination, state):
-                    return False, blocker
                 control = self.level.gates[destination]
                 if control is None:
                     return False, "B로 이 문을 발판에 연결하고 발판을 눌러 두세요."

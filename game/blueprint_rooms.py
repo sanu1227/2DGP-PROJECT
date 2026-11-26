@@ -66,7 +66,7 @@ def open_workspaces(level, size, bays, moves):
                    device_labels={moved(cell): label for cell, label in level.device_labels.items()})
 
 
-def blueprint_rooms(levels: list[Level]) -> list[Level]:
+def blueprint_rooms(levels: list[Level], *, top_down=False) -> list[Level]:
     workspaces = {
         # 위쪽 정비실과 아래쪽 가동실을 분리한다.
         "stage_01": ((8, 8), ((1, 1, 5, 3), (2, 5, 6, 5), (2, 6, 2, 6)),
@@ -141,5 +141,12 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
             level = open_workspaces(level, *layout)
         if wiring := rooms.get(level.id):
             level = fit_blueprint(level, **wiring)
+        if top_down:
+            if level.benches:
+                level = replace(level, first_person_assembly=True)
+            if level.id == "stage_04":
+                level = replace(level, wire_slots=2, wire_limit=12,
+                                wall_conduits=frozenset({(6, 7)}),
+                                hint="발판을 문과 연결해 무기고에 있는 뼈를 가져오세요.")
         campaign.append(level)
     return campaign

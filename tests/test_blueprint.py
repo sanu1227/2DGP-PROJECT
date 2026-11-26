@@ -17,7 +17,7 @@ from game.mechanics import fixed_devices, trace_magic, wire_obstructions
 from game.model import Game
 from game.navigation import find_path
 from game.play_menu import PlayMenu
-from game.seals import inspection_prompt, inspection_rooms, inspection_status
+from game.inspection_controls import conduit_prompt
 from game.tutorial import device_introductions, first_room_hint
 from tests.solutions import SOLUTIONS
 from tools.solve_levels import key
@@ -396,7 +396,7 @@ class BlueprintTests(unittest.TestCase):
                 self.assertFalse(game.walkable(gate))
 
     def test_first_room_only_accepts_safe_return_wire_before_activation(self):
-        game = Game(inspection_rooms(self.levels)[0], keep_history=False)
+        game = Game(self.levels[0], keep_history=False)
         actions = blueprint_actions(game.level.id)
         for action in actions[:WORKSHOP_ACTIVATION - 1]:
             self.assertTrue(game.act(action), game.message)
@@ -407,16 +407,13 @@ class BlueprintTests(unittest.TestCase):
                 self.assertIn((4, 4), hidden.walls)
                 with self.assertRaises(ValueError):
                     game.validate_wiring((Wire(WORKSHOP_BYPASS),))
-                self.assertFalse(inspection_prompt(game, "up")[0])
+                self.assertFalse(conduit_prompt(game, "up")[0])
                 self.assertFalse(game.discover_conduit("up"))
-                self.assertTrue(inspection_prompt(game, "down")[0])
+                self.assertTrue(conduit_prompt(game, "down")[0])
                 moves = game.state.moves
                 self.assertTrue(game.discover_conduit("down"))
                 self.assertEqual(game.state.moves, moves)
                 self.assertNotIn((4, 4), BlueprintEditor(game).walls)
-            if inspection_status(game, "down")[0]:
-                self.assertTrue(game.restore_seal("down"), game.message)
-        self.assertTrue(game.state.seal_restored)
         self.assertFalse(game.act("interact"))
         self.assertIn("출구 문을 먼저", game.message)
         editor = BlueprintEditor(game)

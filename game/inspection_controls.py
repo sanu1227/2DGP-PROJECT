@@ -1,4 +1,4 @@
-"""제자리에서 둘러보는 점검 카메라와 복구 입력."""
+"""제자리에서 둘러보는 점검 카메라와 배선관 발견 안내."""
 
 from math import exp, pi
 
@@ -6,7 +6,7 @@ from math import exp, pi
 HEADINGS = {"up": 0.0, "right": pi / 2, "down": pi, "left": -pi / 2}
 TURN_RATE = 23.0
 AIM_WINDOW = .28
-RESTORE_BUFFER = .24
+CONFIRM_BUFFER = .24
 
 
 def angle_delta(target, current):
@@ -17,7 +17,16 @@ def nearest_heading(yaw):
     return min(HEADINGS, key=lambda direction: abs(angle_delta(HEADINGS[direction], yaw)))
 
 
-class SealLook:
+def conduit_prompt(game, direction):
+    port = game.conduit_at()
+    if port is None:
+        return False, "탑다운에서 벽 가까이 다가가세요."
+    if direction == port[1]:
+        return True, "황동관이 벽 너머까지 이어져요. E로 도면에 표시하세요."
+    return False, "벽에서 튀어나온 황동관을 찾아 바라보세요."
+
+
+class InspectionLook:
     def __init__(self, direction, now):
         self.yaw = self.target_yaw = HEADINGS[direction]
         self.last_update = now
@@ -50,5 +59,5 @@ class SealLook:
         self.target_yaw += step * pi / 2
         self.pending_until = None
 
-    def buffer_restore(self, now):
-        self.pending_until = now + RESTORE_BUFFER
+    def buffer_confirm(self, now):
+        self.pending_until = now + CONFIRM_BUFFER

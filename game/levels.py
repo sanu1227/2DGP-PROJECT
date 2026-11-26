@@ -5,10 +5,6 @@ from functools import cached_property
 import json
 from pathlib import Path
 import re
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from game.seals import Seal
 
 
 Pos = tuple[int, int]
@@ -81,7 +77,6 @@ class Level:
     wire_slots: int = 1
     # 양개문이 열리는 화면상 통과 방향을 지도 방향으로 지정한다.
     hinged_gates: dict[Pos, str] = field(default_factory=dict)
-    seal: "Seal | None" = None
     first_person_assembly: bool = False
     drop_blocks: frozenset[Pos] = frozenset()  # 좁은 통로에 물건을 놓거나 밀어 넣지 못한다.
 

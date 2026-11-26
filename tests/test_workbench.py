@@ -9,7 +9,6 @@ from game.field_art import ROOT as ART_ROOT
 from game.levels import load_levels
 from game.model import Game
 from game.play_effects import WorkFeedback
-from game.seals import inspection_rooms
 from game.workbench_view import (
     ASSEMBLY_BACKDROPS, ASSEMBLE_BUTTON, GESTURE_SECONDS, SNAP_MARGIN, SNAP_SECONDS,
     WorkbenchView, assembly_design, socket_at,
@@ -45,7 +44,7 @@ def pickup_point(session, index):
 
 class FirstPersonWorkbenchTests(unittest.TestCase):
     def setUp(self):
-        self.game = Game(inspection_rooms(blueprint_rooms(load_levels()))[1])
+        self.game = Game(blueprint_rooms(load_levels(), top_down=True)[1])
         self.game.state.player = (3, 5)
         self.game.state.carrying = "bone"
         self.bench = (4, 5)
@@ -94,7 +93,7 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
 
     def test_every_assembly_stage_and_part_has_an_image(self):
         guards = set()
-        for level in inspection_rooms(blueprint_rooms(load_levels())):
+        for level in blueprint_rooms(load_levels(), top_down=True):
             if not level.first_person_assembly:
                 continue
             with self.subTest(level=level.id):
@@ -142,7 +141,7 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
                     self.assertTrue(session.grab_part(pickup_point(session, gesture.blocks)))
 
     def test_every_assembly_has_its_own_fragment_count(self):
-        levels = inspection_rooms(blueprint_rooms(load_levels()))
+        levels = blueprint_rooms(load_levels(), top_down=True)
         stages = {level.id: assembly_design(level.id) for level in levels if level.first_person_assembly}
         self.assertEqual({key: len(design.parts) for key, design in stages.items()}, PART_COUNTS)
         for stage, design in stages.items():

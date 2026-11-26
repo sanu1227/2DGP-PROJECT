@@ -112,11 +112,6 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
                                     "배치한 인부가 연결문을 열어 둬요.", min(winches)))
     if level.paint_plates:
         lessons.append(routing_lesson(level))
-    if level.seal:
-        lessons.append(DeviceLesson("inspection_seal", "1인칭 인장 점검",
-                                    "바닥 작업 표시에 서서 F를 눌러요.\n"
-                                    "화면 양옆 화살표로 둘러보고 문양이 이어지면 E로 복구해요.",
-                                    level.seal.sightlines[0].cell))
     return tuple(lessons)
 
 
@@ -167,10 +162,6 @@ def first_room_hint(game: Game) -> TutorialHint | None:
         step = 4 if state.installed == level.traps else 1
         return TutorialHint(step, "잔해로 발판 누르기", instruction, None, persistent=True)
     if state.installed == level.traps:
-        if level.seal and not state.seal_restored:
-            target = level.seal.sightlines[0].cell
-            return TutorialHint(4, "함정 인장 점검", "함정 칸에서 F로 점검하세요.\n"
-                                "문양이 이어지면 E로 복구하세요.", target, "F 점검", persistent=True)
         target = min(level.levers)
         if level.conduit_ports and not game.known_conduits:
             port = next(iter(level.conduit_ports))
