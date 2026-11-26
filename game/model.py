@@ -129,6 +129,10 @@ class Game:
         """1인칭 작업에서 부품을 끼운 함정을 설치한다."""
         return self._turn("interact", fixture=("install", trap))
 
+    def activate_traps(self, lever: Pos) -> bool:
+        """1인칭 작업에서 당긴 레버로 설치한 함정을 가동한다."""
+        return self._turn("interact", fixture=("activate", lever))
+
     def _turn(self, action: str, *, fixture: tuple[str, Pos] | None = None) -> bool:
         if self.state.cleared:
             self.message = "복구 완료! 다음 방으로 진행하세요."
@@ -267,11 +271,11 @@ class Game:
         operation, _, target = self._interaction(self.state)
         return target if operation == "workbench" else None
 
-    def trap_install_target(self) -> Pos | None:
-        if not self.level.first_person_trap_install or self.failed or self.state.cleared:
+    def trap_work_target(self) -> tuple[str, Pos] | None:
+        if not self.level.first_person_traps or self.failed or self.state.cleared:
             return None
         operation, _, target = self._interaction(self.state)
-        return target if operation == "install" else None
+        return (operation, target) if operation in ("install", "activate") else None
 
     def plate_pressed(self, pos: Pos, state: State | None = None) -> bool:
         state = self.state if state is None else state
@@ -525,9 +529,11 @@ class Game:
         else:
             operation, message, pos = self._interaction(state)
         if fixture is not None and (operation, pos) != fixture:
-            device = "조합대" if fixture[0] == "workbench" else "함정"
+            device = {"workbench": "조합대", "install": "함정", "activate": "레버"}[fixture[0]]
             return False, f"현재 위치의 {device}에서 작업하세요."
-        needs_work_view = operation == "workbench" or (operation == "install" and self.level.first_person_trap_install)
+        needs_work_view = operation == "workbench" or (
+            self.level.first_person_traps and operation in ("install", "activate")
+        )
         if needs_work_view and fixture is None:
             return False, message
         if operation is None:

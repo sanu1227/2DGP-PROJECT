@@ -65,8 +65,11 @@ class WallInspectionTests(unittest.TestCase):
                         wires = tuple(Wire(path) for path in routes)
                         if wires != game.state.wires:
                             self.assertTrue(game.apply_wiring(wires), (turn, game.message))
-                    if action == "interact" and (target := game.trap_install_target()):
-                        self.assertTrue(game.install_trap(target), (turn, game.state.player, game.message))
+                    if action == "interact" and (work := game.trap_work_target()):
+                        operation, target = work
+                        self.assertFalse(game.act(action), (turn, game.state.player))
+                        complete = game.install_trap if operation == "install" else game.activate_traps
+                        self.assertTrue(complete(target), (turn, game.state.player, game.message))
                     elif action == "interact" and (target := game.workbench_target()):
                         self.assertTrue(game.act_at_workbench(target), (turn, game.state.player, game.message))
                         if game.state.bench_bones.get(target) == 2:
