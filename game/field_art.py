@@ -1,7 +1,7 @@
 """플레이와 도면에서 공유하는 소형 텍스처를 한 번씩 올린다."""
 
 from pathlib import Path
-from ctypes import c_int, create_string_buffer
+from ctypes import create_string_buffer
 
 import pico2d.pico2d as p
 
@@ -12,7 +12,7 @@ PAPER_EDGE = (128, 99, 61)
 PAPER_GRID = (171, 156, 124)
 PAPER_INK = (67, 75, 67)
 PAPER_WALL = (105, 114, 105, 80)
-RELIEF_TRIANGLES = (c_int * 6)(0, 1, 2, 0, 2, 3)
+MARGIN_RELIEF_CELL = 336
 
 
 class FieldArt:
@@ -54,22 +54,13 @@ class FieldArt:
             if opacity != 1:
                 image.opacify(1)
 
-    def wall_relief(self, stage, x, y, width, height, *, tint=(255, 255, 255)):
-        """부조를 벽면에 맞춰 잘라 그린다."""
-        atlas = self.image("fieldwork_v1/wall_reliefs.png")
+    def margin_relief(self, stage, width):
+        """화면 왼쪽에서 이어지는 석벽을 방에 맞춰 그린다."""
+        atlas = self.image("fieldwork_v1/margin_reliefs.png")
         row, column = divmod(stage - 1, 4)
-        u, v = column / 4, row / 2
-        left, right = x - width / 2, x + width / 2
-        top, bottom = HEIGHT - y - height / 2, HEIGHT - y + height / 2
-        shade = p.SDL_Color(*tint, 255)
-        vertices = (p.SDL_Vertex * 4)(
-            p.SDL_Vertex(p.SDL_FPoint(left, top), shade, p.SDL_FPoint(u, v)),
-            p.SDL_Vertex(p.SDL_FPoint(right, top), shade, p.SDL_FPoint(u + .25, v)),
-            p.SDL_Vertex(p.SDL_FPoint(right, bottom), shade, p.SDL_FPoint(u + .25, v + .5)),
-            p.SDL_Vertex(p.SDL_FPoint(left, bottom), shade, p.SDL_FPoint(u, v + .5)),
-        )
-        p.SDL_RenderGeometry(p.renderer, atlas.texture, vertices, len(vertices),
-                             RELIEF_TRIANGLES, len(RELIEF_TRIANGLES))
+        cell = MARGIN_RELIEF_CELL
+        atlas.clip_draw(column * cell, (1 - row) * cell, cell, cell,
+                        width / 2, HEIGHT * .47, width, width * 1.09)
 
     def flame(self, frame, x, y, width, height):
         self.image(f"title_motion_v1/sprites/flame_{frame}.png").draw(x, y, width, height)

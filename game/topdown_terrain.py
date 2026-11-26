@@ -136,7 +136,7 @@ def workshop_doorway(art, board, pos, materials):
           vertical=True)
 
 
-def wall_rim(art, board, pos, floors, materials, *, partition=False, draw_relief=None):
+def wall_rim(art, board, pos, floors, materials, *, partition=False):
     """바닥과 만나는 면은 밝은 윗돌과 어두운 벽면으로 표시한다."""
     x, y = pos
     size = board.cell_size
@@ -160,8 +160,6 @@ def wall_rim(art, board, pos, floors, materials, *, partition=False, draw_relief
         p.draw_line(left, bottom + size - 1, left + size - 1, bottom + size - 1, 127, 116, 105, 125)
     if south:
         panel(art, materials.face, left, bottom, size, face)
-        if draw_relief:
-            draw_relief(sx, bottom + face * .51, face * 1.70, face * .92)
         panel(art, materials.cap, left, bottom + face, size, rim)
         p.draw_line(left, bottom + face, left + size - 1, bottom + face, 201, 178, 143, 110)
     for direction, side in ((-1, west), (1, east)):
@@ -433,8 +431,7 @@ def draw_room_reveals(board, background, reveals, player):
         p.SDL_SetRenderDrawBlendMode(p.renderer, previous.value)
 
 
-def draw_terrain(art, board, level, materials, lights, background, now, recesses, *,
-                 section=None, relief_cell=None, draw_relief=None):
+def draw_terrain(art, board, level, materials, lights, background, now, recesses, *, section=None):
     size = board.cell_size
     tints, partitions = topdown_finishes(level.id)
     doorways = section.doorways if section else ()
@@ -475,8 +472,7 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
                         art.draw(rock, *center, size, angle=((x * 3 + y) % 4) * pi / 2,
                                  opacity=max(.14, .77 - .28 * (distance - 1)))
                     if masonry or pos in walls:
-                        wall_rim(art, board, pos, painted_floor, materials, partition=partition,
-                                 draw_relief=draw_relief if pos == relief_cell else None)
+                        wall_rim(art, board, pos, painted_floor, materials, partition=partition)
                     if pos in recesses:
                         wall_recess(art, board, pos, recesses[pos], materials)
         for pos in level.gates.keys() & floors:

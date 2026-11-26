@@ -1,7 +1,6 @@
 """탑다운 격자에 퍼즐 상태와 전용 스프라이트를 표시한다."""
 
 import json
-from functools import partial
 from math import ceil, cos, hypot, pi, sin
 from pathlib import Path
 
@@ -391,10 +390,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
 
     background = room_background(scene)
     materials = materials_for(stage)
-    relief_cell = scene.get("wall_relief") if scene else None
-    draw_terrain(art, board, level, materials, lights, background, now, recesses, section=section,
-                 relief_cell=tuple(relief_cell) if relief_cell else None,
-                 draw_relief=partial(view.field_art.wall_relief, stage) if relief_cell else None)
+    draw_terrain(art, board, level, materials, lights, background, now, recesses, section=section)
     if not section:
         view.device_reactions.draw(board, level, now)
     if not section or level.rubble_track <= section.floor:
@@ -607,6 +603,17 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             view.draw_circuits(game, board)
     if reveals:
         draw_room_reveals(board, background, reveals, player)
+    if scene and not preview:
+        # 조명과 새 구역의 안개를 그린 뒤에 여백을 합성한다.
+        left_column = min(x for x, _ in section.painted_floor) if section else board.bounds[0]
+        if reveals:
+            before, _, opacity = reveals[0]
+            previous_left = min(x for x, _ in before.painted_floor)
+            left_column += (previous_left - left_column) * opacity
+        floor_left = board.screen((left_column - .5, 0))[0]
+        margin = min(388, floor_left - size * .65)
+        if margin >= 150:
+            view.field_art.margin_relief(stage, margin)
     if preview or paper is not None:
         return paper
     details = {pos: (label, color) for pos, (_, label, color) in entries.items() if label}
