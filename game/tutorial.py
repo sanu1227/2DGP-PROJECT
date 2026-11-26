@@ -35,9 +35,13 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
         ("bone", "해골 병사를 만드는 재료예요."),
         ("soldier", "초소에 바로 배치할 수 있는 병사예요."),
     ):
-        target = min((pos for pos, item in items.items() if item == kind), default=None)
+        target = min((pos for pos, item in items.items()
+                      if item == kind and (pos != level.coffin or state is not None and state.coffin_open)), default=None)
         if target is not None:
             lessons.append(DeviceLesson(kind, ITEM_NAMES[kind], instruction, target))
+    if level.coffin is not None and (state is None or not state.coffin_open):
+        lessons.append(DeviceLesson("coffin", "석관", "석관 앞에서 E를 눌러요.\n"
+                                    "걸쇠와 뚜껑을 밀고 안의 뼈를 꺼내요.", level.coffin))
     if level.traps and level.levers:
         lessons.append(DeviceLesson("trap", "함정", "부품을 들고 함정 칸에서 설치해요.", min(level.traps)))
         lever_hint = "함정을 모두 설치한 뒤 레버 옆에서\n빈손으로 레버를 당겨요."

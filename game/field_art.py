@@ -6,6 +6,7 @@ from ctypes import create_string_buffer
 import pico2d.pico2d as p
 
 ROOT = Path(__file__).resolve().parents[1] / "assets"
+COFFIN_BASE = "workbench_v1/royal_coffin_base.png"
 PAPER_EDGE = (128, 99, 61)
 PAPER_GRID = (171, 156, 124)
 PAPER_INK = (67, 75, 67)

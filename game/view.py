@@ -19,6 +19,7 @@ from game.inspection_view import (
     CONDUIT_ENTER, CONDUIT_MARK, RETURN_BUTTON, TURN_BUTTONS,
     InspectionBackdrop, draw_button as draw_inspection_button, draw_conduit_marks, draw_conduit_view,
 )
+from game.coffin_view import CoffinView, draw_coffin_view
 from game.themes import boundary_walls, low_wall_sprite, room_background, scene_for, themed_floor
 from game.layout import (
     WIDTH, HEIGHT, BOARD_BOTTOM, BOARD_TOP, ACTION_BADGE_BOTTOM_MAX,
@@ -1023,6 +1024,8 @@ class View:
         if not state.active:
             targets.update({pos: "레버 가동" for pos in level.levers})
         targets.update({pos: ITEM_NAMES[kind] for pos, kind in state.items.items()})
+        if level.coffin in state.items and not state.coffin_open:
+            targets[level.coffin] = "석관 열기"
         badge = (self.action_badge_bounds,) if self.action_badge_bounds is not None else ()
         for pos in sorted(targets, key=lambda cell: (sum(cell), cell)):
             if visible is not None and pos not in visible and pos not in (ready_target, pointed):
@@ -1839,6 +1842,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
     blueprint_editor = None
     inspection_look = None
     workbench = None
+    coffin = None
     try:
         if not p.window or not p.renderer:
             raise RuntimeError("SDL 게임 창 또는 렌더러를 만들 수 없습니다.")
@@ -1856,10 +1860,11 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
         saved_clear = None
 
         def enter_game(next_game, *, replay_intro=False):
-            nonlocal game, inspection_look, workbench
+            nonlocal game, inspection_look, workbench, coffin
             game = next_game
             inspection_look = None
             workbench = None
+            coffin = None
             view.top_down = top_down or game.level.id == PRACTICE_ID
             if replay_intro:
                 play_menu.introduced_rooms.discard(game.level.id)
@@ -1893,9 +1898,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             select_room(index + 1)
 
         def restart_room():
-            nonlocal inspection_look, workbench
+            nonlocal inspection_look, workbench, coffin
             inspection_look = None
             workbench = None
+            coffin = None
             game.restart()
             feedback.enter(game, view.now())
             view.tutorial_phase = None
@@ -1916,6 +1922,24 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             view.inspected = None
             view.audio.play_ui("ui_confirm")
             return True
+
+        def enter_coffin(target):
+            nonlocal coffin
+            coffin = CoffinView(target)
+            view.mouse_position = None
+            view.inspected = None
+            view.audio.play_ui("ui_confirm")
+            return True
+
+        def take_coffin_bone():
+            nonlocal coffin
+            previous = game.state
+            if coffin.lid_open and game.take_coffin_bone(coffin.target):
+                view.animate_devices(game, previous)
+                view.audio.play_ui("ui_confirm")
+                coffin = None
+                return True
+            return False
 
         def leave_workbench():
             nonlocal workbench
@@ -2069,6 +2093,36 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     if result is not None:
                         blueprint_editor.begin_close(result)
                         screen_changed = True
+                elif coffin is not None:
+                    if event.type == p.SDL_MOUSEMOTION:
+                        coffin.move((event.x, HEIGHT - 1 - event.y))
+                    elif event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT:
+                        point = event.x, HEIGHT - 1 - event.y
+                        coffin.move(point)
+                        if RETURN_BUTTON.contains(point):
+                            coffin = None
+                            view.audio.play_ui("ui_back")
+                            screen_changed = True
+                        elif coffin.hit(point) == "bones":
+                            screen_changed = take_coffin_bone()
+                        else:
+                            started = coffin.begin_drag(point)
+                            if started is not None:
+                                view.audio.play_ui("ui_move" if started else "ui_error")
+                    elif event.type == p.SDL_MOUSEBUTTONUP and event.button == p.SDL_BUTTON_LEFT:
+                        moved = coffin.release_drag((event.x, HEIGHT - 1 - event.y))
+                        if moved is not None:
+                            view.audio.play_ui("ui_confirm" if moved else "ui_back")
+                    elif event.type == p.SDL_KEYDOWN:
+                        if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
+                            coffin = None
+                            view.audio.play_ui("ui_back")
+                            screen_changed = True
+                        elif event.key == p.SDLK_r:
+                            restart_room()
+                            screen_changed = True
+                        elif event.key in (p.SDLK_e, p.SDLK_SPACE):
+                            screen_changed = take_coffin_bone()
                 elif workbench is not None:
                     if event.type == p.SDL_MOUSEMOTION:
                         workbench.pointer = (event.x, HEIGHT - 1 - event.y)
@@ -2158,6 +2212,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                     elif (event.button == p.SDL_BUTTON_LEFT and game.conduit_at()
                           and CONDUIT_ENTER.contains(view.mouse_position)):
                         screen_changed = enter_inspection()
+                    elif (event.button == p.SDL_BUTTON_LEFT and (target := game.coffin_target())
+                          and view.pick_cell(game, *view.mouse_position) == target):
+                        screen_changed = enter_coffin(target)
                     elif event.button == p.SDL_BUTTON_LEFT and (target := game.workbench_target()):
                         if view.pick_cell(game, *view.mouse_position) == target:
                             screen_changed = enter_workbench(target)
@@ -2190,6 +2247,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         screen_changed = True
                     elif event.key in actions:
                         action = actions[event.key]
+                        if action == "interact" and (target := game.coffin_target()):
+                            screen_changed = enter_coffin(target)
+                            continue
                         if action == "interact" and (target := game.workbench_target()):
                             screen_changed = enter_workbench(target)
                             continue
@@ -2216,12 +2276,14 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             front_end.update(perf_counter())
             if running:
                 music.update(front_end.screen, quiet=play_menu.active or blueprint_editor is not None
-                             or inspection_look is not None or workbench is not None)
+                             or inspection_look is not None or workbench is not None or coffin is not None)
                 view.audio.enter(game.level.id if front_end.screen == "playing" else None)
             if running and front_end.screen == "playing" and view.audio.pending:
                 view.audio.tick(view.now(), game.state.player, view.play_projection(game).screen)
             if blueprint_editor is not None:
                 blueprint_editor.draw(view, game)
+            elif coffin is not None:
+                draw_coffin_view(view, coffin)
             elif workbench is not None:
                 draw_workbench_view(view, game, workbench)
             elif inspection_look is not None:
