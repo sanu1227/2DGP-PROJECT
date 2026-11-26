@@ -512,7 +512,8 @@ def draw_trap_install_view(view, game, session):
         draw_arm(view, 1, contact, depth, reach, gloves=True)
 
     if session.completed_at is not None:
-        hint = "덮개가 열렸어요. 건너편 레버에서 함정을 가동하세요."
+        hint = ("덮개가 열렸어요. 남은 함정도 설치하세요." if game.level.traps - game.state.installed
+                else "덮개가 열렸어요. 레버에서 함정을 가동하세요.")
     elif session.latched_at is not None:
         hint = "덮개 걸쇠가 물렸어요."
     elif session.handle_start_y is not None:

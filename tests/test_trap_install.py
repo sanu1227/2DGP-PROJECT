@@ -8,7 +8,7 @@ from game.levels import load_levels
 from game.model import Game
 from game.pulley_hands import FOREARM_LENGTH, UPPER_ARM_LENGTH, arm_joints
 from game.pulley_install_view import (
-    DEFAULT_LAYOUT, NARROW, ROOM_LAYOUTS, WIDE, TrapInstallView, camera_space, traced_sections,
+    DEFAULT_LAYOUT, NARROW, SNAP_RADIUS, WIDE, TrapInstallView, camera_space, traced_sections,
 )
 from game.trap_work_view import BALANCE_SECONDS, FORCE_FALL, FORCE_RISE, SAFE_FORCE, TrapLeverView
 
@@ -27,9 +27,10 @@ class TrapInstallTests(unittest.TestCase):
                     self.assertAlmostEqual(dist(root, elbow), UPPER_ARM_LENGTH)
                     self.assertAlmostEqual(dist(elbow, wrist), FOREARM_LENGTH)
 
-    def test_work_view_only_replaces_room_one_installation(self):
+    def test_work_view_replaces_installation_in_all_top_down_rooms(self):
         levels = blueprint_rooms(load_levels(), top_down=True)
-        self.assertEqual([level.id for level in levels if level.first_person_traps], ["stage_01"])
+        self.assertTrue(all(level.traps and level.first_person_traps for level in levels))
+        self.assertEqual([level.id for level in levels if level.first_person_levers], ["stage_01"])
         game = Game(levels[0])
         trap = next(iter(game.level.traps))
         self.assertIsNone(game.trap_work_target())
@@ -140,11 +141,13 @@ class TrapInstallTests(unittest.TestCase):
         self.assertEqual({DEFAULT_LAYOUT.mount_at(pos) for pos in SLOTS.values()}, set(SLOTS))
 
     def test_each_layout_uses_its_own_pickup_mounts_and_handle(self):
-        layouts = [DEFAULT_LAYOUT, *(layout for variants in ROOM_LAYOUTS.values() for layout in variants)]
-        self.assertEqual(len(set(layouts)), 9)
-        for layout in layouts:
-            with self.subTest(layout=layout):
-                work = TrapInstallView((2, 4), layout=layout)
+        levels = blueprint_rooms(load_levels(), top_down=True)
+        work_views = [(level.id, TrapInstallView.open(level, trap)) for level in levels for trap in sorted(level.traps)]
+        self.assertEqual(len({work.layout for _, work in work_views}), len(work_views))
+        self.assertEqual(len(work_views), 9)
+        for room, work in work_views:
+            with self.subTest(room=room, trap=work.target):
+                layout = work.layout
                 for index, (slot, part) in enumerate(layout.solution.items()):
                     now = 2. * index
                     self.assertTrue(work.grab(layout.part_home[part], now))
@@ -156,7 +159,7 @@ class TrapInstallTests(unittest.TestCase):
                 self.assertEqual(work.placed, layout.solution)
                 left, bottom, right, top = layout.pull.bounds
                 handle = ((left + right) // 2, (bottom + top) // 2)
-                self.assertTrue(all(hypot(handle[0] - x, handle[1] - y) > 58 for x, y in layout.slots.values()))
+                self.assertTrue(all(hypot(handle[0] - x, handle[1] - y) > SNAP_RADIUS for x, y in layout.slots.values()))
                 self.assertTrue(work.grab_handle(handle, 3.))
                 self.assertTrue(work.release_handle((handle[0], handle[1] - round(layout.pull_pixels)), 3.3))
                 self.assertTrue(work.advance(3.6))

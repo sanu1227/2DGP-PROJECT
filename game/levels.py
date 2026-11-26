@@ -79,6 +79,7 @@ class Level:
     hinged_gates: dict[Pos, str] = field(default_factory=dict)
     first_person_assembly: bool = False
     first_person_traps: bool = False
+    first_person_levers: bool = False
     drop_blocks: frozenset[Pos] = frozenset()  # 좁은 통로에 물건을 놓거나 밀어 넣지 못한다.
 
     @property

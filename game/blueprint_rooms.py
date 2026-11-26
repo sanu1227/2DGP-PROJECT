@@ -66,6 +66,15 @@ def open_workspaces(level, size, bays, moves):
                    device_labels={moved(cell): label for cell, label in level.device_labels.items()})
 
 
+def add_trap_station(level, trap, part, lever):
+    rows = [list(row) for row in level.rows]
+    for (x, y), tile in ((trap, "T"), (part, "P"), (lever, "L")):
+        rows[y][x] = tile
+    return replace(level, rows=tuple("".join(row) for row in rows), walls=level.walls - {trap, part, lever},
+                   traps=level.traps | {trap}, levers=level.levers | {lever},
+                   initial_items=level.initial_items | {part: "part"})
+
+
 def blueprint_rooms(levels: list[Level], *, top_down=False) -> list[Level]:
     workspaces = {
         # 위쪽 정비실과 아래쪽 가동실을 분리한다.
@@ -135,6 +144,11 @@ def blueprint_rooms(levels: list[Level], *, top_down=False) -> list[Level]:
         "stage_08": dict(plates=((3, 7),), doors=((3, 9),), budget=2,
                          hint="거울로 전실을 열고 인부에게 네 걸음을 맡기세요. 수리를 마치면 복귀문을 배선하세요."),
     }
+    trap_stations = {
+        # 납골당의 출구 통로 옆과 배수로의 복귀 통로 옆 정비 칸.
+        "stage_02": ((4, 4), (3, 4), (4, 6)),
+        "stage_05": ((4, 8), (3, 8), (2, 9)),
+    }
     campaign = []
     for level in levels:
         if layout := workspaces.get(level.id):
@@ -144,8 +158,12 @@ def blueprint_rooms(levels: list[Level], *, top_down=False) -> list[Level]:
         if top_down:
             if level.benches:
                 level = replace(level, first_person_assembly=True)
-            if level.id == "stage_01":
+            if station := trap_stations.get(level.id):
+                level = add_trap_station(level, *station)
+            if level.traps:
                 level = replace(level, first_person_traps=True)
+            if level.id == "stage_01":
+                level = replace(level, first_person_levers=True)
             if level.id == "stage_04":
                 level = replace(level, wire_slots=2, wire_limit=12,
                                 wall_conduits=frozenset({(6, 7)}),

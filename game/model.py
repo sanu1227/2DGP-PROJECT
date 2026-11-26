@@ -272,10 +272,15 @@ class Game:
         return target if operation == "workbench" else None
 
     def trap_work_target(self) -> tuple[str, Pos] | None:
-        if not self.level.first_person_traps or self.failed or self.state.cleared:
+        if (self.failed or self.state.cleared
+                or not (self.level.first_person_traps or self.level.first_person_levers)):
             return None
         operation, _, target = self._interaction(self.state)
-        return (operation, target) if operation in ("install", "activate") else None
+        return (operation, target) if self._uses_trap_work(operation) else None
+
+    def _uses_trap_work(self, operation):
+        return ((operation == "install" and self.level.first_person_traps)
+                or (operation == "activate" and self.level.first_person_levers))
 
     def plate_pressed(self, pos: Pos, state: State | None = None) -> bool:
         state = self.state if state is None else state
@@ -531,9 +536,7 @@ class Game:
         if fixture is not None and (operation, pos) != fixture:
             device = {"workbench": "조합대", "install": "함정", "activate": "레버"}[fixture[0]]
             return False, f"현재 위치의 {device}에서 작업하세요."
-        needs_work_view = operation == "workbench" or (
-            self.level.first_person_traps and operation in ("install", "activate")
-        )
+        needs_work_view = operation == "workbench" or self._uses_trap_work(operation)
         if needs_work_view and fixture is None:
             return False, message
         if operation is None:

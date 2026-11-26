@@ -43,7 +43,7 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
                         if level.first_person_traps else "부품을 들고 함정 칸에서 설치해요.")
         lessons.append(DeviceLesson("trap", "함정", install_hint, min(level.traps)))
         lever_hint = "함정을 모두 설치한 뒤 레버 옆에서\n빈손으로 레버를 당겨요."
-        if level.first_person_traps:
+        if level.first_person_levers:
             lever_hint = "설치를 마치면 레버 옆에서 E를 눌러요.\n스페이스바로 화살표를 초록 구간에 유지해요."
         lessons.append(DeviceLesson("trap", "가동 레버", lever_hint, min(level.levers)))
     if level.benches and level.posts:
@@ -177,7 +177,7 @@ def first_room_hint(game: Game) -> TutorialHint | None:
         instruction = ("E로 가동. 가동하면 통과 불가."
                        if game.interaction_target() == target else
                        "함정을 건너 레버 옆에서 E를 누르세요.")
-        if level.first_person_traps and game.trap_work_target() == ("activate", target):
+        if game.trap_work_target() == ("activate", target):
             instruction = "E를 누르고 스페이스바로 힘을 조절하세요."
         return TutorialHint(4, "건너편에서 레버 가동", instruction, target, "레버 가동")
     if state.carrying == "part":

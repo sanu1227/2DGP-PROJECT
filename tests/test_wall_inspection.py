@@ -13,6 +13,11 @@ from tests.test_blueprint import WIRING_TURNS, blueprint_actions
 PRISON_INNER_WIRE = ((3, 5), (4, 5), (5, 5))
 PRISON_OUTER_WIRE = ((1, 6), (2, 6), (2, 7), (3, 7), (4, 7), (5, 7),
                      (6, 7), (6, 6), (6, 5), (7, 5), (8, 5))
+TRAP_STATION_DETOURS = {
+    ("stage_02", 38): ("interact", "right", "interact", "left", "down", "down", "interact", "up", "up"),
+    ("stage_05", 75): ("interact", "right", "interact", "left"),
+    ("stage_05", 76): ("interact",),
+}
 
 
 class WallInspectionTests(unittest.TestCase):
@@ -65,15 +70,16 @@ class WallInspectionTests(unittest.TestCase):
                         wires = tuple(Wire(path) for path in routes)
                         if wires != game.state.wires:
                             self.assertTrue(game.apply_wiring(wires), (turn, game.message))
-                    if action == "interact" and (work := game.trap_work_target()):
-                        operation, target = work
-                        self.assertFalse(game.act(action), (turn, game.state.player))
-                        complete = game.install_trap if operation == "install" else game.activate_traps
-                        self.assertTrue(complete(target), (turn, game.state.player, game.message))
-                    elif action == "interact" and (target := game.workbench_target()):
-                        self.assertTrue(game.act_at_workbench(target), (turn, game.state.player, game.message))
-                        if game.state.bench_bones.get(target) == 2:
+                    for step in (action, *TRAP_STATION_DETOURS.get((level.id, turn), ())):
+                        if step == "interact" and (work := game.trap_work_target()):
+                            operation, target = work
+                            self.assertFalse(game.act(step), (turn, game.state.player))
+                            complete = game.install_trap if operation == "install" else game.activate_traps
+                            self.assertTrue(complete(target), (turn, game.state.player, game.message))
+                        elif step == "interact" and (target := game.workbench_target()):
                             self.assertTrue(game.act_at_workbench(target), (turn, game.state.player, game.message))
-                    else:
-                        self.assertTrue(game.act(action), (turn, game.state.player, game.message))
+                            if game.state.bench_bones.get(target) == 2:
+                                self.assertTrue(game.act_at_workbench(target), (turn, game.state.player, game.message))
+                        else:
+                            self.assertTrue(game.act(step), (turn, game.state.player, game.message))
                 self.assertTrue(game.state.cleared)
