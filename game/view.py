@@ -1912,6 +1912,17 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
             view.reset_plates()
             view.audio.play_ui("restart", cooldown=.30)
 
+        def reset_or_restart_room():
+            nonlocal inspection_look, workbench, trap_work
+            previous = game.state
+            if not game.reset_worker_recording():
+                restart_room()
+                return
+            inspection_look = workbench = trap_work = None
+            if game.state is not previous:
+                view.animate_devices(game, previous)
+                view.audio.play_ui("restart", cooldown=.30)
+
         def enter_workbench(target):
             nonlocal workbench
             previous = game.state
@@ -2174,7 +2185,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             leave_trap_work()
                             screen_changed = True
                         elif event.key == p.SDLK_r:
-                            restart_room()
+                            reset_or_restart_room()
                             screen_changed = True
                         elif event.key in (p.SDLK_q, p.SDLK_e) and isinstance(trap_work, TrapInstallView):
                             trap_work.turn(-1 if event.key == p.SDLK_q else 1, view.now())
@@ -2216,7 +2227,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             leave_workbench()
                             screen_changed = True
                         elif event.key == p.SDLK_r:
-                            restart_room()
+                            reset_or_restart_room()
                             screen_changed = True
                         elif event.key in (p.SDLK_e, p.SDLK_SPACE):
                             confirm_workbench()
@@ -2248,7 +2259,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                             leave_inspection()
                             screen_changed = True
                         elif event.key == p.SDLK_r:
-                            restart_room()
+                            reset_or_restart_room()
                             screen_changed = True
                         elif event.key in (p.SDLK_e, p.SDLK_SPACE):
                             if not room_look:
@@ -2307,7 +2318,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, top_down=False, 
                         feedback.replay = False
                         screen_changed = True
                     elif event.key == p.SDLK_r:
-                        restart_room()
+                        reset_or_restart_room()
                     elif event.key in (p.SDLK_e, p.SDLK_SPACE) and game.state.cleared:
                         view.audio.play_ui("ui_confirm")
                         view.audio.reset()

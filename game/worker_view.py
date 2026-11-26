@@ -93,7 +93,8 @@ def draw_worker_status(view, game, context, context_color, *, link_symbols=False
             view.centered(x + 17, STATUS_Y, str(index + 1), 16, border)
 
     if recording:
-        view.text(486, STATUS_Y, "방향키로 이동", 16, (178, 188, 192))
+        controls = "방향키로 이동 · R 기록 초기화" if origin in state.replay_workers else "방향키로 이동"
+        view.text(486, STATUS_Y, controls, 16, (178, 188, 192))
     else:
         gates = []
         links_by_gate = {link.cells[-1]: link for link in device_links(level)} if link_symbols else {}
@@ -146,6 +147,10 @@ class EchoMotion:
         elif (prior and prior.origin in game.state.recorded_stations
               and prior.origin not in previous.recorded_stations):
             self.confirmation = (prior.origin, now)
+        if self.confirmation and self.confirmation[0] not in game.state.recorded_stations:
+            self.confirmation = None
+        if self.braced_at and self.braced_at[0] not in game.state.recorded_stations:
+            self.braced_at = None
         echo = game.state.echo
         old = previous.echo
         if not echo:

@@ -99,7 +99,8 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
         workers = level.replay_workers if state is None else state.replay_workers
         has_worker = station in workers
         seals, steps = level.echo_links[station]
-        recording = (f"발판을 밟은 뒤 {steps}칸 움직이면 이동 방향이 기록돼요." if has_worker
+        recording = (f"발판을 밟은 뒤 {steps}칸 움직이면 이동 방향이 기록돼요.\n"
+                     "발판에서 R로 기록을 지우고 E로 다시 시작해요." if has_worker
                      else f"빈손으로 발판에서 기록을 시작해요.\n그다음 {steps}칸 움직여요.")
         lessons.append(DeviceLesson("helper", "기록 발판", recording, station))
         if has_worker:

@@ -1,5 +1,6 @@
 """보물창고의 추 재사용과 왕좌실의 최종 봉쇄 순서를 검사한다."""
 
+from copy import deepcopy
 import json
 from pathlib import Path
 import unittest
@@ -78,6 +79,43 @@ class LateRoomTests(unittest.TestCase):
         self.assertFalse(game.can_interact())
         game.restart()
         self.assertFalse(game.state.recorded_stations)
+
+    def test_reset_recording_restores_only_the_selected_worker_and_allows_another_take(self):
+        level = load_levels()[6]
+        game = Game(level)
+        first, second = sorted(level.replay_workers)
+        game.state.player = (2, 2)
+        game.state.replay_workers[first] = (1, 3)
+        game.state.replay_workers[second] = (5, 5)
+        game.state.recorded_stations.add(second)
+        self.play(game, "right", "up", "down", "up", "down", "up", "down")
+        self.assertEqual(game.state.player, first)
+        self.assertNotEqual(game.state.replay_workers[first], (1, 3))
+        self.assertFalse(game.state.echo.remaining)
+        before = deepcopy(game.state)
+        visited = game.visited_cells.copy()
+
+        self.assertTrue(game.reset_worker_recording())
+        expected = deepcopy(before)
+        expected.echo = None
+        expected.recorded_stations.remove(first)
+        expected.replay_workers[first] = expected.worker_recording_starts.pop(first)
+        self.assertEqual(game.state, expected)
+        self.assertEqual(game.visited_cells, visited)
+        self.assertTrue(game.undo())
+        self.assertEqual(game.state, before)
+        self.assertTrue(game.reset_worker_recording())
+        self.assertTrue(game.reset_worker_recording())
+        self.assertEqual(game.state, expected)
+
+        self.play(game, "interact", "up")
+        self.assertEqual(game.state.recording.origin, first)
+        self.assertEqual(game.state.recording.inputs, ("up",))
+        self.assertTrue(game.reset_worker_recording())
+        self.assertIsNone(game.state.recording)
+        self.assertEqual(game.state.player, (3, 1))
+        self.assertEqual(game.state.replay_workers[first], (1, 3))
+        self.assertFalse(game.reset_worker_recording())
 
     def test_palace_worker_opens_the_repair_room_after_reaching_its_seal(self):
         level = load_levels()[7]

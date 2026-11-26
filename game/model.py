@@ -46,6 +46,7 @@ class State:
     echo: Echo | None = None
     replay_workers: dict[Pos, Pos] = field(default_factory=dict)
     recorded_stations: set[Pos] = field(default_factory=set)
+    worker_recording_starts: dict[Pos, Pos] = field(default_factory=dict)
     wires: tuple[Wire, ...] = ()
     discovered_conduits: frozenset[Pos] = frozenset()
 
@@ -67,6 +68,31 @@ class Game:
         self.history: list[State] = []
         self.visited_cells = {self.level.start}
         self.message = INTERACTION_HELP
+
+    def reset_worker_recording(self) -> bool:
+        """현재 인부의 기록만 지운다. 기록석에서는 빈 기록도 처리한다."""
+        state = self.state
+        origin = state.recording.origin if state.recording else state.player
+        if origin not in state.replay_workers:
+            return False
+        if origin not in state.recorded_stations and origin not in state.worker_recording_starts:
+            self.message = "기록이 없습니다. E를 눌러 기록하세요."
+            return True
+
+        candidate = deepcopy(state)
+        start = candidate.worker_recording_starts.pop(origin, self.level.replay_workers[origin])
+        candidate.replay_workers[origin] = start
+        candidate.recorded_stations.discard(origin)
+        if candidate.recording and candidate.recording.origin == origin:
+            candidate.recording = None
+        if candidate.echo and candidate.echo.origin == origin:
+            candidate.echo = None
+        if self.keep_history:
+            self.history.append(state)
+        self.state = candidate
+        self.message = ("기록 초기화. E를 눌러 다시 기록하세요." if origin == state.player
+                        else "기록 초기화. 인부가 기록 전 위치로 돌아갔습니다.")
+        return True
 
     @property
     def remaining_actions(self) -> int | None:
@@ -172,9 +198,7 @@ class Game:
         if (action in DIRECTIONS and recording is None and candidate.player in candidate.replay_workers
                 and candidate.player not in candidate.recorded_stations
                 and (candidate.echo is None or not candidate.echo.remaining)):
-            candidate.echo = None
-            candidate.recording = Recording(candidate.player)
-            self.message = "기록 시작. 해골 인부에게 남길 방향으로 이동하세요."
+            self.message = self._start_worker_recording(candidate, candidate.player)
         if self.keep_history:
             self.history.append(deepcopy(self.state))
         candidate.moves += 1
@@ -407,7 +431,8 @@ class Game:
         pos = state.player
         if state.recording:
             _, steps = self.level.echo_links[state.recording.origin]
-            return (None, f"발걸음 기록 {len(state.recording.inputs)}/{steps} · 방향키로 이동")
+            reset = " · R 기록 초기화" if state.recording.origin in state.replay_workers else ""
+            return None, f"발걸음 기록 {len(state.recording.inputs)}/{steps} · 방향키로 이동{reset}"
         if pos in state.items:
             if state.carrying is not None:
                 return None, "손이 찼습니다. 먼저 내려놓으세요."
@@ -417,8 +442,10 @@ class Game:
         if pos in self.level.echo_links:
             if pos in state.replay_workers:
                 if pos in state.recorded_stations:
-                    return None, "기록을 마친 발판입니다. R로 다시 시작할 수 있습니다."
-                return None, "기록 발판을 밟으면 자동으로 기록합니다."
+                    return None, "R: 이 인부의 기록 초기화"
+                if state.echo and state.echo.remaining:
+                    return None, "다른 인부가 이동을 마치면 기록할 수 있습니다."
+                return "record", "E / Space: 인부 발걸음 기록"
             if state.carrying:
                 return None, "발걸음을 기록하려면 손을 비우세요."
             _, steps = self.level.echo_links[pos]
@@ -571,6 +598,8 @@ class Game:
         if operation is None:
             return False, message
         if operation == "record":
+            if pos in state.replay_workers:
+                return True, self._start_worker_recording(state, pos)
             state.echo = None
             state.recording = Recording(pos)
             if pos in self.level.timed_echoes:
@@ -629,6 +658,13 @@ class Game:
                 message += " B로 우회 배선하세요."
             return True, message
         return True, "모든 함정을 가동했습니다. 출구로 돌아가세요."
+
+    @staticmethod
+    def _start_worker_recording(state: State, origin: Pos) -> str:
+        state.echo = None
+        state.recording = Recording(origin)
+        state.worker_recording_starts[origin] = state.replay_workers[origin]
+        return "기록 시작. 해골 인부에게 남길 방향으로 이동하세요."
 
     def _record_step(self, state: State, action: str) -> None:
         recording = state.recording
