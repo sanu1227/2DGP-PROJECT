@@ -3,7 +3,7 @@
   "use_case": "illustration-story",
   "reference_images": [
     "assets/menu_v2/story_comic.png",
-    "assets/art_v1/characters/worker/worker_se_idle.png"
+    "Teal-hooded mechanic sprite used as a character reference at generation time."
   ],
   "reference_roles": [
     "Existing comic style and character designs; not an edit target.",
