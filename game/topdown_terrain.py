@@ -195,6 +195,9 @@ def stone_gateway(art, board, level, pos, materials, opening):
         face(front, low, high, 0, lintel, (179, 175, 167), materials.face, (.30, .98))
     if not workshop:
         draw_gate_crown(quad, point, materials, design.stone_style, crown, start, end, back, front, lintel)
+        # 안쪽 모서리에 음영을 남겨 들보와 기둥이 한 덩어리로 보이게 한다.
+        for along in (-gap, gap):
+            p.draw_line(*point(front, along, .04), *point(front, along, lintel), 34, 32, 30, 139)
         return
     face(front, start, end, lintel, 1, (208, 202, 192), materials.face, (.17, .59))
     quad(((back, start, 1), (back, end, 1), (front, end, 1), (front, start, 1)),
@@ -208,21 +211,29 @@ def stone_gateway(art, board, level, pos, materials, opening):
 
 
 def draw_gate_crown(quad, point, materials, style, crown, start, end, back, front, lintel):
-    """윗돌의 단면과 매립 장치를 같은 면에 올려 목재처럼 뜨지 않게 한다."""
+    """윗돌의 석재 무늬를 이어 붙이고 튀어나온 모서리와 안쪽 면을 구분한다."""
     sections = ((start, 1, 0), *crown, (end, 1, 0))
     first, last = crown[0][0], crown[-1][0]
     trim = f"stone_{style}_crown"
     for (left, low, left_nose), (right, high, right_nose) in zip(sections, sections[1:]):
         a, b = (front + left_nose, left, low), (front + right_nose, right, high)
-        quad((a, b, (front, right, lintel), (front, left, lintel)),
-             (205, 201, 194), materials.face, (.16, .62))
+        shoulder_a = front + left_nose * .58 - .022, left, low - .065
+        shoulder_b = front + right_nose * .58 - .022, right, high - .065
+        stone_columns = ((left - start) / (end - start), (right - start) / (end - start))
+        slope = max(-1, min(1, (high - low) / (right - left)))
+        shade = round(-21 * slope)
+        quad((shoulder_a, shoulder_b, (front, right, lintel), (front, left, lintel)),
+             (180 + shade, 178 + shade, 174 + shade), materials.face, (.25, .64), stone_columns)
+        quad((a, b, shoulder_b, shoulder_a),
+             (219 + shade, 211 + shade, 199 + shade), materials.cap, (.25, .53), stone_columns)
         top = ((back - left_nose * .3, left, low), (back - right_nose * .3, right, high), b, a)
-        quad(top, (218, 212, 200), materials.cap, (0, .39))
+        quad(top, (221 + shade, 215 + shade, 205 + shade), materials.cap, (0, .36), stone_columns)
         if first <= left and right <= last:
             columns = ((left - first) / (last - first), (right - first) / (last - first))
-            quad(top, (255, 255, 255), trim, columns=columns)
-        p.draw_line(*point(*a), *point(*b), 164, 150, 129, 177)
-    p.draw_line(*point(front, start, lintel), *point(front, end, lintel), 30, 29, 28, 180)
+            metal_shade = 234 + shade
+            quad(top, (metal_shade, metal_shade, metal_shade), trim, columns=columns)
+        p.draw_line(*point(*shoulder_a), *point(*shoulder_b), 45, 43, 41, 100)
+    p.draw_line(*point(front, start, lintel), *point(front, end, lintel), 30, 29, 28, 154)
 
 
 def draw_workshop_grille(face, rail_depth, gap, lintel, opening):

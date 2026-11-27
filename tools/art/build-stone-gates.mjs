@@ -15,6 +15,9 @@ function svg(body) {
       <linearGradient id="iron"><stop stop-color="#242a33"/><stop offset=".32" stop-color="#89919a"/><stop offset=".5" stop-color="#5d6772"/><stop offset="1" stop-color="#252c34"/></linearGradient>
       <linearGradient id="crossbar" x2="0" y2="1"><stop stop-color="#828891"/><stop offset=".32" stop-color="#4d5661"/><stop offset="1" stop-color="#252a33"/></linearGradient>
       <linearGradient id="bone" x2=".75" y2="1"><stop stop-color="#c6b79b"/><stop offset=".43" stop-color="#98917e"/><stop offset="1" stop-color="#514c49"/></linearGradient>
+      <linearGradient id="socket" x2=".35" y2="1"><stop stop-color="#7a786d"/><stop offset=".19" stop-color="#535452"/><stop offset="1" stop-color="#2b3032"/></linearGradient>
+      <linearGradient id="copper" x2=".23" y2="1"><stop stop-color="#d7a778"/><stop offset=".25" stop-color="#ab714d"/><stop offset=".58" stop-color="#8c5740"/><stop offset="1" stop-color="#5a453a"/></linearGradient>
+      <linearGradient id="glass" x2=".55" y2="1"><stop stop-color="#b6dbca"/><stop offset=".28" stop-color="#70aeab"/><stop offset=".67" stop-color="#387271"/><stop offset="1" stop-color="#26434b"/></linearGradient>
     </defs>${body}</svg>`);
 }
 
@@ -90,32 +93,40 @@ const worker = svg([17, 162].map(x => bar(x, 13)).join('') + `
   <path d="M93 97v7m6-7v7" stroke="#aaa092"/>`);
 
 const panels = { pressure, wire, light, worker };
+const crownPipes = 'M29 42h69l21 22h40m-130 11h64l21 22h45M29 106h57l20 20h53';
 const crowns = {
-  pressure: svg(`<path d="M7 28h32v21h114V28h32v105h-32v-22H39v22H7Z"
-      fill="#292d33" stroke="#172026" stroke-width="6"/>
-    <path d="M7 34h27v22h124V34h27v85h-27V99H34v20H7Z" fill="url(#crossbar)"/>
-    <path d="M38 70h116v22H38Z" fill="#3e4245" stroke="#969995" stroke-width="3"/>
-    <path d="M19 42v74m153-74v74" stroke="#8d918e" stroke-width="4"/>
-    ${rivets([20, 172], 53)}${rivets([20, 172], 107)}`),
-  wire: svg(`<path d="M14 16h98l19 26h46v95h-64l-16-20H14Z" fill="#363538" stroke="#28272b" stroke-width="5"/>
-    <path d="M24 36h78l19 24h48m-145 10h72l19 24h54m-145 9h64l17 20h64" fill="none"
-      stroke="#29232a" stroke-width="14" stroke-linecap="round"/>
-    <path d="M24 36h78l19 24h48m-145 10h72l19 24h54m-145 9h64l17 20h64" fill="none"
-      stroke="#a77651" stroke-width="8" stroke-linecap="round"/>
-    <path d="M24 34h78m-78 34h72m-72 33h64" stroke="#d4a277" stroke-width="3"/>
-    <path d="M15 24h14v91H15Zm149 24h14v87h-14Z" fill="url(#crossbar)" stroke="#393232" stroke-width="3"/>`),
-  light: svg(`<path d="M8 124 96 18l88 106-16 12-72-79-72 79Z" fill="#243e43" stroke="#364347" stroke-width="7"/>
-    <path d="M18 123 96 33l78 90" fill="none" stroke="#568f8d" stroke-width="13"/>
-    <path d="M23 119 96 36l73 83" fill="none" stroke="#8dc7bd" stroke-width="4"/>
-    <path d="m96 29 21 39-21 48-21-48Z" fill="#31665f" stroke="#abcfc2" stroke-width="4"/>
-    <path d="m96 37 0 45-17-13Z" fill="#a6d6c8"/>`),
-  worker: svg(`<path d="M9 29 27 14l32 40-9 64-26 26-13-14 16-41ZM183 29l-18-15-32 40 9 64 26 26 13-14-16-41Z"
-      fill="url(#bone)" stroke="#4b3938" stroke-width="6"/>
-    <path d="M28 29 46 57l-9 47m127-75-18 28 9 47" fill="none" stroke="#e2cbb0" stroke-width="6" opacity=".66"/>
-    <path d="M61 58 77 35l19-6 19 6 16 23v37l-12 13-8 27H81l-8-27-12-13Z"
-      fill="url(#bone)" stroke="#483839" stroke-width="6"/>
-    <path d="m73 66 17 4-4 19-13-4Zm46 0-17 4 4 19 13-4ZM96 86l7 17H89Zm-12 27h24v14H84Z" fill="#493633"/>
-    <path d="M92 113v14m8-14v14" stroke="#ad9881" stroke-width="3"/>`),
+  pressure: svg(`<path d="M10 30h31l9 16h92l9-16h31v100h-31l-9-16H50l-9 16H10Z"
+      fill="#2d2d30" stroke="#25272b" stroke-width="6" opacity=".84"/>
+    <path d="M16 33h22l9 21h98l9-21h22v89h-22l-10-19H48l-10 19H16Z" fill="url(#socket)"/>
+    <path d="M16 34h21l10 20h98l10-20h21M50 103h92" fill="none" stroke="#a2a29b" stroke-width="2.5"/>
+    <path d="M31 72h38l7-9h40l7 9h38v15h-38l-7 8H76l-7-8H31Z" fill="url(#crossbar)" stroke="#23292c" stroke-width="3"/>
+    <path d="M35 73h35l8-8h36M84 80h23m-19 6h18M150 56l9-6m-5 46 9-4" fill="none" stroke="#aaa397" stroke-width="1.5"/>
+    ${rivets([25, 167], 46)}${rivets([25, 167], 109)}`),
+  wire: svg(`<path d="M17 24h91l20 24h44v91h-61l-20-16H17Z" fill="url(#socket)" stroke="#302b29" stroke-width="5"/>
+    <path d="M19 25h88l20 24h44M19 118h72" fill="none" stroke="#999388" stroke-width="2.5"/>
+    <path d="${crownPipes}" fill="none" stroke="#332826" stroke-width="13" stroke-linejoin="round"/>
+    <path d="${crownPipes}" fill="none" stroke="url(#copper)" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M31 40h33m12 0h21l19 21h39M31 73h57m32 22h35M31 104h54l18 18h29" fill="none" stroke="#d2a581" stroke-width="2"/>
+    <path d="M53 45h10m50 50h10m-57 12h12m52-42h12" fill="none" stroke="#659080" stroke-width="2.7" opacity=".85"/>
+    <path d="M19 33h13v79H19Zm137 24h12v76h-12Z" fill="url(#crossbar)" stroke="#393232" stroke-width="3"/>
+    ${rivets([25], 50)}${rivets([162], 105)}`),
+  light: svg(`<path d="M10 120 96 19l86 101-20 14-66-75-66 75Z" fill="#31464a" stroke="#263438" stroke-width="5"/>
+    <path d="m20 121 76-90 76 90-10 6-66-77-66 77Z" fill="url(#glass)"/>
+    <path d="M26 117 96 35l70 82" fill="none" stroke="#a2cfc1" stroke-width="3"/>
+    <path d="m39 98 10 7m17-37 10 6m40 0 10-6m17 37 10-7" stroke="#3f6667" stroke-width="4"/>
+    <path d="m96 22 24 47-24 59-24-59Z" fill="#56665d" stroke="#304b4c" stroke-width="5"/>
+    <path d="m96 31 18 40-18 47-18-47Z" fill="url(#glass)"/>
+    <path d="m96 31 0 56-18-16Zm0 56 18-16-18 47Z" fill="#c7e2d1" opacity=".79"/>
+    <path d="M96 38 83 68m19 25-5 16" stroke="#daebda" stroke-width="2"/>`),
+  worker: svg(`<path d="M10 30l18-14 28 39-9 55-25 26-10-13L29 86Zm172 0-18-14-28 39 9 55 25 26 10-13-17-37Z"
+      fill="url(#bone)" stroke="#55433d" stroke-width="5"/>
+    <path d="m28 26 17 28-6 45m125-73-17 28 6 45M33 50l8 7-6 17m121-24-8 7 6 17" fill="none" stroke="#dfc7a7" stroke-width="3" opacity=".72"/>
+    <path d="m70 51 13-15 13-5 13 4 13 15 6 27-7 19-10 10-3 21-12 8-12-8-3-21-10-10-7-19Z"
+      fill="url(#bone)" stroke="#4e3c36" stroke-width="5"/>
+    <path d="m72 62 9-15 17-10 14 9 5 13-21 5Z" fill="#d2bb9e" opacity=".61"/>
+    <path d="M72 73q9-9 19 0l-5 17-12-4Zm48 0q-9-9-19 0l5 17 12-4ZM97 85l7 15-8 5-7-6Z" fill="#493833"/>
+    <path d="m73 72 11-4 7 4m29 0-11-4-7 4m-17 38 11 4 12-4m-18 5v10m6-9v13m6-14v10" fill="none" stroke="#a89178" stroke-width="2"/>
+    <path d="m104 39 1 10-6 7m-17 46 4 6m26-12-4 6" fill="none" stroke="#766354" stroke-width="1.5"/>`),
 };
 const manifest = { atlases: { [atlas]: atlasFile }, sprites: {} };
 const layers = [];
