@@ -1,6 +1,7 @@
 from unittest import TestCase
 
 from game.blueprint_rooms import blueprint_rooms
+from game.gate_art import gate_axis
 from game.levels import load_levels, neighbors
 from game.model import Game
 from game.room_sections import CAMERA_SECONDS, REVEAL_SECONDS, RoomCamera, explored_room, room_section, sections
@@ -18,10 +19,18 @@ class RoomSectionTests(TestCase):
     def sections_for(level):
         return sections(level.id, level.width, level.height, level.walls, frozenset(level.gates))
 
+    def test_campaign_gates_have_masonry_along_their_axis(self):
+        for level in self.levels:
+            for x, y in level.gates:
+                with self.subTest(room=level.id, gate=(x, y)):
+                    dx, dy = gate_axis(level, (x, y))
+                    self.assertEqual(level.rows[y][x], "G")
+                    self.assertTrue({(x - dx, y - dy), (x + dx, y + dy)} & level.walls)
+
     def test_every_floor_has_a_room_and_rooms_share_only_real_doorways(self):
         expected = (
             (4, {(4, 3), (5, 5), (8, 5)}),
-            (5, {(7, 4), (5, 4), (3, 6), (5, 7)}),
+            (5, {(7, 4), (5, 4), (3, 6), (6, 7)}),
             (4, {(7, 2), (8, 7), (2, 8)}),
             (4, {(4, 3), (3, 6), (8, 5)}),
             (3, {(6, 3), (7, 5)}),

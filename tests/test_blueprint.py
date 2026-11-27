@@ -39,7 +39,7 @@ LOWER_BYPASS = ((2, 4), (2, 5), (2, 6), (3, 6), (4, 6), (4, 5), (5, 5))
 CRYPT_ACTIVATION = 79
 POWER_EXIT = ((2, 2), (2, 3), (1, 3), (1, 4), (1, 5), (2, 5), (2, 6), (2, 7), (2, 8))
 SEWER_ENTRY = ((1, 5), (2, 5), (3, 5), (3, 6))
-SEWER_SUPPLIES = ((6, 9), (5, 9), (5, 8), (5, 7))
+SEWER_SUPPLIES = ((6, 9), (5, 9), (5, 8), (5, 7), (6, 7))
 SEWER_SEND = "interact interact right right right up up right interact down down interact".split()
 SEWER_RETURN = ("left left left left interact interact left left left up interact interact interact "
                 "left right down down").split()
@@ -650,10 +650,10 @@ class BlueprintTests(unittest.TestCase):
         long_exit = ((1, 5), (1, 4), (2, 4), (2, 5), *SEWER_ENTRY[2:])
         editor = BlueprintEditor(game)
         self.draw(editor, game, SEWER_SUPPLIES)
-        self.assertEqual(editor.preview_wire_length(game), 3)
+        self.assertEqual(editor.preview_wire_length(game), 4)
         self.draw(editor, game, long_exit)
-        self.assertIn("도선 8/7칸", editor.notice)
-        self.assertEqual(editor.preview_wire_length(game), 8)
+        self.assertIn("도선 9/7칸", editor.notice)
+        self.assertEqual(editor.preview_wire_length(game), 9)
         self.assertEqual(editor.wires, (Wire(SEWER_SUPPLIES),))
         self.assertEqual(game.state.wires, ())
 
@@ -662,7 +662,7 @@ class BlueprintTests(unittest.TestCase):
                   (2, (5, 2), (8, 1)), (2, (5, 5), (7, 7)),
                   (3, (4, 3), (5, 2)), (3, (5, 5), (6, 6)), (3, (8, 5), (11, 6)),
                   (4, (5, 4), (2, 1)), (4, (7, 4), (10, 2)),
-                  (4, (5, 7), (7, 7)), (4, (3, 6), (1, 9)), (4, (2, 8), (1, 9)),
+                  (4, (6, 7), (7, 7)), (4, (3, 6), (1, 9)), (4, (2, 8), (1, 9)),
                   (5, (7, 2), (11, 1)), (5, (9, 2), (11, 1)), (5, (8, 7), (9, 8)),
                   (5, (2, 8), (2, 10)),
                   (6, (4, 3), (2, 4)), (6, (3, 6), (2, 8)), (6, (9, 6), (8, 9)),
