@@ -14,16 +14,26 @@ class GateArt:
     panel_depth: float
     body: tuple[int, int, int]
     trim: tuple[int, int, int]
+    stone_style: str
+
+    @property
+    def stone_sprites(self):
+        prefix = f"stone_{self.stone_style}"
+        return f"{prefix}_panel", f"{prefix}_rails"
 
 
 PRESSURE_GATE = GateArt("발판문", "depth_gate_open", "depth_gate_panel",
-                        .61, 1.24, (69, 63, 57), (154, 128, 93))
+                        .61, 1.24, (69, 63, 57), (154, 128, 93), "pressure")
 LIGHT_GATE = GateArt("광선문", "depth_light_gate_open", "depth_light_gate_panel",
-                     .66, 1.35, (50, 83, 89), (102, 181, 169))
+                     .66, 1.35, (50, 83, 89), (102, 181, 169), "light")
 WIRE_GATE = GateArt("배선문", "depth_wire_gate_open", "depth_wire_gate_panel",
-                    .63, 1.26, (69, 54, 44), (203, 130, 68))
+                    .63, 1.26, (69, 54, 44), (203, 130, 68), "wire")
 WORKER_GATE = GateArt("인부문", "depth_worker_gate_open", "depth_worker_gate_panel",
-                      .64, 1.26, (59, 48, 56), (166, 145, 118))
+                      .64, 1.26, (59, 48, 56), (166, 145, 118), "worker")
+
+
+def uses_stone_gateways(level):
+    return level.id.startswith("stage_") and bool(level.paint_plates)
 
 
 def gate_art(level, pos):

@@ -1,0 +1,63 @@
+{
+  "atlases": {
+    "stone_gates": "atlases/stone_gates.png"
+  },
+  "sprites": {
+    "stone_pressure_panel": [
+      "stone_gates",
+      0,
+      0,
+      192,
+      160
+    ],
+    "stone_pressure_rails": [
+      "stone_gates",
+      0,
+      160,
+      192,
+      160
+    ],
+    "stone_wire_panel": [
+      "stone_gates",
+      192,
+      0,
+      192,
+      160
+    ],
+    "stone_wire_rails": [
+      "stone_gates",
+      192,
+      160,
+      192,
+      160
+    ],
+    "stone_light_panel": [
+      "stone_gates",
+      384,
+      0,
+      192,
+      160
+    ],
+    "stone_light_rails": [
+      "stone_gates",
+      384,
+      160,
+      192,
+      160
+    ],
+    "stone_worker_panel": [
+      "stone_gates",
+      576,
+      0,
+      192,
+      160
+    ],
+    "stone_worker_rails": [
+      "stone_gates",
+      576,
+      160,
+      192,
+      160
+    ]
+  }
+}

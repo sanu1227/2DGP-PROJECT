@@ -7,7 +7,7 @@ from math import ceil, cos, hypot, pi, sin
 
 import pico2d.pico2d as p
 
-from game.gate_art import gate_art, gate_axis, gate_jambs
+from game.gate_art import gate_art, gate_axis, gate_jambs, uses_stone_gateways
 from game.layout import BOARD_BOTTOM, BOARD_TOP, HEIGHT
 from game.themes import topdown_finishes
 
@@ -116,16 +116,24 @@ def doorway_floor(art, board, level, pos, materials):
         stone(materials.cap, start, end, .54, (196, 198, 194))
 
 
-def workshop_doorway(art, board, pos, materials, opening):
-    """왼쪽 통로에서 보이는 석조 개구부와 그 안의 철창을 그린다."""
+def stone_gateway(art, board, level, pos, materials, opening):
+    """벽 안쪽으로 올라가는 문과 양옆 벽에 물린 석조 개구부."""
     sx, sy = board.screen(pos)
     size = board.cell_size
+    x, y = pos
+    horizontal = bool(gate_axis(level, pos)[0])
+    workshop = level.id == "stage_01"
+    side_rise = .33 if workshop else .42
+    start_cell, end_cell = ((x - 1, y), (x + 1, y)) if horizontal else ((x, y + 1), (x, y - 1))
+    start = -.80 if start_cell in level.walls else -.49
+    end = .83 if end_cell in level.walls else .49
     back, front = -.17, .24
-    south, north = -.80, .83
     gap, lintel = .37, .73
 
     def point(depth, along, height):
-        return sx + size * (depth - .33 * height), sy + size * (along + .23 * height)
+        if horizontal:
+            return sx + size * along, sy + size * (.53 * height - depth)
+        return sx + size * (depth - side_rise * height), sy + size * (along + .23 * height)
 
     def quad(corners, color, material=None, rows=(0, 1)):
         texture = None
@@ -147,15 +155,42 @@ def workshop_doorway(art, board, pos, materials, opening):
 
     # 문이 올라갔을 때도 안쪽 바닥과 양쪽 석재 단면이 이어져야 통로로 보인다.
     radial_layer(sx, sy, size * .53, size * .48, (13, 12, 14), 140)
-    panel(art, materials.floor, sx + size * back, sy - size * gap,
-          size * (front - back), size * gap * 2, tint=(186, 177, 159))
-    radial_layer(sx + size * .23, sy, size * .30, size * .32, (211, 170, 118), 44)
+    quad(((back, -gap, 0), (back, gap, 0), (front, gap, 0), (front, -gap, 0)),
+         (186, 177, 159), materials.floor)
+    glow_x, glow_y = point(.23, 0, 0)
+    radial_layer(glow_x, glow_y, size * .30, size * .32, (211, 170, 118), 44)
     for along, tint in ((-gap, (153, 148, 138)), (gap, (108, 109, 112))):
         quad(((back, along, lintel), (front, along, lintel), (front, along, 0), (back, along, 0)),
              tint, materials.face, (.32, .99))
 
-    # 철창은 문턱에서 들어 올려지고 윗돌 뒤에서 잘린다.
     rail_depth = .145
+    if workshop:
+        draw_workshop_grille(face, rail_depth, gap, lintel, opening)
+    else:
+        gate_panel, rails = gate_art(level, pos).stone_sprites
+        if opening < 1:
+            # 문짝 윗부분부터 들보 뒤로 사라진다. 아래쪽 문양과 비율은 유지한다.
+            face(rail_depth, -gap, gap, lintel * opening, lintel,
+                 (230, 226, 219), gate_panel, (opening, 1))
+        face(rail_depth + .023, -gap - .068, gap + .068, 0, lintel,
+             (216, 212, 205), rails)
+
+    # 기둥과 들보에 같은 석재를 사용하고, 벽이 있는 방향으로 윗돌을 길게 물린다.
+    for low, high in ((start, -gap), (gap, end)):
+        face(front, low, high, 0, lintel, (179, 175, 167), materials.face, (.30, .98))
+    face(front, start, end, lintel, 1, (208, 202, 192), materials.face, (.17, .59))
+    quad(((back, start, 1), (back, end, 1), (front, end, 1), (front, start, 1)),
+         (217, 212, 201), materials.cap, (0, .39))
+    for joint in (-.58, -.20, .21, .61):
+        if start < joint < end:
+            p.draw_line(*point(back, joint, 1), *point(front, joint, 1), 46, 43, 41, 158)
+            p.draw_line(*point(back, joint + .012, 1), *point(front, joint + .012, 1), 175, 163, 143, 100)
+    p.draw_line(*point(front, start, 1), *point(front, end, 1), 163, 148, 127, 176)
+    p.draw_line(*point(front, -gap, lintel), *point(front, gap, lintel), 30, 29, 28, 219)
+
+
+def draw_workshop_grille(face, rail_depth, gap, lintel, opening):
+    # 첫 방의 철창은 윗돌에 가려지는 높이까지만 그린다.
     for along in (-gap, gap):
         face(rail_depth + .013, along - .022, along + .022, 0, lintel, (77, 77, 75))
     if opening < 1:
@@ -167,18 +202,6 @@ def workshop_doorway(art, board, pos, materials, opening):
         for rail, tint in ((bottom, (101, 102, 99)), (.33 + rise, (128, 129, 124))):
             if rail < lintel:
                 face(rail_depth + .01, -gap + .022, gap - .022, rail, min(rail + .046, lintel), tint)
-
-    # 두 기둥과 들보를 석벽 안까지 연장하고 한 장의 윗면으로 맞물린다.
-    for start, end in ((south, -gap), (gap, north)):
-        face(front, start, end, 0, lintel, (179, 175, 167), materials.face, (.30, .98))
-    face(front, south, north, lintel, 1, (208, 202, 192), materials.face, (.17, .59))
-    quad(((back, south, 1), (back, north, 1), (front, north, 1), (front, south, 1)),
-         (217, 212, 201), materials.cap, (0, .39))
-    for joint in (-.58, -.20, .21, .61):
-        p.draw_line(*point(back, joint, 1), *point(front, joint, 1), 46, 43, 41, 158)
-        p.draw_line(*point(back, joint + .012, 1), *point(front, joint + .012, 1), 175, 163, 143, 100)
-    p.draw_line(*point(front, south, 1), *point(front, north, 1), 163, 148, 127, 176)
-    p.draw_line(*point(front, -gap, lintel), *point(front, gap, lintel), 30, 29, 28, 219)
 
 
 def wall_rim(art, board, pos, floors, materials, *, partition=False):
@@ -520,9 +543,10 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
                         wall_rim(art, board, pos, painted_floor, materials, partition=partition)
                     if pos in recesses:
                         wall_recess(art, board, pos, recesses[pos], materials)
+        stone_gateways = uses_stone_gateways(level)
         for pos in level.gates.keys() & floors:
-            if level.id == "stage_01":
-                workshop_doorway(art, board, pos, materials, gate_openings[pos])
+            if stone_gateways:
+                stone_gateway(art, board, level, pos, materials, gate_openings[pos])
             else:
                 doorway_floor(art, board, level, pos, materials)
         spill = .18 if section else EXTERIOR_LIGHT_STRENGTH

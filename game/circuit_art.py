@@ -4,6 +4,7 @@ from math import cos, hypot, sin
 
 import pico2d.pico2d as p
 
+from game.gate_art import uses_stone_gateways
 from game.levels import DIRECTIONS
 from game.mechanics import wire_obstructions
 from game.play_effects import alpha_blend
@@ -98,7 +99,7 @@ class CircuitFeedback:
         level, state = game.level, game.state
         hinges = level.hinged_gates
         conduits = game.known_conduits & set(level.conduit_ports.values())
-        recessed_gates = level.paint_gates if level.id == "stage_01" else frozenset()
+        recessed_gates = level.paint_gates if uses_stone_gateways(level) else frozenset()
 
         def point(cell):
             x, y = board.screen(cell)
@@ -113,7 +114,7 @@ class CircuitFeedback:
 
         def edge(start, end):
             # 철창에 닿는 마지막 도선은 석벽 속을 지나간다.
-            if start in recessed_gates or end in recessed_gates:
+            if level.id == "stage_01" and (start in recessed_gates or end in recessed_gates):
                 return ()
             if end in conduits and level.conduit_ports.get(start) == end:
                 return conduit_edge(board, start, end, point(start))
@@ -128,7 +129,8 @@ class CircuitFeedback:
                 live = game.gate_status(wire.gate, state) == "open"
                 signal = (AMBER, TEAL)[index % 2]
                 color = signal if live else DIM
-                self.draw_wire(wire, edge, color, live, obstructions, now, visible=visible)
+                self.draw_wire(wire, edge, color, live, obstructions, now, visible=visible,
+                               recessed=wire.gate in recessed_gates)
                 for cell in obstructions:
                     if visible is not None and cell not in visible:
                         continue
@@ -153,7 +155,7 @@ class CircuitFeedback:
                 opened = game.gate_status(cell) == "open"
                 socket(art, point(cell), size, "gate", TEAL if opened else AMBER, opened)
 
-    def draw_wire(self, wire, edge, color, live, obstructions, now, *, visible=None):
+    def draw_wire(self, wire, edge, color, live, obstructions, now, *, visible=None, recessed=False):
         began = self.connected_at.get(wire)
         pulse = None
         if live:
@@ -166,6 +168,8 @@ class CircuitFeedback:
                 continue
             left = .22 if start in obstructions else 0
             right = .78 if end in obstructions else 1
+            if recessed and end == wire.gate:
+                right = min(right, .70)
             for a, b, begin, finish in edge_pieces(edge(start, end)):
                 lo, hi = max(left, begin), min(right, finish)
                 if lo >= hi:

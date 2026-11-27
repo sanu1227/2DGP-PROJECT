@@ -8,7 +8,7 @@ import pico2d.pico2d as p
 
 from game.device_links import device_links, device_lighting, draw_device_links
 from game.device_outline import DeviceOutlines, OUTLINE_COLOR
-from game.gate_art import PRESSURE_GATE, gate_art, gate_axis
+from game.gate_art import PRESSURE_GATE, gate_art, gate_axis, uses_stone_gateways
 from game.hinged_gate import draw_hinged_gate
 from game.layout import HEIGHT
 from game.levels import DIRECTIONS
@@ -46,7 +46,7 @@ WORKSHOP_SPRITES = {name: f"workshop_{name}" for name in (
     "lever_off", "lever_on", "part", "anvil", "lantern", "candle_sconce", "tool_rack",
 )}
 ROOM_SPRITES = WORKSHOP_SPRITES | {name: f"depth_{name}" for name in (
-    "bone", "soldier_carried", "soldier_deployed", "post_empty",
+    "bone", "soldier_carried", "post_empty",
     "bench_empty", "bench_bone", "plate_up", "plate_down", "rubble",
     "chute_outlet", "chute_inlet", "source", "receiver", "receiver_powered", "mirror_base", "winch", "helper",
     "crystal_sconce", "lantern", "candle_sconce", "air_vent", "wall_pipes", "crest",
@@ -73,7 +73,7 @@ DEVICE_SCALES = {
     "lever_off": .60, "lever_on": .60,
     "bench_empty": .70, "bench_bone": .70,
     "plate_up": .58, "plate_down": .58, "worker_plate_down": .54,
-    "post_empty": .68, "soldier_deployed": .68,
+    "post_empty": .68, "soldier_deployed": 1.06,
     "chute_inlet": .70, "chute_outlet": .61,
     "source": .62, "receiver": .63, "receiver_powered": .63, "mirror_base": .67,
     "winch": .65, "helper": .65,
@@ -91,8 +91,9 @@ class TopDownArt:
         self.atlases = {}
         self.outlines = DeviceOutlines()
         manifest = json.loads((ASSET_ROOT / "manifest.json").read_text(encoding="utf-8"))
-        self.sprites = manifest["sprites"]
-        self.files = manifest["atlases"]
+        gates = json.loads((ASSET_ROOT / "stone_gates.json").read_text(encoding="utf-8"))
+        self.sprites = manifest["sprites"] | gates["sprites"]
+        self.files = manifest["atlases"] | gates["atlases"]
 
     def close(self):
         self.outlines.close()
@@ -327,6 +328,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     art = view.topdown_art
     size, half = board.cell_size, board.half_width
     stage = STAGE_THEMES.get(level.id, 1)
+    stone_gateways = uses_stone_gateways(level)
     scene = scene_for(level)
     ready = game.ready_to_exit
     entries = device_entries(game, gate_statuses, powered, ready)
@@ -428,7 +430,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         style = {"outline": outline * opacity, "lighting": light, "opacity": opacity}
         device_size = size * DEVICE_SCALES.get(sprite, .68)
         if pos in level.gates:
-            if level.id != "stage_01":
+            if not stone_gateways:
                 design = gate_art(level, pos)
                 if direction := level.hinged_gates.get(pos):
                     draw_hinged_gate(art, sx, sy, size * .88, gate_openings[pos], direction, design,
@@ -458,10 +460,13 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         elif pos in level.sources:
             art.draw(asset, sx, sy, device_size, angle=SOURCE_ANGLES[level.sources[pos]], **style)
         elif pos in state.soldiers:
-            art.draw(sprites.get("post_empty", "post_empty"), sx, sy, size * DEVICE_SCALES["post_empty"], **style)
-            if view.work_feedback.contacted(pos, "deploy", now):
-                art.draw(asset, sx, sy, device_size, height_scale=view.work_feedback.soldier_height(pos, now),
-                         lighting=light, opacity=opacity)
+            deployed = view.work_feedback.contacted(pos, "deploy", now)
+            post = "depth_post_occupied" if deployed else sprites.get("post_empty", "post_empty")
+            art.draw(post, sx, sy, size * DEVICE_SCALES["post_empty"], **style)
+            if deployed:
+                height = device_size * view.work_feedback.soldier_height(pos, now)
+                view.draw_deployed_guard(level.id, sx, sy - size * .20, height,
+                                         opacity=opacity, tint=light.tint if light else None)
         elif sprite == "lever_on":
             progress = view.work_feedback.progress(pos, "lever", now)
             lever = asset if view.work_feedback.contacted(pos, "lever", now) else sprites["lever_off"]

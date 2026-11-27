@@ -9,7 +9,7 @@ from math import ceil, cos, hypot, sin, tau
 import pico2d.pico2d as p
 
 from game.front_end import Button, bevel
-from game.gate_art import gate_art, gate_axis, gate_jambs
+from game.gate_art import gate_art, gate_axis, gate_jambs, uses_stone_gateways
 from game.layout import HEIGHT, WIDTH
 from game.levels import DIRECTIONS
 from game.magic import mirror_output
@@ -224,11 +224,17 @@ def material_at(level, state):
         yield (9.23, 6.64, 9.34, 7.03), .78, (145, 100, 82)
 
 
+def inspection_gate_sprites(level, design):
+    if uses_stone_gateways(level) and level.id != "stage_01":
+        return design.stone_sprites
+    return design.panel, design.frame
+
+
 def gate_faces(camera, game):
     level = game.level
     for pos in level.gates:
         x, y = pos
-        design = gate_art(level, pos)
+        panel_sprite, frame_sprite = inspection_gate_sprites(level, gate_art(level, pos))
         axis = gate_axis(level, pos)
         horizontal = bool(axis[0])
         near = camera.position[1] < y if horizontal else camera.position[0] < x
@@ -250,12 +256,12 @@ def gate_faces(camera, game):
         if game.gate_status(pos) == "closed":
             depth = -.143 if near else .143
             panel = wall_face(point(-.388, depth), point(.388, depth), .058, 2.22)
-            if face := surface(camera, panel, (232, 229, 222), material=design.panel):
+            if face := surface(camera, panel, (232, 229, 222), material=panel_sprite):
                 yield face
 
         depth = -.167 if near else .167
         frame = wall_face(point(-.482, depth), point(.482, depth), .06, 2.23)
-        if face := surface(camera, frame, (244, 240, 231), material=design.frame, outline=False):
+        if face := surface(camera, frame, (244, 240, 231), material=frame_sprite, outline=False):
             yield face
 
 
@@ -519,7 +525,7 @@ def texture_regions(view, stage, *, gate_sprites=()):
 
 def draw_surfaces(camera, view, game, *, roaming=False, working_lever=None):
     designs = dict.fromkeys(gate_art(game.level, pos) for pos in game.level.gates)
-    sprites = [sprite for design in designs for sprite in (design.frame, design.panel)]
+    sprites = [sprite for design in designs for sprite in inspection_gate_sprites(game.level, design)]
     regions = texture_regions(view, game.level.id, gate_sprites=sprites)
     with ExitStack() as stack:
         if roaming and (game.level.wall_levers or game.level.inspection_mirrors):
