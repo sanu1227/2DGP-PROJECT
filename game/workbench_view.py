@@ -423,7 +423,11 @@ class WorkbenchView:
         if game.state.carrying == "bone" and not game.act_at_workbench(target):
             return None
         if game.state.bench_bones.get(target, 0) == 2 and game.workbench_target() == target:
-            return cls(target, assembly_design(game.level.id))
+            fitted = game.state.fitted_parts.setdefault(target, set())
+            session = cls(target, assembly_design(game.level.id), fitted=fitted)
+            if session.selected in fitted and not session.assembly_ready:
+                session.step_part(1)
+            return session
         return None
 
     def can_confirm(self, game, now):
@@ -512,7 +516,7 @@ def draw_awake_eyes(session, now):
         for x, y, owner in session.design.eyes:
             if owner not in session.fitted or not session.part_at_rest(owner, now):
                 continue
-            gain = smooth((now - session.fitted_at.get(owner, now)) / .45)
+            gain = smooth((now - session.fitted_at.get(owner, now - .45)) / .45)
             dx = max(-2.6, min(2.6, (pointer[0] - x) * .016)) if pointer else 0
             dy = max(-2, min(2, (pointer[1] - y) * .012)) if pointer else 0
             x, y = x + dx, y + dy

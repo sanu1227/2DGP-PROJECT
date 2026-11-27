@@ -36,6 +36,7 @@ class State:
     active: bool = False
     soldiers: set[Pos] = field(default_factory=set)
     bench_bones: dict[Pos, int] = field(default_factory=dict)
+    fitted_parts: dict[Pos, set[int]] = field(default_factory=dict)
     moves: int = 0
     cleared: bool = False
     mirror_rotations: dict[Pos, int] = field(default_factory=dict)
@@ -647,6 +648,7 @@ class Game:
                     return True, "뼈 두 묶음이 준비됐습니다. 해골 병사를 조합하세요."
                 return True, "뼈를 납품했습니다. 한 묶음 더 필요합니다."
             del state.bench_bones[pos]
+            state.fitted_parts.pop(pos, None)
             state.carrying = "soldier"
             return True, "해골 병사를 조립해 들었습니다. 초소로 운반하세요."
         if operation == "deploy":

@@ -95,6 +95,21 @@ class FirstPersonWorkbenchTests(unittest.TestCase):
         self.assertTrue(reopened.can_fit(game, 0))
         self.assertEqual(game.state.moves, 2)
 
+    def test_leaving_preserves_parts_until_completion_or_restart(self):
+        game = self.game
+        game.state.bench_bones[self.bench] = 2
+        game.state.carrying = None
+        session = WorkbenchView.open(game, self.bench)
+        for _ in session.design.parts:
+            session.fit_selected()
+        reopened = WorkbenchView.open(game, self.bench)
+        self.assertTrue(reopened.assembly_ready)
+        self.assertTrue(reopened.can_confirm(game, 0))
+        self.assertTrue(game.act_at_workbench(self.bench))
+        self.assertNotIn(self.bench, game.state.fitted_parts)
+        game.restart()
+        self.assertFalse(game.state.fitted_parts)
+
     def test_every_assembly_stage_and_part_has_an_image(self):
         guards = set()
         for level in blueprint_rooms(load_levels()):
