@@ -526,7 +526,7 @@ def draw_floor_marks(elapsed=None):
                     p.draw_line(*a, *b, *TEAL, round(43 + 112 * flash))
 
 
-def draw_finished_guard(view, design, elapsed, *, foot=GUARD_FOOT, scale=1, opacity=1, tint=None):
+def draw_finished_guard(view, design, elapsed, *, foot=GUARD_FOOT, scale=1, opacity=1, tint=None, glow=0):
     """같은 완성 병사를 조립 화면과 배치 화면의 크기에 맞춰 그린다."""
     def position(point):
         x, y = point
@@ -541,6 +541,14 @@ def draw_finished_guard(view, design, elapsed, *, foot=GUARD_FOOT, scale=1, opac
     if progress > 0 and design.shield_center:
         draw_sprite(view.field_art.image(SHIELD_ART), *position(design.shield_center), 217 * scale,
                     angle=.12, opacity=progress * opacity, tint=tint)
+    if glow:
+        strength = opacity * glow
+        radius = max(3, 24 * scale)
+        with alpha_blend():
+            for x, y, _ in design.eyes:
+                x, y = position((x, y))
+                radial_layer(x, y, radius, radius, TEAL, round(150 * strength))
+                p.draw_circle(x, y, 1, 170, 249, 219, round(240 * strength), filled=True)
 
 
 def draw_bone_pile(view, session):
