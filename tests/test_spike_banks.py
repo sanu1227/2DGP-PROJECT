@@ -5,7 +5,7 @@ from game.levels import load_levels
 from game.model import Game
 from game.spike_repair_view import (
     FRONT_RIM_DEPTH, HANDLE_TRAVEL, RELEASE_THRESHOLD, ROWS, STONE_BACK_EDGE, TEST_LIFT, TEST_SECONDS,
-    SpikeRepairView, handle_contact, open_spike_repair, plate_contact, stone_contact, stone_position,
+    SpikeRepairView, handle_contact, open_spike_repair, plate_contact,
 )
 
 
@@ -28,8 +28,9 @@ class SpikeBankTests(unittest.TestCase):
         return work.release(handle_contact(handle, HANDLE_TRAVEL), now + .3)
 
     def extract(self, work, row, now):
-        self.assertEqual(work.press(stone_contact(row=row), now), "stone")
-        self.assertTrue(work.release(stone_contact(1., row=row), now + .25))
+        jam = work.jam_at(row)
+        self.assertEqual(work.press(jam.contact(), now), "stone")
+        self.assertTrue(work.release(jam.contact(1.), now + .25))
 
     def test_all_nine_sites_remove_stones_before_a_final_test(self):
         layouts = set()
@@ -42,10 +43,10 @@ class SpikeBankTests(unittest.TestCase):
                     work = open_spike_repair(level, target)
                     self.assertIsInstance(work, SpikeRepairView)
                     self.assertEqual(work.stones_for(work.supported_row), ())
-                    layouts.add(work.supports)
+                    layouts.add(tuple((jam.row, jam.handle) for jam in work.jams))
                     self.diagnose(work)
                     now = 2.
-                    for handle in dict.fromkeys(handle for _, handle in work.supports):
+                    for handle in dict.fromkeys(jam.handle for jam in work.jams):
                         self.assertTrue(self.support(work, handle, now))
                         self.assertEqual(work.supported_row, handle)
                         now += .5
@@ -69,18 +70,18 @@ class SpikeBankTests(unittest.TestCase):
     def test_linked_support_uses_another_rows_handle(self):
         work = self.work_for(5)
         self.diagnose(work)
-        ((jam, handle),) = work.supports
-        self.assertNotEqual(jam, handle)
-        self.assertFalse(self.support(work, jam, 2.))
-        self.assertIsNone(work.press(stone_contact(row=jam), 2.5))
-        self.assertTrue(self.support(work, handle, 3.))
-        self.assertEqual(work.stones_for(handle), (jam,))
-        self.extract(work, jam, 3.6)
+        jam, = work.jams
+        self.assertNotEqual(jam.row, jam.handle)
+        self.assertFalse(self.support(work, jam.row, 2.))
+        self.assertIsNone(work.press(jam.contact(), 2.5))
+        self.assertTrue(self.support(work, jam.handle, 3.))
+        self.assertEqual(work.stones_for(jam.handle), (jam.row,))
+        self.extract(work, jam.row, 3.6)
 
     def test_shared_handle_stays_up_while_its_second_stone_remains(self):
         work = self.work_for(6)
         self.diagnose(work)
-        handle = work.supports[0][1]
+        handle = work.jams[0].handle
         self.assertTrue(self.support(work, handle, 2.))
         first, second = work.stones_for(handle)
         self.extract(work, first, 2.6)
@@ -92,10 +93,20 @@ class SpikeBankTests(unittest.TestCase):
         self.extract(work, second, 3.3)
         self.assertTrue(work.repaired)
 
-    def test_each_stone_clears_the_rim_and_has_its_own_landing_spot(self):
-        landings = set()
-        for row in range(len(ROWS)):
-            _, depth, _ = stone_position(RELEASE_THRESHOLD, row=row)
-            self.assertLess(depth + STONE_BACK_EDGE, FRONT_RIM_DEPTH)
-            landings.add(stone_position(1., row=row))
-        self.assertEqual(len(landings), len(ROWS))
+    def test_stones_are_spread_across_the_rows_and_clear_the_rim(self):
+        positions = []
+        for level in self.levels:
+            for target in sorted(level.traps):
+                work = open_spike_repair(level, target)
+                landings = []
+                for jam in work.jams:
+                    positions.append(jam.position(0.))
+                    _, depth, _ = jam.position(RELEASE_THRESHOLD)
+                    self.assertLess(depth + STONE_BACK_EDGE, FRONT_RIM_DEPTH)
+                    self.assertGreater(jam.contact()[1], jam.contact(1.)[1])
+                    landings.append(jam.position(1.)[0])
+                for a, b in zip(sorted(landings), sorted(landings)[1:]):
+                    self.assertGreater(b - a, .22)
+        self.assertLess(min(x for x, _, _ in positions), -.70)
+        self.assertGreater(max(x for x, _, _ in positions), .25)
+        self.assertGreaterEqual(len({(x, z) for x, z, _ in positions}), 12)
