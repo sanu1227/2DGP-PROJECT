@@ -251,6 +251,22 @@ class BlueprintTests(unittest.TestCase):
             self.draw(editor, game, route)
         self.apply(editor, game)
 
+    def test_reopen_retains_draft_and_unfinished_stroke_without_powering_gate(self):
+        game = Game(self.levels[1])
+        editor = BlueprintEditor(game)
+        self.draw(editor, game, STORAGE)
+        self.draw(editor, game, OSSUARY_EXIT[1:3])
+        game.wiring_draft = editor.draft(game)
+        reopened = BlueprintEditor(game)
+        self.assertEqual(reopened.wires, (Wire(STORAGE),))
+        self.assertEqual(reopened.stroke, list(OSSUARY_EXIT[1:3]))
+        self.assertFalse(game.state.wires)
+        self.draw(reopened, game, OSSUARY_EXIT[2:])
+        self.assertTrue(self.apply(reopened, game))
+        self.assertEqual(game.state.wires, (Wire(OSSUARY_EXIT),))
+        game.restart()
+        self.assertIsNone(game.wiring_draft)
+
     def test_close_mid_opening_reverses_the_visible_pose(self):
         game = Game(self.levels[0])
         editor = BlueprintEditor(game)

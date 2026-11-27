@@ -1263,6 +1263,8 @@ class View:
         else:
             notice = "미연결"
         color = RED if blocked else TEAL if game.blueprint_complete(game.state) else GOLD
+        if game.wiring_draft is not None:
+            notice += " · 초안 보관 중"
         label = f"B  마력 배선   |   {notice}"
         right = WIDTH - 32
         left = right - self.text_width(label, 18) - 37
@@ -1557,6 +1559,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
             if blueprint_editor is not None and (result := blueprint_editor.closing_result()) is not None:
                 previous = game.state
                 view.resume()
+                game.wiring_draft = blueprint_editor.draft(game) if result == "cancel" else None
                 if result == "apply" and game.apply_wiring(blueprint_editor.wires):
                     view.audio.play_ui("wire_commit")
                     view.animate_devices(game, previous)

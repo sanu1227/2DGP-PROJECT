@@ -12,6 +12,7 @@ from game.circuit_art import RED, point_on_edge
 from game.field_art import PAPER_GRID, PAPER_INK, PAPER_WALL
 from game.front_end import Button, bevel
 from game.layout import WIDTH, HEIGHT
+from game.model import WiringDraft
 from game.levels import Wire
 from game.navigation import TopDownBoard
 from game.play_effects import alpha_blend
@@ -102,6 +103,12 @@ class BlueprintEditor:
         self.owner = None
         self.dragging = False
         self.notice = ""
+        draft = game.wiring_draft
+        if draft is not None:
+            self.change(draft.wires)
+            self.stroke = list(draft.stroke)
+            self.ink = [[self.paper.screen(cell)] for cell in self.stroke]
+            self.owner = self.wire_at(self.stroke[0]) if self.stroke else None
         self.opened_at = perf_counter()
         self.opening_skipped = False
         self.closing = None
@@ -208,6 +215,11 @@ class BlueprintEditor:
             return old[:first] + stroke
         if end in level.paint_plates and start != self.owner.plate:
             return stroke[::-1] + old[first + 1:]
+        return None
+
+    def draft(self, game):
+        if self.stroke or self.wires != game.state.wires:
+            return WiringDraft(self.wires, tuple(self.stroke))
         return None
 
     def change(self, wires):
@@ -477,7 +489,7 @@ class BlueprintEditor:
         box((0, 0, WIDTH - 1, HEIGHT - 1), (13, 22, 25))
         self.draw_paper(view, game.level)
         view.text(42, 906, "마력 도면", 48, INK)
-        view.text(320, 902, game.level.title, 22, MUTED)
+        view.text(320, 902, game.level.title + ("  ·  초안" if self.draft(game) else ""), 22, MUTED)
         self.draw_tools(view)
         view.text(1041, 919, "Tab 누르는 동안 방 보기", 16, TEAL)
         view.text(1041, 895, f"연결 {len(self.wires)}/{game.level.wire_slots}개", 16, MUTED)
@@ -596,6 +608,8 @@ class PracticeBlueprintEditor(BlueprintEditor):
         self.draw_paper(view, game.level)
         view.text(42, 906, "연습방", 48, INK)
         view.text(824, 906, "마력 도면", 48, INK)
+        if self.draft(game):
+            view.text(1056, 903, "초안", 22, TEAL)
         self.draw_wire_budget(view, game, left=448)
         for pos, label in ((next(iter(game.level.paint_plates)), "발판"),
                            (next(iter(game.level.paint_gates)), "문")):

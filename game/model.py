@@ -27,6 +27,12 @@ class Echo:
     just_stepped: bool = False
 
 
+@dataclass(frozen=True)
+class WiringDraft:
+    wires: tuple[Wire, ...]
+    stroke: tuple[Pos, ...]
+
+
 @dataclass
 class State:
     player: Pos
@@ -67,6 +73,7 @@ class Game:
                            mirror_rotations=rotations,
                            movable_mirrors=set(self.level.movable_mirrors & self.level.mirrors))
         self.history: list[State] = []
+        self.wiring_draft: WiringDraft | None = None
         self.visited_cells = {self.level.start}
         self.message = INTERACTION_HELP
 
