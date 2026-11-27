@@ -225,14 +225,14 @@ def material_at(level, state):
 
 
 def inspection_gate_sprites(level, design):
-    if uses_stone_gateways(level) and level.id != "stage_01":
+    if uses_stone_gateways(level):
         return design.stone_sprites
     return design.panel, design.frame
 
 
 def gate_faces(camera, game):
     level = game.level
-    articulated = uses_stone_gateways(level) and level.id != "stage_01"
+    articulated = uses_stone_gateways(level)
     for pos in level.gates:
         x, y = pos
         design = gate_art(level, pos)

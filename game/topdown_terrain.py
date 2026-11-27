@@ -179,20 +179,17 @@ def stone_gateway(art, board, level, pos, materials, opening):
              tint, materials.face, (.32, .99))
 
     rail_depth = .145
-    if workshop:
-        draw_workshop_grille(face, rail_depth, gap, lintel, opening)
-    else:
-        gate_panel, rails = design.stone_sprites
-        for leaf in stone_gate_leaves(design, opening):
-            a, ad = leaf.left
-            b, bd = leaf.right
-            left = rail_depth + ad * gap, a * gap
-            right = rail_depth + bd * gap, b * gap
-            low, high = lintel * leaf.bottom, lintel * leaf.top
-            quad(((*left, high), (*right, high), (*right, low), (*left, low)),
-                 (239, 234, 227), gate_panel, leaf.rows, leaf.columns, leaf.alpha)
-        face(rail_depth + .023, -gap - .068, gap + .068, 0, lintel,
-             (216, 212, 205), rails)
+    gate_panel, rails = design.stone_sprites
+    for leaf in stone_gate_leaves(design, opening):
+        a, ad = leaf.left
+        b, bd = leaf.right
+        left = rail_depth + ad * gap, a * gap
+        right = rail_depth + bd * gap, b * gap
+        low, high = lintel * leaf.bottom, lintel * leaf.top
+        quad(((*left, high), (*right, high), (*right, low), (*left, low)),
+             (239, 234, 227), gate_panel, leaf.rows, leaf.columns, leaf.alpha)
+    face(rail_depth + .023, -gap - .068, gap + .068, 0, lintel,
+         (216, 212, 205), rails)
 
     # 기둥과 들보에 같은 석재를 사용하고, 벽이 있는 방향으로 윗돌을 길게 물린다.
     for low, high in ((start, -gap), (gap, end)):
@@ -238,21 +235,6 @@ def draw_gate_crown(quad, point, materials, style, crown, start, end, back, fron
             quad(top, (metal_shade, metal_shade, metal_shade), trim, columns=columns)
         p.draw_line(*point(*shoulder_a), *point(*shoulder_b), 45, 43, 41, 100)
     p.draw_line(*point(front, start, lintel), *point(front, end, lintel), 30, 29, 28, 154)
-
-
-def draw_workshop_grille(face, rail_depth, gap, lintel, opening):
-    # 첫 방의 철창은 윗돌에 가려지는 높이까지만 그린다.
-    for along in (-gap, gap):
-        face(rail_depth + .013, along - .022, along + .022, 0, lintel, (77, 77, 75))
-    if opening < 1:
-        rise = (lintel - .055) * opening
-        bottom = .055 + rise
-        for along in (-.30, -.20, -.10, 0, .10, .20, .30):
-            face(rail_depth, along - .017, along + .017, bottom, lintel, (67, 65, 62))
-            face(rail_depth + .006, along - .011, along, bottom, lintel, (172, 171, 158))
-        for rail, tint in ((bottom, (101, 102, 99)), (.33 + rise, (128, 129, 124))):
-            if rail < lintel:
-                face(rail_depth + .01, -gap + .022, gap - .022, rail, min(rail + .046, lintel), tint)
 
 
 def wall_rim(art, board, pos, floors, materials, *, partition=False):
