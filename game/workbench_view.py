@@ -36,19 +36,35 @@ FLOOR_RINGS = tuple(
           for i in range(count))
     for y, width, height, count in ((227.54, 213.53, 82.83, 44), (233.66, 180.88, 69.49, 40))
 )
-GUARD_SWING = (
-    (0, 0), (.23, -1.93), (.33, -2.02), (.46, 1.16),
-    (.56, 1.02), (DEPLOY_MOTION_SECONDS, 0),
+SWORD_DEPLOY = (
+    (0, 0, 0), (.16, -.62, -1.10), (.31, -.76, -1.58),
+    (.46, .46, .29), (.57, .37, -.04), (DEPLOY_MOTION_SECONDS, 0, 0),
 )
+FISTS_DEPLOY = (
+    (0, 0, 0), (.14, -.20, -.72), (.28, -.25, -2.14),
+    (.39, -.96, -1.21), (.48, -.91, -1.24), (.61, -.48, -.95), (.78, 0, 0),
+)
+GUARD_ELBOWS = {
+    "stage_02": ((235, 364), (681, 369)),
+    "stage_03": ((216, 336), (585, 335)),
+    "stage_04": ((169, 366), (635, 363)),
+    "stage_05": ((165, 345), (630, 353)),
+    "stage_06": ((202, 344), (594, 338)),
+}
 
 
-def guard_swing_angle(age):
-    if age is None or not 0 <= age < DEPLOY_MOTION_SECONDS:
-        return 0
-    for (start, before), (end, after) in zip(GUARD_SWING, GUARD_SWING[1:]):
+def deployment_arm_angles(age, armed, side):
+    """검 쪽 팔은 베는 동작, 맨손은 양 주먹을 들어 경계하는 동작을 한다."""
+    frames = SWORD_DEPLOY if armed else FISTS_DEPLOY
+    age = None if age is None else age - side * .04
+    if age is None or not 0 <= age < frames[-1][0]:
+        return 0, 0
+    direction = -1 if side else 1
+    for (start, upper, lower), (end, next_upper, next_lower) in zip(frames, frames[1:]):
         if age <= end:
             progress = smooth((age - start) / (end - start))
-            return before + (after - before) * progress
+            return (direction * (upper + (next_upper - upper) * progress),
+                    direction * (lower + (next_lower - lower) * progress))
 
 
 @dataclass(frozen=True)
@@ -56,6 +72,7 @@ class GuardArm:
     path: str
     center: tuple[float, float]
     shoulder: tuple[float, float]
+    elbow: tuple[float, float]
 
 
 @dataclass(frozen=True)
@@ -188,7 +205,7 @@ class AssemblyDesign:
     solid_silhouette: bool = False
     bone_pile: tuple[PileBone, ...] = ()
     fit_tolerance: int = SNAP_MARGIN
-    swing_arm: GuardArm | None = None
+    deployment_arms: tuple[GuardArm, ...] = ()
 
 
 def cut_fragments(art, regions, screen, scale, reserved):
@@ -278,16 +295,18 @@ def assembly_design(stage_id):
     pile = tuple(PileBone(indices[key], (x, y), angle, scale)
                  for key, (x, y, angle, scale) in layout.get("bone_pile", {}).items())
     fit_tolerance = FIT_TOLERANCES[stage_id]
-    arm = layout["parts"]["left_arm"]
-    swing_arm = GuardArm(f"{part_dir}/left_arm.png", tuple(arm["center"]), tuple(arm["joint"]))
+    arm_names = ("left_arm",) if equipment else ("left_arm", "right_arm")
+    arms = tuple(GuardArm(f"{part_dir}/{key}.png", tuple(layout["parts"][key]["center"]),
+                          tuple(layout["parts"][key]["joint"]), elbow)
+                 for key, elbow in zip(arm_names, GUARD_ELBOWS[stage_id]))
     if equipment:
         return AssemblyDesign(layout["title"], art, height, tuple(parts), feet, tuple(eyes), screen(equipment["blade_hand"]),
                               tuple(equipment["blade_pivot"]), screen(equipment["shield_center"]),
                               solid_silhouette=solid_silhouette, bone_pile=pile, fit_tolerance=fit_tolerance,
-                              swing_arm=swing_arm)
+                              deployment_arms=arms)
     return AssemblyDesign(layout["title"], art, height, tuple(parts), feet, tuple(eyes),
                           solid_silhouette=solid_silhouette, bone_pile=pile, fit_tolerance=fit_tolerance,
-                          swing_arm=swing_arm)
+                          deployment_arms=arms)
 
 
 def outline_distance_sq(point, loop):
@@ -552,43 +571,51 @@ def draw_floor_marks(elapsed=None):
 
 
 @cache
-def guard_swing_layers(art, arm):
-    """조립용 팔 마스크로 완성 그림의 픽셀을 팔과 나머지 몸체에 나눈다."""
+def guard_arm_layers(art, arms):
+    """완성 그림의 팔을 팔꿈치에서 나눠 두 뼈가 각각 회전할 수 있게 한다."""
     with Image.open(ART_ROOT / art) as source:
         body = source.convert("RGBA")
-    with Image.open(ART_ROOT / arm.path) as source:
-        mask = source.convert("RGBA").getchannel("A").point(lambda value: 255 if value else 0)
-    region = Image.new("L", body.size)
-    region.paste(mask, (round(arm.center[0] - mask.width / 2), round(arm.center[1] - mask.height / 2)))
-    alpha = body.getchannel("A")
-    arm_alpha = ImageChops.multiply(alpha, region)
-    bounds = arm_alpha.getbbox()
-    moving = body.crop(bounds)
-    moving.putalpha(arm_alpha.crop(bounds))
-    body.putalpha(ImageChops.subtract(alpha, arm_alpha))
-    left, top, right, bottom = bounds
-    return body, moving, ((left + right) / 2, (top + bottom) / 2)
+    remaining = body.getchannel("A")
+    layers = []
+    span = max(body.size) * 2
+    overlap = body.height * .028
+    for arm in arms:
+        with Image.open(ART_ROOT / arm.path) as source:
+            mask = source.convert("RGBA").getchannel("A").point(lambda value: 255 if value else 0)
+        region = Image.new("L", body.size)
+        region.paste(mask, (round(arm.center[0] - mask.width / 2), round(arm.center[1] - mask.height / 2)))
+        alpha = ImageChops.multiply(remaining, region)
+        remaining = ImageChops.subtract(remaining, alpha)
+        ex, ey = arm.elbow
+        dx, dy = ex - arm.shoulder[0], ey - arm.shoulder[1]
+        length = hypot(dx, dy)
+        dx, dy = dx / length, dy / length
+        pieces = []
+        # 절단면을 조금 겹쳐 팔꿈치를 구부려도 관절에 빈틈이 보이지 않게 한다.
+        for side in (-1, 1):
+            cut = Image.new("L", body.size)
+            ImageDraw.Draw(cut).polygon([
+                (ex + dx * forward - dy * across, ey + dy * forward + dx * across)
+                for forward, across in ((-side * overlap, -span), (-side * overlap, span),
+                                        (side * span, span), (side * span, -span))
+            ], fill=255)
+            piece_alpha = ImageChops.multiply(alpha, cut)
+            bounds = piece_alpha.getbbox()
+            piece = body.crop(bounds)
+            piece.putalpha(piece_alpha.crop(bounds))
+            left, top, right, bottom = bounds
+            pieces.append((piece, ((left + right) / 2, (top + bottom) / 2)))
+        layers.append(tuple(pieces))
+    body.putalpha(remaining)
+    return body, tuple(layers)
 
 
 def draw_finished_guard(view, design, elapsed, *, foot=GUARD_FOOT, scale=1, opacity=1, tint=None, age=None):
     """같은 완성 병사를 조립 화면과 배치 화면의 크기에 맞춰 그린다."""
     size = design.height * scale
-    angle = guard_swing_angle(age) if design.swing_arm else 0
-    arm_image, shoulder, arm_center = None, None, None
-    if angle:
-        body, arm, center = guard_swing_layers(design.art, design.swing_arm)
-        image = view.field_art.rgba_image((design.art, "swing_body"), body)
-        arm_image = view.field_art.rgba_image((design.art, "swing_arm"), arm)
-        image_scale = size / max(image.w, image.h)
-
-        def source_position(point):
-            x, y = point
-            return foot[0] + (x - image.w / 2) * image_scale, foot[1] + (image.h - y) * image_scale
-
-        shoulder = source_position(design.swing_arm.shoulder)
-        arm_center = rotate_about(source_position(center), shoulder, angle)
-    else:
-        image = view.field_art.image(design.art)
+    armed = design.blade_hand is not None
+    angles = tuple(deployment_arm_angles(age, armed, side) for side in range(len(design.deployment_arms)))
+    moving = any(upper or lower for upper, lower in angles)
 
     def position(point):
         x, y = point
@@ -596,25 +623,48 @@ def draw_finished_guard(view, design, elapsed, *, foot=GUARD_FOOT, scale=1, opac
 
     progress = smooth(elapsed / SUMMON_SECONDS)
 
-    def draw_arm():
-        if progress > 0 and design.blade_hand:
-            hand = position(design.blade_hand)
-            if shoulder is not None:
-                hand = rotate_about(hand, shoulder, angle)
-            draw_sprite(view.field_art.image(SWORD_ART), *hand, 282 * scale,
-                        angle=-.42 + angle, opacity=progress * opacity, pivot=design.blade_pivot, tint=tint)
-        if arm_image is not None:
-            draw_sprite(arm_image, *arm_center, max(arm_image.w, arm_image.h) * image_scale,
-                        angle=angle, opacity=opacity, tint=tint)
+    def blade(hand, angle=0):
+        draw_sprite(view.field_art.image(SWORD_ART), *hand, 282 * scale,
+                    angle=-.42 + angle, opacity=progress * opacity, pivot=design.blade_pivot, tint=tint)
 
-    if angle <= 0:
-        draw_arm()
+    if moving:
+        body, limbs = guard_arm_layers(design.art, design.deployment_arms)
+        image = view.field_art.rgba_image((design.art, "deployment_body"), body)
+    else:
+        image = view.field_art.image(design.art)
+        if armed and progress > 0:
+            blade(position(design.blade_hand))
     draw_sprite(image, *foot, size, stand=True, opacity=opacity, tint=tint)
     if progress > 0 and design.shield_center:
         draw_sprite(view.field_art.image(SHIELD_ART), *position(design.shield_center), 217 * scale,
                     angle=.12, opacity=progress * opacity, tint=tint)
-    if angle > 0:
-        draw_arm()
+    if not moving:
+        return
+
+    image_scale = size / max(image.w, image.h)
+
+    def source_position(point):
+        x, y = point
+        return foot[0] + (x - image.w / 2) * image_scale, foot[1] + (image.h - y) * image_scale
+
+    for side, (arm, (upper, lower), (shoulder_angle, elbow_angle)) in enumerate(
+            zip(design.deployment_arms, limbs, angles)):
+        shoulder, elbow = source_position(arm.shoulder), source_position(arm.elbow)
+        turned_elbow = rotate_about(elbow, shoulder, shoulder_angle)
+
+        def forearm(point):
+            return rotate_about(rotate_about(point, shoulder, shoulder_angle), turned_elbow, elbow_angle)
+
+        upper_at = rotate_about(source_position(upper[1]), shoulder, shoulder_angle)
+        lower_at = forearm(source_position(lower[1]))
+        twist = shoulder_angle + elbow_angle
+        if armed and progress > 0:
+            blade(forearm(position(design.blade_hand)), twist)
+        for name, (bitmap, _), center, angle in (("upper", upper, upper_at, shoulder_angle),
+                                                  ("forearm", lower, lower_at, twist)):
+            segment = view.field_art.rgba_image((design.art, name, side), bitmap)
+            draw_sprite(segment, *center, max(segment.w, segment.h) * image_scale,
+                        angle=angle, opacity=opacity, tint=tint)
 
 
 def draw_bone_pile(view, session):
