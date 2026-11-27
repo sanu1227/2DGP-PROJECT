@@ -6,7 +6,7 @@ from math import cos, hypot, pi, sin
 
 import pico2d.pico2d as p
 
-from game.worker_animation import GESTURES, smooth
+from game.worker_animation import GESTURES
 from game.levels import neighbors
 
 DUST = (192, 168, 138)
@@ -18,11 +18,8 @@ WORK_SECONDS = {
     "trap": .52, "deliver": .35, "assemble": .56, "deploy": .51, "send_bone": .24,
 }
 DEPLOY_CONTACT = WORK_SECONDS["deploy"] * GESTURES["deploy"].contact
-DEPLOY_AWAKE = .20
-DEPLOY_EFFECT_SECONDS = .74
-DEPLOY_SETTLE_SECONDS = .26
-WORK_EFFECT_SECONDS = WORK_SECONDS | {"deploy": DEPLOY_CONTACT + DEPLOY_EFFECT_SECONDS}
-POST_CORNERS = tuple((cos((i + .5) * pi / 4), sin((i + .5) * pi / 4)) for i in range(8))
+DEPLOY_MOTION_SECONDS = .84
+WORK_EFFECT_SECONDS = WORK_SECONDS | {"deploy": DEPLOY_CONTACT + DEPLOY_MOTION_SECONDS}
 
 
 @contextmanager
@@ -156,45 +153,6 @@ def trap_motion(x, y, size, now):
         p.draw_line(x, y, x + radius * cos(spoke), y + radius * sin(spoke), 226, 163, 89)
 
 
-def deployment_glow(age):
-    if age is None:
-        return 0
-    return smooth((age - DEPLOY_AWAKE + .06) / .06) * (1 - smooth((age - DEPLOY_AWAKE) / .46))
-
-
-def draw_deployment(x, y, size, age):
-    """내려놓는 손에 맞춰 초소의 문양을 밝히고 발밑으로 충격을 보낸다."""
-    if age is None or not -DEPLOY_CONTACT <= age < DEPLOY_EFFECT_SECONDS:
-        return
-    trace = 8 * smooth(1 + age / DEPLOY_CONTACT)
-    strength = 1 - smooth(age / DEPLOY_EFFECT_SECONDS)
-    corners = [(x + dx * size * .365, y + dy * size * .365) for dx, dy in POST_CORNERS]
-    with alpha_blend():
-        for index, ((ax, ay), (bx, by)) in enumerate(zip(corners, corners[1:] + corners[:1])):
-            length = max(0, min(1, trace - index))
-            if length:
-                p.draw_line(ax, ay, ax + (bx - ax) * length, ay + (by - ay) * length,
-                            *TEAL, round(205 * strength))
-            if length == 1 and index % 2 == 0:
-                p.draw_circle(ax, ay, max(1, round(size * .021)), *AMBER, round(210 * strength), filled=True)
-
-        if 0 <= age < .56:
-            impact = age / .56
-            spread = 1 - (1 - impact) ** 3
-            radius = size * (.36 + .31 * spread)
-            p.draw_circle(x, y, round(radius), *TEAL, round(160 * (1 - impact) ** 2), filled=False)
-            for index in range(10):
-                angle = (index + .25) * pi / 5
-                dx, dy = cos(angle), sin(angle)
-                reach = size * (.32 + (.20 + .07 * (index % 3)) * spread)
-                px, py = x + dx * reach, y + dy * reach + size * .18 * sin(impact * pi / 2)
-                trail = size * .040 * (1 - impact)
-                color = AMBER if index % 3 == 0 else TEAL
-                p.draw_line(px - dx * trail, py - dy * trail, px, py, *color, round(227 * (1 - impact) ** 2))
-    if 0 <= age < .34:
-        dust(x, y - size * .20, age / .34, size=max(.72, size / 87))
-
-
 class WorkFeedback:
     def __init__(self):
         self.events = {}
@@ -253,10 +211,8 @@ class WorkFeedback:
         return None if began is None else now - (began + DEPLOY_CONTACT)
 
     def soldier_height(self, pos, now):
-        age = self.deployment_age(pos, now)
-        if age is not None and age < DEPLOY_EFFECT_SECONDS:
-            progress = max(0, min(1, age / DEPLOY_SETTLE_SECONDS))
-            return 1 - .20 * (1 - progress) ** 2 * cos(1.5 * pi * progress)
+        if (pos, "deploy") in self.events:
+            return 1
         phase = (now + pos[0] * .4 + pos[1] * .7) % 6
         return 1 + .022 * sin(pi * phase / .52) if phase < .52 else 1
 

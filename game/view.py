@@ -40,7 +40,7 @@ from game.receiver_feedback import ReceiverFeedback
 from game.play_audio import PlayAudio
 from game.room_debris import RoomDebris
 from game.room_atmosphere import RoomAtmosphere
-from game.play_effects import ChuteFeedback, DEPLOY_AWAKE, WorkFeedback, WORK_SECONDS, dust, ring, rubble_scrape
+from game.play_effects import ChuteFeedback, WorkFeedback, WORK_SECONDS, dust, ring, rubble_scrape
 from game.topdown import ITEMS as TOPDOWN_ITEMS, TopDownArt, draw_board as draw_topdown_board
 from game.worker_view import (
     BRACE_SECONDS, STRIDE_SECONDS, EchoMotion, draw_direction_arrow, draw_recording_progress,
@@ -296,10 +296,7 @@ class View:
                     item = game.state.carrying if kind == "pickup" else previous.carrying
                     sound = f"{item}_{'pick' if kind == 'pickup' else 'drop'}"
                 self.audio.cue(sound, contact, target, key="work", priority=2)
-                if kind == "deploy":
-                    self.audio.cue("worker_seal", contact + DEPLOY_AWAKE, target,
-                                   key=("deploy_awake", target), gain=.55, priority=2)
-                elif kind == "lever":
+                if kind == "lever":
                     nearest = min(game.level.traps, key=lambda pos: hypot(
                         pos[0] - previous.player[0], pos[1] - previous.player[1]))
                     self.audio.cue("trap", contact + .16, nearest, priority=3)
@@ -685,11 +682,11 @@ class View:
         elapsed = max(0, now - self.practice_bone_fall[1])
         return .85 * (1 - min(1, elapsed / .30) ** 2)
 
-    def draw_deployed_guard(self, stage_id, x, y, height, *, opacity=1, tint=None, glow=0):
+    def draw_deployed_guard(self, stage_id, x, y, height, *, opacity=1, tint=None, age=None):
         # 완성 병사로 시작하는 방은 조립실의 기본 외형을 쓴다.
         design = assembly_design(stage_id if stage_id in FIT_TOLERANCES else "stage_02")
         draw_finished_guard(self, design, SUMMON_SECONDS, foot=(x, y), scale=height / design.height,
-                            opacity=opacity, tint=tint, glow=glow)
+                            opacity=opacity, tint=tint, age=age)
 
     def bench_shows_bones(self, game, pos, now):
         if not self.work_feedback.contacted(pos, "assemble", now):

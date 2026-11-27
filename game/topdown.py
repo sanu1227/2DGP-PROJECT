@@ -14,7 +14,7 @@ from game.layout import HEIGHT
 from game.levels import DIRECTIONS
 from game.magic import mirror_output
 from game.mechanics import mirror_cells
-from game.play_effects import alpha_blend, beam_contacts, deployment_glow, draw_deployment, trap_motion
+from game.play_effects import alpha_blend, beam_contacts, trap_motion
 from game.scenery import draw_mirror_mounts, draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
 from game.topdown_terrain import Light, doorway_shadow, draw_room_reveals, draw_shadows, draw_terrain, materials_for
@@ -464,13 +464,11 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             deployed = age is None or age >= 0
             post = "depth_post_occupied" if deployed else sprites.get("post_empty", "post_empty")
             art.draw(post, sx, sy, size * DEVICE_SCALES["post_empty"], **style)
-            if not preview:
-                draw_deployment(sx, sy, size, age)
             if deployed:
                 height = device_size * view.work_feedback.soldier_height(pos, now)
                 view.draw_deployed_guard(level.id, sx, sy - size * .20, height,
                                          opacity=opacity, tint=light.tint if light else None,
-                                         glow=0 if preview else deployment_glow(age))
+                                         age=None if preview else age)
         elif sprite == "lever_on":
             progress = view.work_feedback.progress(pos, "lever", now)
             lever = asset if view.work_feedback.contacted(pos, "lever", now) else sprites["lever_off"]

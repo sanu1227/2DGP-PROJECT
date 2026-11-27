@@ -1,5 +1,6 @@
 """돌바닥 위에 서는 해골 병사의 1인칭 조립."""
 
+from ctypes import c_int
 from dataclasses import dataclass, field
 from functools import cache, cached_property
 from json import loads
@@ -12,7 +13,7 @@ from game.field_art import ROOT as ART_ROOT
 from game.front_end import Button, bevel
 from game.layout import HEIGHT, WIDTH
 from game.levels import Pos
-from game.play_effects import alpha_blend
+from game.play_effects import DEPLOY_MOTION_SECONDS, alpha_blend
 from game.scenery import texture_tint
 from game.inspection_view import GOLD, INK, MUTED, PANEL, RETURN_BUTTON, TEAL, draw_button, polygon
 from game.topdown_terrain import radial_layer
@@ -36,6 +37,55 @@ FLOOR_RINGS = tuple(
           for i in range(count))
     for y, width, height, count in ((227.54, 213.53, 82.83, 44), (233.66, 180.88, 69.49, 40))
 )
+GUARD_ROWS = (0, .20, .40, .62, .80, 1)
+GUARD_COLUMNS = (0, .25, .50, .75, 1)
+GUARD_TRIANGLES = tuple(
+    vertex for row in range(len(GUARD_ROWS) - 1) for column in range(len(GUARD_COLUMNS) - 1)
+    for lower in (row * len(GUARD_COLUMNS) + column,)
+    for upper in (lower + len(GUARD_COLUMNS),)
+    for vertex in (lower, lower + 1, upper + 1, lower, upper + 1, upper)
+)
+GUARD_INDICES = (c_int * len(GUARD_TRIANGLES))(*GUARD_TRIANGLES)
+
+
+@dataclass(frozen=True)
+class GuardPose:
+    step: float
+    lean: float
+    crouch: float
+
+
+GUARD_POSES = (
+    (0, GuardPose(0, 0, .055)),
+    (.16, GuardPose(0, -.097, .14)),
+    (.31, GuardPose(.16, .19, .035)),
+    (.43, GuardPose(.16, .18, .044)),
+    (.62, GuardPose(.053, .048, .027)),
+    (DEPLOY_MOTION_SECONDS, GuardPose(0, 0, 0)),
+)
+
+
+def guard_pose(age):
+    if age is None or not 0 <= age < DEPLOY_MOTION_SECONDS:
+        return None
+    for (start, before), (end, after) in zip(GUARD_POSES, GUARD_POSES[1:]):
+        if age <= end:
+            progress = smooth((age - start) / (end - start))
+            return GuardPose(before.step + (after.step - before.step) * progress,
+                             before.lean + (after.lean - before.lean) * progress,
+                             before.crouch + (after.crouch - before.crouch) * progress)
+
+
+def guard_motion_point(point, foot, width, height, pose):
+    """왼발은 받침에 두고 오른발과 상체가 앞쪽으로 나아가게 한다."""
+    x, y = point
+    row = (y - foot[1]) / height
+    across = (x - foot[0]) / width + .50
+    upper = smooth((row - .21) / .60)
+    leading_leg = (1 - smooth(row / .52)) * smooth((across - .49) / .30)
+    step = pose.step * leading_leg
+    return (x + height * (pose.lean * upper + .23 * step),
+            y - height * (step + (pose.crouch + .50 * pose.step) * upper))
 
 
 @dataclass(frozen=True)
@@ -526,29 +576,43 @@ def draw_floor_marks(elapsed=None):
                     p.draw_line(*a, *b, *TEAL, round(43 + 112 * flash))
 
 
-def draw_finished_guard(view, design, elapsed, *, foot=GUARD_FOOT, scale=1, opacity=1, tint=None, glow=0):
+def draw_guard_body(image, foot, width, height, pose, opacity, tint):
+    color = p.SDL_Color(*(tint or (255, 255, 255)), round(255 * opacity))
+    vertices = []
+    for row in GUARD_ROWS:
+        for column in GUARD_COLUMNS:
+            point = foot[0] + width * (column - .5), foot[1] + height * row
+            x, y = guard_motion_point(point, foot, width, height, pose)
+            vertices.append(p.SDL_Vertex(p.SDL_FPoint(x, HEIGHT - 1 - y), color, p.SDL_FPoint(column, 1 - row)))
+    mesh = (p.SDL_Vertex * len(vertices))(*vertices)
+    p.SDL_RenderGeometry(p.renderer, image.texture, mesh, len(mesh), GUARD_INDICES, len(GUARD_INDICES))
+
+
+def draw_finished_guard(view, design, elapsed, *, foot=GUARD_FOOT, scale=1, opacity=1, tint=None, age=None):
     """같은 완성 병사를 조립 화면과 배치 화면의 크기에 맞춰 그린다."""
+    image = view.field_art.image(design.art)
+    size = design.height * scale
+    body_scale = size / max(image.w, image.h)
+    width, height = image.w * body_scale, image.h * body_scale
+    pose = guard_pose(age)
+
     def position(point):
         x, y = point
-        return foot[0] + (x - GUARD_FOOT[0]) * scale, foot[1] + (y - GUARD_FOOT[1]) * scale
+        point = foot[0] + (x - GUARD_FOOT[0]) * scale, foot[1] + (y - GUARD_FOOT[1]) * scale
+        return guard_motion_point(point, foot, width, height, pose) if pose else point
 
     progress = smooth(elapsed / SUMMON_SECONDS)
+    turn = pose.lean if pose else 0
     if progress > 0 and design.blade_hand:
         draw_sprite(view.field_art.image(SWORD_ART), *position(design.blade_hand), 282 * scale,
-                    angle=-.42, opacity=progress * opacity, pivot=design.blade_pivot, tint=tint)
-    draw_sprite(view.field_art.image(design.art), *foot, design.height * scale,
-                stand=True, opacity=opacity, tint=tint)
+                    angle=-.42 + turn, opacity=progress * opacity, pivot=design.blade_pivot, tint=tint)
+    if pose:
+        draw_guard_body(image, foot, width, height, pose, opacity, tint)
+    else:
+        draw_sprite(image, *foot, size, stand=True, opacity=opacity, tint=tint)
     if progress > 0 and design.shield_center:
         draw_sprite(view.field_art.image(SHIELD_ART), *position(design.shield_center), 217 * scale,
-                    angle=.12, opacity=progress * opacity, tint=tint)
-    if glow:
-        strength = opacity * glow
-        radius = max(3, 24 * scale)
-        with alpha_blend():
-            for x, y, _ in design.eyes:
-                x, y = position((x, y))
-                radial_layer(x, y, radius, radius, TEAL, round(150 * strength))
-                p.draw_circle(x, y, 1, 170, 249, 219, round(240 * strength), filled=True)
+                    angle=.12 - turn, opacity=progress * opacity, tint=tint)
 
 
 def draw_bone_pile(view, session):
