@@ -54,18 +54,21 @@ def main():
         initial = frame(0)
         move(1, 'down')
         assert frame(1) == initial, '밀기 시작 순간 잔해가 튀었습니다.'
+        assert frame(1.03) == initial, '힘을 싣기 전에 잔해가 미끄러졌습니다.'
+        assert view.player_position(game.state.player, 1.03) == (2, 2)
+        assert 1.03 < view.audio.pending['push'].time < 1.08
         with patch('game.view.perf_counter', return_value=1 + PUSH_SECONDS / 2):
             position, height = view.rubble_pose(game, target, view.now())
-            assert abs(position[1] - 3.5) < 1e-8 and 0 < height < 1
+            assert 3.25 < position[1] < 3.5 and 0 < height < 1
             player = view.player_position(game.state.player, view.now())
-            assert abs(player[1] - 2.5) < 1e-8, '캐릭터와 잔해 속도가 다릅니다.'
+            assert abs(position[1] - player[1] - 1) < 1e-8, '캐릭터와 잔해 속도가 다릅니다.'
+        end = view.plate_delays[target][0] + PLATE_SECONDS
         frame(1.1)
         assert view.plate_depths[target] == 0, '잔해 도착 전에 발판이 눌렸습니다.'
         assert game.gate_status(gate) == 'open' and view.gate_motions[gate][1] == 0
         frame(1.22)
         assert 0 < view.plate_depths[target] < 1
         assert view.gate_motions[gate][1] == 1, '발판이 눌린 뒤 격자가 올라가야 합니다.'
-        end = 1 + PUSH_SECONDS * .65 + PLATE_SECONDS
         frame(end + .001)
         assert view.plate_depths[target] == 1
         assert frame(2) == target
@@ -107,6 +110,7 @@ def main():
         before = frame(6.03)
         move(6.03, 'down')
         assert frame(6.03) == before, '연속 밀기가 순간 이동했습니다.'
+        assert frame(6.06)[1] > before[1], '연속 밀기에서 준비 자세가 반복됐습니다.'
         frozen = frame(6.1)
         with patch('game.view.perf_counter', return_value=6.1):
             view.pause()

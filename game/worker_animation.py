@@ -31,11 +31,16 @@ GESTURES = {
 # 투명 여백을 포함한 아틀라스의 운반 자세에서 양 손 사이의 중심.
 TOPDOWN_HAND = {"down": (0, .69), "up": (0, .44), "left": (-.24, .55), "right": (.24, .55)}
 BREATH_SECONDS = 2.8
+RUBBLE_BRACE = .18
 
 
 def smooth(value):
     value = max(0, min(1, value))
     return value * value * (3 - 2 * value)
+
+
+def rubble_travel(progress, brace):
+    return smooth((progress - brace) / (1 - brace))
 
 
 @dataclass(frozen=True)
@@ -120,7 +125,7 @@ class WorkerPose:
 
 
 def sample_pose(direction, body_size, rest_height, walk, carrying, action, now, *,
-                push=None, stride=0, idle_age=None):
+                push=None, rubble_brace=None, stride=0, idle_age=None):
     """상체를 움직여도 발은 밟고 있던 자리에 둔다."""
     hand_x, hand_row = TOPDOWN_HAND[direction]
     forward_x, forward_y = DIRECTIONS[direction]
@@ -148,9 +153,17 @@ def sample_pose(direction, body_size, rest_height, walk, carrying, action, now, 
                 floor_scale = action.lift_from_floor(now)
     elif push is not None:
         upper = "carry"
-        load = (.45 + .55 * smooth(push / .2)) * (1 - smooth((push - .76) / .24))
-        bend, reach = .70 * load, .98 * load
-        boots = "walk_a" if push < .73 else "walk_b"
+        release = 1 - smooth((push - .76) / .24)
+        if rubble_brace is None:
+            load = (.45 + .55 * smooth(push / .2)) * release
+            bend, reach = .70 * load, .98 * load
+        else:
+            load = (.28 + .72 * smooth(push / max(.12, rubble_brace))) * release
+            bend, reach = .82 * load, .98 * load
+        if rubble_brace and push < rubble_brace:
+            boots = "idle"
+        else:
+            boots = "walk_a" if push < .73 else "walk_b"
     elif stride:
         # 딛기 직전에는 무릎을 살짝 굽히고, 들고 있는 물건은 상체와 함께 움직인다.
         progress = abs(stride)
