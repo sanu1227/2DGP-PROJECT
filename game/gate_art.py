@@ -1,6 +1,7 @@
 """문의 실제 개방 방식에 맞는 문틀과 문짝."""
 
 from dataclasses import dataclass
+from math import cos, pi, sin
 
 from game.levels import DIRECTIONS
 
@@ -22,6 +23,18 @@ class GateArt:
         return f"{prefix}_panel", f"{prefix}_rails"
 
 
+@dataclass(frozen=True)
+class GateLeaf:
+    # 문턱을 따라 -1~1, 문 안팎 방향으로는 문 너비에 비례한 거리.
+    left: tuple[float, float]
+    right: tuple[float, float]
+    bottom: float = 0
+    top: float = 1
+    columns: tuple[float, float] = (0, 1)
+    rows: tuple[float, float] = (0, 1)
+    alpha: int = 255
+
+
 PRESSURE_GATE = GateArt("발판문", "depth_gate_open", "depth_gate_panel",
                         .61, 1.24, (69, 63, 57), (154, 128, 93), "pressure")
 LIGHT_GATE = GateArt("광선문", "depth_light_gate_open", "depth_light_gate_panel",
@@ -30,6 +43,28 @@ WIRE_GATE = GateArt("배선문", "depth_wire_gate_open", "depth_wire_gate_panel"
                     .63, 1.26, (69, 54, 44), (203, 130, 68), "wire")
 WORKER_GATE = GateArt("인부문", "depth_worker_gate_open", "depth_worker_gate_panel",
                       .64, 1.26, (59, 48, 56), (166, 145, 118), "worker")
+
+
+def stone_gate_leaves(design, opening):
+    """문턱 안에 실제로 남은 문짝의 위치와 텍스처 범위."""
+    if design is WORKER_GATE:
+        # 완전히 열린 문짝도 탑뷰에서 모서리가 보이도록 경첩의 정지각을 둔다.
+        angle = 5 * pi / 12 * opening
+        inward = sin(angle)
+        offset = 1 - cos(angle)
+        return (GateLeaf((-1, 0), (-offset, inward), columns=(0, .5)),
+                GateLeaf((offset, inward), (1, 0), columns=(.5, 1)))
+    if opening >= 1:
+        return ()
+    if design is WIRE_GATE:
+        hidden = opening / 2
+        return (GateLeaf((-1, 0), (-opening, 0), columns=(hidden, .5)),
+                GateLeaf((opening, 0), (1, 0), columns=(.5, 1 - hidden)))
+    if design is LIGHT_GATE:
+        inset = opening / 2
+        return (GateLeaf((-1, 0), (1, 0), inset, 1 - inset,
+                         rows=(inset, 1 - inset), alpha=round(255 * (1 - opening))),)
+    return (GateLeaf((-1, 0), (1, 0), bottom=opening, rows=(opening, 1)),)
 
 
 def uses_stone_gateways(level):

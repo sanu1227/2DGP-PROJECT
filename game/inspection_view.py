@@ -9,7 +9,7 @@ from math import ceil, cos, hypot, sin, tau
 import pico2d.pico2d as p
 
 from game.front_end import Button, bevel
-from game.gate_art import gate_art, gate_axis, gate_jambs, uses_stone_gateways
+from game.gate_art import gate_art, gate_axis, gate_jambs, stone_gate_leaves, uses_stone_gateways
 from game.layout import HEIGHT, WIDTH
 from game.levels import DIRECTIONS
 from game.magic import mirror_output
@@ -232,9 +232,11 @@ def inspection_gate_sprites(level, design):
 
 def gate_faces(camera, game):
     level = game.level
+    articulated = uses_stone_gateways(level) and level.id != "stage_01"
     for pos in level.gates:
         x, y = pos
-        panel_sprite, frame_sprite = inspection_gate_sprites(level, gate_art(level, pos))
+        design = gate_art(level, pos)
+        panel_sprite, frame_sprite = inspection_gate_sprites(level, design)
         axis = gate_axis(level, pos)
         horizontal = bool(axis[0])
         near = camera.position[1] < y if horizontal else camera.position[0] < x
@@ -253,7 +255,20 @@ def gate_faces(camera, game):
             yield from masonry(start, end, .158, 0, 2.46)
         yield from masonry(-.50, .50, .19, 2.23, 2.46)
 
-        if game.gate_status(pos) == "closed":
+        closed = game.gate_status(pos) == "closed"
+        if articulated:
+            for leaf in stone_gate_leaves(design, float(not closed)):
+                a, ad = leaf.left
+                b, bd = leaf.right
+                start = point(a * .388, .12 + ad * .365)
+                end = point(b * .388, .12 + bd * .365)
+                panel = wall_face(start, end, .058 + 2.16 * leaf.bottom, .058 + 2.16 * leaf.top)
+                u0, u1 = leaf.columns
+                v0, v1 = leaf.rows
+                uv = ((u0, v1), (u1, v1), (u1, v0), (u0, v0))
+                if face := surface(camera, panel, (232, 229, 222), material=panel_sprite, uv=uv):
+                    yield face
+        elif closed:
             depth = -.143 if near else .143
             panel = wall_face(point(-.388, depth), point(.388, depth), .058, 2.22)
             if face := surface(camera, panel, (232, 229, 222), material=panel_sprite):

@@ -65,6 +65,7 @@ HUD_FILL = (26, 39, 42)
 HUD_EDGE = (67, 88, 87)
 ITEM_NAMES = {None: "빈손", "part": "함정 부품", "bone": "뼈 묶음", "soldier": "해골 병사"}
 GATE_SECONDS = 0.36
+TIMED_GATE_SECONDS = 0.16
 PLATE_SECONDS = 0.24
 PUSH_SECONDS = 0.28
 MIRROR_SECONDS = 0.30
@@ -214,13 +215,13 @@ class View:
             motions[pos] = (value, target, now, seconds * abs(target - value))
         return value
 
-    def gate_opening(self, pos, target, now, *, instant=False):
+    def gate_opening(self, pos, target, now, *, seconds=GATE_SECONDS):
         motion = self.gate_motions.get(pos)
-        amount = self.device_progress(self.gate_motions, pos, target, now, 0 if instant else GATE_SECONDS)
+        amount = self.device_progress(self.gate_motions, pos, target, now, seconds)
         if motion and motion[1] != target:
             duration = self.gate_motions[pos][3]
             self.device_reactions.start("gate", pos, now + duration * (.24 if target else .79))
-        return target if instant else amount
+        return amount
 
     def link_glow(self, game, link, highlighted, now):
         if game.level.id == PRACTICE_ID:
@@ -978,7 +979,8 @@ class View:
             if gate_statuses[pos] == "open" and control in self.plate_delays:
                 # 블록이 발판에 닿기 전까지 격자의 표시 위치를 유지한다.
                 opening = self.plate_delays[control][1]
-            gate_openings[pos] = self.gate_opening(pos, opening, now, instant=control in level.timed_echoes)
+            seconds = TIMED_GATE_SECONDS if control in level.timed_echoes else GATE_SECONDS
+            gate_openings[pos] = self.gate_opening(pos, opening, now, seconds=seconds)
         if self.topdown_art is None:
             self.topdown_art = TopDownArt()
         section = self.work_section(game) if preview is None else preview_section

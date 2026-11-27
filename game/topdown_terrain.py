@@ -7,7 +7,7 @@ from math import ceil, cos, hypot, pi, sin
 
 import pico2d.pico2d as p
 
-from game.gate_art import gate_art, gate_axis, gate_jambs, uses_stone_gateways
+from game.gate_art import gate_art, gate_axis, gate_jambs, stone_gate_leaves, uses_stone_gateways
 from game.layout import BOARD_BOTTOM, BOARD_TOP, HEIGHT
 from game.themes import topdown_finishes
 
@@ -129,7 +129,7 @@ def doorway_floor(art, board, level, pos, materials):
 
 
 def stone_gateway(art, board, level, pos, materials, opening):
-    """벽 안쪽으로 올라가는 문과 양옆 벽에 물린 석조 개구부."""
+    """개폐 중인 문짝과 양옆 벽에 물린 석조 개구부."""
     sx, sy = board.screen(pos)
     size = board.cell_size
     x, y = pos
@@ -150,7 +150,7 @@ def stone_gateway(art, board, level, pos, materials, opening):
             return sx + size * along, sy + size * (.53 * height - depth)
         return sx + size * (depth - side_rise * height), sy + size * (along + .23 * height)
 
-    def quad(corners, color, material=None, rows=(0, 1), columns=(0, 1)):
+    def quad(corners, color, material=None, rows=(0, 1), columns=(0, 1), alpha=255):
         texture = None
         coords = ((0, 0), (1, 0), (1, 1), (0, 1))
         if material:
@@ -160,7 +160,7 @@ def stone_gateway(art, board, level, pos, materials, opening):
                             (top + .5 + (height - 1) * (rows[0] if v == 0 else rows[1])) / atlas.h)
                            for u, v in coords)
         mesh = (p.SDL_Vertex * 4)(*(
-            p.SDL_Vertex(p.SDL_FPoint(x, HEIGHT - y), p.SDL_Color(*color, 255), p.SDL_FPoint(*uv))
+            p.SDL_Vertex(p.SDL_FPoint(x, HEIGHT - y), p.SDL_Color(*color, alpha), p.SDL_FPoint(*uv))
             for (x, y), uv in zip((point(*corner) for corner in corners), coords, strict=True)))
         p.SDL_RenderGeometry(p.renderer, texture, mesh, 4, _QUAD_TRIANGLES, 6)
 
@@ -183,10 +183,14 @@ def stone_gateway(art, board, level, pos, materials, opening):
         draw_workshop_grille(face, rail_depth, gap, lintel, opening)
     else:
         gate_panel, rails = design.stone_sprites
-        if opening < 1:
-            # 문짝 윗부분부터 들보 뒤로 사라진다. 아래쪽 문양과 비율은 유지한다.
-            face(rail_depth, -gap, gap, lintel * opening, lintel,
-                 (230, 226, 219), gate_panel, (opening, 1))
+        for leaf in stone_gate_leaves(design, opening):
+            a, ad = leaf.left
+            b, bd = leaf.right
+            left = rail_depth + ad * gap, a * gap
+            right = rail_depth + bd * gap, b * gap
+            low, high = lintel * leaf.bottom, lintel * leaf.top
+            quad(((*left, high), (*right, high), (*right, low), (*left, low)),
+                 (239, 234, 227), gate_panel, leaf.rows, leaf.columns, leaf.alpha)
         face(rail_depth + .023, -gap - .068, gap + .068, 0, lintel,
              (216, 212, 205), rails)
 
