@@ -53,7 +53,7 @@ from game.workbench_view import (
     FIT_TOLERANCES, SNAP_SECONDS, SUMMON_SECONDS, WorkbenchView, assembly_design,
     draw_finished_guard, draw_workbench_view,
 )
-from game.spike_bank_view import draw_spike_work, open_spike_repair
+from game.spike_repair_view import draw_spike_repair_view, open_spike_repair
 from game.trap_work_view import RETURN_SECONDS as TRAP_RETURN_SECONDS, TrapLeverView, draw_trap_lever_view
 from game.music import BackgroundMusic
 
@@ -1834,7 +1834,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None):
                 draw_trap_lever_view(view, game, trap_work,
                                      room_look=inspection_look)
             elif trap_work is not None:
-                draw_spike_work(view, game, trap_work, room_return=inspection_look is not None)
+                draw_spike_repair_view(view, game, trap_work, room_return=inspection_look is not None)
             elif workbench is not None:
                 draw_workbench_view(view, game, workbench)
             elif inspection_look is not None:

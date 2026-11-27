@@ -51,7 +51,7 @@ class SpikeRepairTests(unittest.TestCase):
                 self.assertEqual(self.work.press(handle_contact(row), 2.), "handle")
                 self.assertFalse(self.work.release(handle_contact(row, travel), 2.5))
                 self.assertEqual(self.work.handle_slide(row, 3.), 0.)
-                self.assertIsNone(self.work.supported_at)
+                self.assertIsNone(self.work.supported_row)
         self.assertEqual(self.work.press(plate_contact(), 4.), "plate")
         self.assertFalse(self.work.advance(4. + TEST_SECONDS + .01))
 
@@ -64,14 +64,14 @@ class SpikeRepairTests(unittest.TestCase):
         self.assertEqual(self.work.press(stone_contact(), 3.), "stone")
         x, y = stone_contact()
         self.work.pointer = x + 300, y
-        self.assertEqual(self.work.stone_progress(3.1), 0.)
+        self.assertEqual(self.work.stone_progress(JAMMED_ROW, 3.1), 0.)
         self.assertFalse(self.work.release(stone_contact(.4), 3.2))
         self.assertFalse(self.work.repaired)
-        self.assertEqual(self.work.stone_progress(3.5), 0.)
+        self.assertEqual(self.work.stone_progress(JAMMED_ROW, 3.5), 0.)
         self.assertEqual(self.work.row_lift(JAMMED_ROW, 3.5), SUPPORT_LIFT)
         self.assertEqual(self.work.press(stone_contact(), 3.6), "stone")
         self.assertTrue(self.work.release(stone_contact(1.), 3.8))
-        self.assertIsNone(self.work.supported_at)
+        self.assertIsNone(self.work.supported_row)
         self.assertEqual(self.work.row_lift(JAMMED_ROW, 4.1), 0.)
 
     def test_repair_requires_a_retest_before_installing_the_trap(self):
