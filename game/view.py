@@ -250,6 +250,7 @@ class View:
         self.idle_since = self.now()
         self.step_side = -1
         self.move_seconds = WALK_SECONDS
+        self.next_held_move = 0.0
         self.rubble_motions = {}
         self.rubble_brace = None
         self.queued_rubble_push = None
@@ -589,9 +590,11 @@ class View:
         elif self.foot_contact:
             self.audio.play_step(self.foot_contact[2], game.state.carrying)
 
+    def movement_in_progress(self, now):
+        return self.motion is not None and now < self.motion[2] + self.move_seconds
+
     def rubble_moving(self):
-        return (self.rubble_brace is not None and self.motion is not None
-                and self.now() < self.motion[2] + self.move_seconds)
+        return self.rubble_brace is not None and self.movement_in_progress(self.now())
 
     def apply_board_action(self, game, action, *, continuing_rubble=False):
         self.queued_rubble_push = None
@@ -599,10 +602,12 @@ class View:
             self.queued_rubble_push = action
             return False
 
+        direction = PUSH_ACTIONS.get(action, action)
+        if direction in DIRECTIONS:
+            self.next_held_move = self.now() + WALK_SECONDS
         previous = game.state
         changed = game.act(action)
         if changed:
-            direction = PUSH_ACTIONS.get(action, action)
             if direction in DIRECTIONS:
                 self.animate_move(game, previous, direction, continuing_rubble=continuing_rubble)
             self.animate_devices(game, previous)
@@ -617,6 +622,14 @@ class View:
         if self.queued_rubble_push is not None and not self.rubble_moving():
             return self.apply_board_action(game, self.queued_rubble_push, continuing_rubble=True)
         return False
+
+    def repeat_board_move(self, game, direction):
+        now = self.now()
+        if now < self.next_held_move or self.movement_in_progress(now):
+            return False
+        continuing_rubble = (self.rubble_brace is not None and direction == self.facing
+                             and self.push_target in game.state.rubble)
+        return self.apply_board_action(game, direction, continuing_rubble=continuing_rubble)
 
     def start_worker_action(self, game, previous, kind, target, now, *, seconds=None, grip_side=1):
         old = self.worker_action
@@ -1541,9 +1554,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None):
                     return True
             return False
 
+        wasd = {p.SDLK_w: "up", p.SDLK_s: "down", p.SDLK_a: "left", p.SDLK_d: "right"}
+        held_wasd = {}
         actions = {
-            p.SDLK_UP: "up", p.SDLK_w: "up", p.SDLK_DOWN: "down", p.SDLK_s: "down",
-            p.SDLK_LEFT: "left", p.SDLK_a: "left", p.SDLK_RIGHT: "right", p.SDLK_d: "right",
+            **wasd, p.SDLK_UP: "up", p.SDLK_DOWN: "down", p.SDLK_LEFT: "left", p.SDLK_RIGHT: "right",
             p.SDLK_e: "interact", p.SDLK_SPACE: "interact",
         }
         stage_keys = {
@@ -1793,6 +1807,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None):
                         feedback.replay = False
                         screen_changed = True
                     elif event.key == p.SDLK_r:
+                        held_wasd.clear()
                         reset_or_restart_room()
                     elif event.key in (p.SDLK_e, p.SDLK_SPACE) and game.state.cleared:
                         view.audio.play_ui("ui_confirm")
@@ -1807,14 +1822,26 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None):
                         if action == "interact" and (target := game.workbench_target()):
                             screen_changed = enter_workbench(target)
                             continue
+                        if event.key in wasd:
+                            held_wasd.pop(event.key, None)
+                            held_wasd[event.key] = action
                         if view.apply_board_action(game, action) and game.state.cleared:
                             screen_changed = True
-            if view.queued_rubble_push is not None:
-                if (not running or screen_changed or front_end.screen != "playing" or play_menu.active
-                        or any(mode is not None for mode in (blueprint_editor, inspection_look, workbench, trap_work))):
-                    view.queued_rubble_push = None
-                elif view.flush_rubble_push(game) and game.state.cleared:
-                    screen_changed = True
+            board_input = (running and not screen_changed and front_end.screen == "playing"
+                           and not play_menu.active and not game.state.cleared and not game.failed
+                           and all(mode is None for mode in (blueprint_editor, inspection_look, workbench, trap_work)))
+            if not board_input:
+                held_wasd.clear()
+                view.queued_rubble_push = None
+            elif view.queued_rubble_push is not None:
+                screen_changed = view.flush_rubble_push(game) and game.state.cleared
+            elif held_wasd:
+                keyboard = p.SDL_GetKeyboardState(None)
+                held_wasd = {key: direction for key, direction in held_wasd.items()
+                             if keyboard[p.SDL_GetScancodeFromKey(key)]}
+                if held_wasd:
+                    direction = next(reversed(held_wasd.values()))
+                    screen_changed = view.repeat_board_move(game, direction) and game.state.cleared
             if (running and not screen_changed and trap_work is None and inspection_look is not None
                     and inspection_look.pending_confirm and not inspection_look.turning):
                 confirm_room_inspection()
