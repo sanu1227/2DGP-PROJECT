@@ -14,6 +14,7 @@ import pico2d.pico2d as p
 from game.levels import load_levels
 from game.model import Game
 from game.view import View, WIDTH, HEIGHT, PLATE_SECONDS, RUBBLE_PUSH_SECONDS, WALK_SECONDS
+from game.worker_animation import RUBBLE_BRACE
 from tests.smoke_gate_animation import save_frame
 
 
@@ -55,7 +56,7 @@ def main():
         assert frame(1) == initial, '밀기 시작 순간 잔해가 튀었습니다.'
         assert frame(1.03) == initial, '힘을 싣기 전에 잔해가 미끄러졌습니다.'
         assert view.player_position(game.state.player, 1.03) == (2, 2)
-        assert 1.03 < view.audio.pending['push'].time < 1.08
+        assert view.audio.pending['push'].time == 1 + RUBBLE_PUSH_SECONDS * RUBBLE_BRACE
         with patch('game.view.perf_counter', return_value=1 + RUBBLE_PUSH_SECONDS / 2):
             position, height = view.rubble_pose(game, target, view.now())
             assert 3.25 < position[1] < 3.5 and height == 0
@@ -99,7 +100,7 @@ def main():
         view.reset_plates()
         frame(3)
         move(4, 'down')
-        for i in range(31):
+        for i in range(round((RUBBLE_PUSH_SECONDS + PLATE_SECONDS) * 60) + 1):
             frame(4 + i / 60)
             if args.capture:
                 save_frame(args.capture / f'frame-{i:02d}.png')
@@ -116,13 +117,14 @@ def main():
                 assert not view.apply_board_action(game, 'down')
                 assert not view.flush_rubble_push(game)
                 assert game.state.rubble == {(2, 4)}
-        frozen = frame(6.1)
-        with patch('game.view.perf_counter', return_value=6.1):
+        paused_at = 6 + RUBBLE_PUSH_SECONDS * .38
+        frozen = frame(paused_at)
+        with patch('game.view.perf_counter', return_value=paused_at):
             view.pause()
-        assert dist(frame(16.1), frozen) < 1e-8
-        with patch('game.view.perf_counter', return_value=16.1):
+        assert dist(frame(paused_at + 10), frozen) < 1e-8
+        with patch('game.view.perf_counter', return_value=paused_at + 10):
             view.resume()
-        assert dist(frame(16.1), frozen) < 1e-8
+        assert dist(frame(paused_at + 10), frozen) < 1e-8
         with patch('game.view.perf_counter', return_value=16 + RUBBLE_PUSH_SECONDS + .001):
             assert view.flush_rubble_push(game)
             assert not view.flush_rubble_push(game) and view.queued_rubble_push is None
