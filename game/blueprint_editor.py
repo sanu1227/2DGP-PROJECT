@@ -489,7 +489,7 @@ class BlueprintEditor:
         box((0, 0, WIDTH - 1, HEIGHT - 1), (13, 22, 25))
         self.draw_paper(view, game.level)
         view.text(42, 906, "마력 도면", 48, INK)
-        view.text(320, 902, game.level.title + ("  ·  초안" if self.draft(game) else ""), 22, MUTED)
+        view.text(320, 902, game.level.title + ("  (초안)" if self.draft(game) else ""), 22, MUTED)
         self.draw_tools(view)
         view.text(1041, 919, "Tab 누르는 동안 방 보기", 16, TEAL)
         view.text(1041, 895, f"연결 {len(self.wires)}/{game.level.wire_slots}개", 16, MUTED)

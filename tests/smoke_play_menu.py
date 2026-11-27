@@ -89,13 +89,14 @@ def input_checks(levels):
     original_update = p.update_canvas
     original_text = view.View.text
     frame = -1
-    times = [1, 1.05, 100, 101, 102, 103, 104, 104.01, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115]
+    times = [1, 1.05, 100, 101, 102, 103, 104, 104.01, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116]
     batches = [
         [key(p.SDLK_d)], [key(p.SDLK_ESCAPE), key(p.SDLK_d)],
         [key(p.SDLK_e), key(p.SDLK_r), key(p.SDLK_6), click(50, 50)],
         [click(800, 445), key(p.SDLK_d)],
         [key(p.SDLK_ESCAPE)], [key(p.SDLK_ESCAPE), key(p.SDLK_d)], [key(p.SDLK_s)],
         [key(p.SDLK_ESCAPE)], [key(p.SDLK_DOWN), key(p.SDLK_RETURN), key(p.SDLK_d)],
+        [key(p.SDLK_DOWN), key(p.SDLK_RETURN)],
         [key(p.SDLK_d)], [key(p.SDLK_ESCAPE)],
         [key(p.SDLK_UP), key(p.SDLK_RETURN), key(p.SDLK_RETURN)],
         [key(p.SDLK_1)], [], [key(p.SDLK_ESCAPE)],
@@ -156,14 +157,16 @@ def input_checks(levels):
         if frame == 6:
             assert game.state.moves == 2
         if frame == 8:
+            assert menu.mode == "confirm_restart" and game.state.moves == 2
+        if frame == 9:
             assert game.state.moves == 0 and display.motion is None and not menu.active
-        if frame in (9, 10):
+        if frame in (10, 11):
             assert game.state.moves == 1
-        if frame == 11:
+        if frame == 12:
             assert fronts[-1].screen == "title" and not menu.active
-        if frame >= 12:
+        if frame >= 13:
             assert game.state.moves == 0
-        if frame in (12, 13, 15):
+        if frame in (13, 14, 16):
             assert not menu.active
         original_update()
 

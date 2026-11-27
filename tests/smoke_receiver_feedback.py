@@ -40,8 +40,8 @@ def input_checks(level):
         (11.31, None, True, True, 0), (12.02, None, True, True, 1),
         (12.1, p.SDLK_e, False, True, 1), (12.13, (p.SDLK_e,) * 3, True, True, 1),
         (12.2, p.SDLK_z, True, False, 1), (12.3, p.SDLK_BACKSPACE, True, False, 1),
-        (12.7, None, True, True, 0), (12.8, p.SDLK_r, False, False, 1),
-        (12.9, p.SDLK_e, True, False, 1), (13.0, p.SDLK_1, False, False, 1),
+        (12.7, None, True, True, 0), (12.7, p.SDLK_r, True, True, 0), (13.7, None, False, False, 1),
+        (13.8, p.SDLK_e, True, False, 1), (13.9, p.SDLK_1, False, False, 1),
     ]
     frame, now = -1, 0
     receiver_sprites, current = [], []

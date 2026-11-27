@@ -251,6 +251,19 @@ class BlueprintTests(unittest.TestCase):
             self.draw(editor, game, route)
         self.apply(editor, game)
 
+    def test_board_undo_reverts_only_last_wiring_once(self):
+        game = Game(self.levels[1], keep_history=False)
+        self.connect(game, STORAGE)
+        self.connect(game, OSSUARY_EXIT)
+        self.assertTrue(game.act("down"))
+        position, moves = game.state.player, game.state.moves
+        self.assertTrue(game.undo_wiring())
+        self.assertEqual((game.state.player, game.state.moves), (position, moves))
+        self.assertEqual(game.state.wires, (Wire(STORAGE),))
+        self.assertFalse(game.undo_wiring())
+        game.restart()
+        self.assertFalse(game.undo_wiring())
+
     def test_reopen_retains_draft_and_unfinished_stroke_without_powering_gate(self):
         game = Game(self.levels[1])
         editor = BlueprintEditor(game)

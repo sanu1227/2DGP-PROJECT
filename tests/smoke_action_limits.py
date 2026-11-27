@@ -137,7 +137,8 @@ def main():
     steps.extend([
         (p.SDLK_z, lambda: expect(budget, True)),
         (p.SDLK_BACKSPACE, lambda: expect(budget, True)),
-        (p.SDLK_r, lambda: expect(0)),
+        (p.SDLK_r, lambda: expect(budget, True)),
+        ("release-held-r", lambda: expect(0)),
         (p.SDLK_RIGHT, lambda: expect(1)),
         (p.SDLK_1, lambda: expect(0, stage=0)),
         (p.SDLK_RIGHT, lambda: expect(1, stage=0)),
@@ -154,6 +155,9 @@ def main():
         event = p.SDL_Event()
         if key == "close":
             event.type = p.SDL_QUIT
+        elif key == "release-held-r":
+            p.SDL_Delay(round(view.RESTART_HOLD_SECONDS * 1000) + 20)
+            event.type, event.key.keysym.sym = p.SDL_KEYUP, p.SDLK_r
         elif key == "click":
             level = games[-1].level
             sx, sy = TopDownBoard.fit(level.width, level.height, level.walls).screen((4, 1))

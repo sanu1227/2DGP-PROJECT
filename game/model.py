@@ -55,6 +55,7 @@ class State:
     recorded_stations: set[Pos] = field(default_factory=set)
     worker_recording_starts: dict[Pos, Pos] = field(default_factory=dict)
     wires: tuple[Wire, ...] = ()
+    previous_wires: tuple[Wire, ...] | None = None
     discovered_conduits: frozenset[Pos] = frozenset()
 
 
@@ -190,7 +191,7 @@ class Game:
             self.message = "복구 완료! 다음 방으로 진행하세요."
             return False
         if self.failed:
-            self.message = "행동 횟수 소진! R로 재시작하세요."
+            self.message = "행동 횟수 소진! R을 길게 눌러 재시작하세요."
             return False
 
         candidate = deepcopy(self.state)
@@ -216,7 +217,7 @@ class Game:
         if candidate.cleared:
             self.message = "던전 복구 완료! 출구로 돌아왔습니다."
         elif self.failed:
-            self.message = "행동 횟수 소진! R로 재시작하세요."
+            self.message = "행동 횟수 소진! R을 길게 눌러 재시작하세요."
         return True
 
     @property
@@ -293,13 +294,24 @@ class Game:
         if self.keep_history:
             self.history.append(self.state)
         self.state = deepcopy(self.state)
+        self.state.previous_wires = self.state.wires
         self.state.wires = wires
         self.state.cleared = self.state.player == self.level.exit and not self.exit_requirements()
         return True
 
+    def undo_wiring(self):
+        previous = self.state.previous_wires
+        if previous is None or not self.apply_wiring(previous):
+            return False
+        self.state.previous_wires = None
+        if self.wiring_draft == WiringDraft(previous, ()):
+            self.wiring_draft = None
+        self.message = "직전 배선 적용을 취소했습니다."
+        return True
+
     def context_action(self) -> str:
         if self.failed:
-            return "실패 · R로 재시작"
+            return "실패 · R을 길게 눌러 재시작"
         if self.state.cleared:
             return "복구 완료! 다음 방으로 진행"
         return self._interaction(self.state)[1]

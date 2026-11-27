@@ -84,6 +84,9 @@ class PlayMenu:
 
     @property
     def buttons(self):
+        if self.mode == "confirm_restart":
+            return (Button("cancel_restart", "메뉴로 돌아가기", (478, 406, 774, 472)),
+                    Button("confirm_restart", "처음부터 다시 시작", (826, 406, 1122, 472)))
         if self.mode == "catalog":
             return catalog_buttons()
         if self.mode == "blueprint_guide":
@@ -110,6 +113,14 @@ class PlayMenu:
                      for i, (action, label) in enumerate(entries))
 
     def activate(self, action):
+        if action == "restart":
+            self.mode, self.selected = "confirm_restart", 0
+            return "prompt_restart"
+        if action == "confirm_restart":
+            return "restart"
+        if action == "cancel_restart":
+            self.mode, self.selected = "pause", 1
+            return action
         if action == "catalog":
             self.mode, self.selected, self.catalog_page = "catalog", 2, 0
         elif action in ("catalog_prev", "catalog_next"):
@@ -150,7 +161,7 @@ class PlayMenu:
                 return self.activate("catalog_prev" if event.key == p.SDLK_LEFT else "catalog_next")
             if event.key == p.SDLK_ESCAPE:
                 action = {"device": "guide_skip", "controls": "back", "catalog": "catalog_back",
-                          "blueprint_guide": "blueprint_back"}.get(self.mode, "resume")
+                          "blueprint_guide": "blueprint_back", "confirm_restart": "cancel_restart"}.get(self.mode, "resume")
                 return self.activate(action)
             if event.key in (p.SDLK_UP, p.SDLK_w, p.SDLK_DOWN, p.SDLK_s, p.SDLK_TAB):
                 step = -1 if event.key in (p.SDLK_UP, p.SDLK_w) else 1
@@ -167,6 +178,13 @@ class PlayMenu:
             view.centered((left + right) / 2, (bottom + top) / 2, button.label, 26, INK)
 
     def draw(self, view, game):
+        if self.mode == "confirm_restart":
+            fade_to_black(.72)
+            bevel((380, 332, 1220, 666), (23, 36, 40), GOLD)
+            view.centered(800, 591, "이 방을 처음부터 다시 시작할까요?", 32, INK)
+            view.centered(800, 530, "이번 방에서 진행한 작업이 초기화됩니다.", 22, MUTED)
+            self.draw_buttons(view)
+            return
         if self.mode == "catalog":
             draw_catalog(view, game, self.catalog_page)
             self.draw_buttons(view)
@@ -192,7 +210,7 @@ class PlayMenu:
                 ("장치 확인", "장치를 우클릭"),
                 ("줍기 / 설치 / 내려놓기", "같은 칸에서 E / Space"),
                 ("잔해와 이동 거울 밀기", "빈손으로 옆 칸에서 WASD / 방향키"),
-                ("기록 초기화 / 현재 방 다시 시작", "R (기록석·기록 중 / 그 외)"),
+                ("기록 초기화 / 현재 방 다시 시작", "R 기록 초기화 / R 0.8초 방 재시작"),
                 ("일시정지 / 계속하기", "Esc"),
             )
             for i, (label, keys) in enumerate(controls):

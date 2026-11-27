@@ -99,6 +99,28 @@ class ProgressTests(TestCase):
         self.assertTrue(loaded.suspend(game, "left"))
         self.assertEqual(Progress(self.path, levels).suspended.state, game.state)
 
+    def test_suspended_room_keeps_wiring_undo_and_bench_parts(self):
+        from game.blueprint_rooms import blueprint_rooms
+        from game.levels import Wire
+        from game.model import Game
+        from tests.test_blueprint import STORAGE, OSSUARY_EXIT
+
+        levels = blueprint_rooms(self.levels)
+        progress = Progress(self.path, levels)
+        game = Game(levels[1])
+        self.assertTrue(game.apply_wiring((Wire(STORAGE),)))
+        self.assertTrue(game.apply_wiring((Wire(OSSUARY_EXIT),)))
+        bench = next(iter(game.level.benches))
+        game.state.bench_bones[bench] = 2
+        game.state.fitted_parts[bench] = {0, 3, 7}
+        self.assertTrue(progress.suspend(game, "left"))
+        resumed = Game(levels[1])
+        Progress(self.path, levels).suspended.restore(resumed)
+        self.assertEqual(game.state, resumed.state)
+        self.assertTrue(resumed.undo_wiring())
+        self.assertEqual(resumed.state.wires, (Wire(STORAGE),))
+        self.assertEqual(resumed.state.fitted_parts[bench], {0, 3, 7})
+
     def test_title_exposes_only_cleared_rooms(self):
         menu = FrontEnd()
         self.addCleanup(menu.close)

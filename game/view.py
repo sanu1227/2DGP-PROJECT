@@ -68,6 +68,7 @@ ITEM_NAMES = {None: "빈손", "part": "함정 부품", "bone": "뼈 묶음", "so
 GATE_SECONDS = 0.36
 TIMED_GATE_SECONDS = 0.16
 PLATE_SECONDS = 0.24
+RESTART_HOLD_SECONDS = .8
 WALK_SECONDS = 0.24
 PUSH_SECONDS = 0.54
 RUBBLE_CONTACT = .80
@@ -1263,6 +1264,8 @@ class View:
         else:
             notice = "미연결"
         color = RED if blocked else TEAL if game.blueprint_complete(game.state) else GOLD
+        if game.state.previous_wires is not None:
+            notice += " · Z 적용 취소"
         if game.wiring_draft is not None:
             notice += " · 초안 보관 중"
         label = f"B  마력 배선   |   {notice}"
@@ -1434,11 +1437,12 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
             view.reset_plates()
             view.audio.play_ui("restart", cooldown=.30)
 
-        def reset_or_restart_room():
-            nonlocal inspection_look, workbench, trap_work
+        def start_reset():
+            nonlocal inspection_look, workbench, trap_work, restart_pressed_at
             previous = game.state
             if not game.reset_worker_recording():
-                restart_room()
+                if restart_pressed_at is None:
+                    restart_pressed_at = perf_counter()
                 return
             inspection_look = workbench = trap_work = None
             if game.state is not previous:
@@ -1553,7 +1557,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
         }
         if not developer_mode:
             stage_keys.clear()
-        play_keys = actions.keys() | stage_keys.keys() | {p.SDLK_b, p.SDLK_F2, p.SDLK_r}
+        play_keys = actions.keys() | stage_keys.keys() | {p.SDLK_b, p.SDLK_F2, p.SDLK_z}
+        restart_pressed_at = None
         running, frames = True, 0
         while running:
             if blueprint_editor is not None and (result := blueprint_editor.closing_result()) is not None:
@@ -1584,6 +1589,12 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                 if event.type == p.SDL_QUIT:
                     running = False
                     break
+                elif event.type == p.SDL_KEYUP and event.key == p.SDLK_r:
+                    if (restart_pressed_at is not None and not screen_changed
+                            and perf_counter() - restart_pressed_at >= RESTART_HOLD_SECONDS):
+                        restart_room()
+                        screen_changed = True
+                    restart_pressed_at = None
                 elif screen_changed:
                     continue
                 elif (front_end.screen == "title" and event.type == p.SDL_KEYDOWN
@@ -1661,6 +1672,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                     if result is not None:
                         blueprint_editor.begin_close(result)
                         screen_changed = True
+                elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_r:
+                    held_wasd.clear()
+                    start_reset()
                 elif trap_work is not None:
                     wall_lever_work = isinstance(trap_work, TrapLeverView) and trap_work.target in game.level.wall_levers
                     if event.type == p.SDL_MOUSEMOTION and not wall_lever_work:
@@ -1688,9 +1702,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                     elif event.type == p.SDL_KEYDOWN:
                         if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
                             leave_trap_work()
-                            screen_changed = True
-                        elif event.key == p.SDLK_r:
-                            reset_or_restart_room()
                             screen_changed = True
                         elif event.key == p.SDLK_SPACE and isinstance(trap_work, TrapLeverView):
                             trap_work.holding_space = True
@@ -1722,9 +1733,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                         if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
                             leave_workbench()
                             screen_changed = True
-                        elif event.key == p.SDLK_r:
-                            reset_or_restart_room()
-                            screen_changed = True
                         elif event.key in (p.SDLK_e, p.SDLK_SPACE):
                             confirm_workbench()
                         elif (event.key in (p.SDLK_LEFT, p.SDLK_RIGHT) and not workbench.design.bone_pile
@@ -1747,9 +1755,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                     elif event.type == p.SDL_KEYDOWN:
                         if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
                             leave_inspection()
-                            screen_changed = True
-                        elif event.key == p.SDLK_r:
-                            reset_or_restart_room()
                             screen_changed = True
                         elif event.key in (p.SDLK_e, p.SDLK_SPACE):
                             screen_changed = confirm_room_inspection()
@@ -1806,9 +1811,11 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                         track_progress = False
                         feedback.replay = False
                         screen_changed = True
-                    elif event.key == p.SDLK_r:
-                        held_wasd.clear()
-                        reset_or_restart_room()
+                    elif event.key == p.SDLK_z:
+                        previous = game.state
+                        if game.undo_wiring():
+                            view.animate_devices(game, previous)
+                            view.audio.play_ui("wire_commit")
                     elif event.key in (p.SDLK_e, p.SDLK_SPACE) and game.state.cleared:
                         view.audio.play_ui("ui_confirm")
                         view.audio.reset()
@@ -1827,6 +1834,15 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                             held_wasd[event.key] = action
                         if view.apply_board_action(game, action) and game.state.cleared:
                             screen_changed = True
+            if screen_changed or play_menu.active or blueprint_editor is not None or front_end.screen != "playing":
+                restart_pressed_at = None
+            elif restart_pressed_at is not None:
+                if not p.SDL_GetKeyboardFocus():
+                    restart_pressed_at = None
+                elif perf_counter() - restart_pressed_at >= RESTART_HOLD_SECONDS:
+                    restart_room()
+                    restart_pressed_at = None
+                    screen_changed = True
             board_input = (running and not screen_changed and front_end.screen == "playing"
                            and not play_menu.active and not game.state.cleared and not game.failed
                            and all(mode is None for mode in (blueprint_editor, inspection_look, workbench, trap_work)))
@@ -1887,6 +1903,11 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                     feedback.draw(view, game, index, len(levels))
             else:
                 front_end.draw(view)
+            if restart_pressed_at is not None:
+                fraction = min(1, (perf_counter() - restart_pressed_at) / RESTART_HOLD_SECONDS)
+                bevel((610, 110, 990, 170), HUD_FILL, GOLD)
+                view.centered(800, 146, "R 길게 눌러 방 다시 시작", 22, INK)
+                box(626, 118, 626 + round(348 * fraction), 124, GOLD)
             if developer_mode and front_end.screen == "playing" and not track_progress:
                 view.centered(WIDTH // 2, HEIGHT - 14, "개발 모드 · 진행 저장 꺼짐", 16, GOLD)
             p.update_canvas()

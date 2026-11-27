@@ -66,6 +66,9 @@ def read_snapshot(data, levels):
     if not isinstance(data, dict) or not isinstance(data.get("room"), str):
         raise ValueError("저장한 방 정보 누락")
     level = levels[data["room"]]
+    # 초기 버전 3 저장에는 직전 배선 항목이 없다.
+    if isinstance(data.get("state"), dict):
+        data["state"].setdefault("previous_wires", None)
     snapshot = decode(RoomSnapshot, data, level)
     state = snapshot.state
     if (snapshot.facing not in DIRECTIONS or state.moves < 0 or state.cleared
@@ -83,6 +86,8 @@ def read_snapshot(data, levels):
     game = Game(level, keep_history=False)
     snapshot.restore(game)
     game.validate_wiring(state.wires)
+    if state.previous_wires is not None:
+        game.validate_wiring(state.previous_wires)
     if snapshot.draft is not None:
         game.validate_wiring(snapshot.draft.wires)
     return snapshot

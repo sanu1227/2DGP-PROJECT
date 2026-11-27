@@ -85,7 +85,8 @@ def main():
         (p.SDLK_e, lambda: expect(3)),
         (p.SDLK_BACKSPACE, lambda: expect(3)),
         (p.SDLK_z, lambda: expect(3)),
-        (p.SDLK_r, lambda: expect(0)),
+        (p.SDLK_r, lambda: expect(3)),
+        ("release-held-r", lambda: expect(0)),
     ])
     # A same-room shortcut resets carried items, history, and unfinished walking.
     steps.extend([
@@ -129,7 +130,11 @@ def main():
         for queued_key in key if isinstance(key, tuple) else (key,):
             event = p.SDL_Event()
             window_id = p.SDL_GetWindowID(p.window)
-            if queued_key == "close":
+            if queued_key == "release-held-r":
+                p.SDL_Delay(round(view.RESTART_HOLD_SECONDS * 1000) + 20)
+                event.type, event.key.windowID = p.SDL_KEYUP, window_id
+                event.key.keysym.sym = p.SDLK_r
+            elif queued_key == "close":
                 event.type = p.SDL_QUIT
             else:
                 if isinstance(queued_key, str) and queued_key.startswith("push_"):

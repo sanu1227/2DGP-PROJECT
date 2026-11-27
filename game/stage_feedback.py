@@ -114,4 +114,4 @@ class StageFeedback:
         bevel(button.bounds, (61, 116, 100) if hovered else (43, 86, 76), TEAL)
         view.centered(800, 272, button.label, 26, INK)
         view.centered(800, 211, "E / Space 또는 버튼 클릭", 16, MUTED)
-        view.centered(800, 130, "R 다시 시작    Esc 메뉴", 18, INK)
+        view.centered(800, 130, "R 길게 다시 시작    Esc 메뉴", 18, INK)

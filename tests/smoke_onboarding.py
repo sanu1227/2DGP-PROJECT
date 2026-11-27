@@ -257,12 +257,18 @@ def main():
         ([p.SDLK_d], "playing", 2, None, PRACTICE_ID),
         ([p.SDLK_ESCAPE, p.SDLK_s], "playing:pause", 2, None, PRACTICE_ID),
         ([p.SDLK_ESCAPE], "playing", 2, None, PRACTICE_ID),
-        ([p.SDLK_r, p.SDLK_s], "playing", 0, None, PRACTICE_ID),
+        ([p.SDLK_r], "playing", 2, None, PRACTICE_ID),
+        *([([], "playing", 2, None, PRACTICE_ID)] * 3),
+        (["release-r"], "playing", 0, None, PRACTICE_ID),
         *practice_sequence(capture_frames=True),
         ([p.SDLK_SPACE, p.SDLK_d], "playing", 0, None),
         ([], "playing", 0, None),
         ([p.SDLK_d], "playing", 1, None),
-        ([p.SDLK_r], "playing", 0, None),
+        ([p.SDLK_r], "playing", 1, None),
+        (["release-r"], "playing", 1, None),
+        ([p.SDLK_r], "playing", 1, None),
+        *([([], "playing", 1, None)] * 3),
+        ([], "playing", 0, None),
         ([("left", 100, 700)], "playing", 0, None),
     ])
     keys = {"up": p.SDLK_w, "down": p.SDLK_s, "left": p.SDLK_a,
@@ -295,6 +301,9 @@ def main():
             window = p.SDL_GetWindowID(p.window)
             if value == "close":
                 event.type = p.SDL_QUIT
+            elif value == "release-r":
+                event.type, event.key.keysym.sym = p.SDL_KEYUP, p.SDLK_r
+                event.key.windowID = window
             elif isinstance(value, int):
                 event.type = p.SDL_KEYDOWN
                 event.key.windowID, event.key.state = window, p.SDL_PRESSED

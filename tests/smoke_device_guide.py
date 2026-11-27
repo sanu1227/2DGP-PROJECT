@@ -161,7 +161,8 @@ def first_room_checks(levels):
         ([], None, 0),
         ([key(p.SDLK_d)], None, 1),
         ([key(p.SDLK_z)], None, 1),
-        ([key(p.SDLK_r)], None, 0),
+        ([key(p.SDLK_r)], None, 1),
+        ([], None, 0),
         ([key(p.SDLK_ESCAPE)], "pause", 0),
         ([click(800, 445)], "controls", 0),
         ([click(600, 253)], "device", 0),
@@ -209,7 +210,7 @@ def first_room_checks(levels):
 
     with patch.object(view, "Game", ObservedGame), patch.object(view, "PlayMenu", ObservedMenu), \
             patch.object(view.View, "__init__", initialize), \
-            patch.object(view, "perf_counter", side_effect=lambda: 10 if frame < 1 else 25 + frame * .01), \
+            patch.object(view, "perf_counter", side_effect=lambda: 10 if frame < 1 else 25 + frame * .01 + (1 if frame >= 5 else 0)), \
             patch.object(p, "get_events", events), patch.object(p, "update_canvas", update):
         view.run(levels, show_title=False, developer_mode=True)
     assert frame == len(batches) - 1

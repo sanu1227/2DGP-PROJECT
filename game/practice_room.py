@@ -185,7 +185,7 @@ def draw_guide(view, game):
         number = 1 if step is PracticeStep.MOVE else 2 if step in (PracticeStep.PICK_UP, PracticeStep.DROP) else 3
         view.text(1066, 899, f"{number} / 3", 18, MUTED)
     p.draw_line(center - 84, 880, center + 84, 880, 75, 93, 84)
-    view.text(WIDTH - 178, 904, "R   다시 시작", 18, MUTED)
+    view.text(WIDTH - 210, 904, "R 길게   다시 시작", 18, MUTED)
     view.text(WIDTH - 178, 872, "Esc   메뉴", 18, MUTED)
     if game.state.cleared:
         view.centered(center, 855, "E / Space 또는 버튼 클릭", 18, MUTED)
