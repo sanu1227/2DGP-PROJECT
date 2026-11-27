@@ -1608,7 +1608,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None):
                             pressed = trap_work.press(point, now)
                             if pressed == "plate":
                                 view.audio.cue("lever", now, gain=.58)
-                            elif pressed == "handle":
+                            elif pressed in {"handle", "stone"}:
                                 view.audio.play_ui("ui_move")
                         elif isinstance(trap_work, TrapInstallView):
                             if trap_work.held is not None:
@@ -1627,7 +1627,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None):
                         if isinstance(trap_work, SpikeRepairView):
                             released = trap_work.release(point, now)
                             if released:
-                                view.audio.cue("install", now, gain=.68)
+                                view.audio.cue("install" if trap_work.repaired else "lever", now, gain=.68)
                             elif released is False:
                                 view.audio.play_ui("ui_error")
                         elif trap_work.handle_start_y is not None:

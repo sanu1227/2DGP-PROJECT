@@ -4,7 +4,8 @@ from game.blueprint_rooms import blueprint_rooms
 from game.levels import load_levels
 from game.model import Game
 from game.spike_repair_view import (
-    HANDLE_TRAVEL, JAMMED_ROW, ROWS, TEST_LIFT, TEST_SECONDS, SpikeRepairView, handle_contact, plate_contact,
+    HANDLE_TRAVEL, JAMMED_ROW, ROWS, SUPPORT_LIFT, TEST_LIFT, TEST_SECONDS, SpikeRepairView,
+    handle_contact, plate_contact, stone_contact,
 )
 
 
@@ -20,6 +21,10 @@ class SpikeRepairTests(unittest.TestCase):
         self.assertEqual(self.work.press(plate_contact(), 0.), "plate")
         self.assertFalse(self.work.advance(TEST_SECONDS))
         self.assertTrue(self.work.diagnosed)
+
+    def support_tray(self):
+        self.assertEqual(self.work.press(handle_contact(JAMMED_ROW), 2.), "handle")
+        self.assertTrue(self.work.release(handle_contact(JAMMED_ROW, HANDLE_TRAVEL), 2.5))
 
     def test_plate_reveals_stalled_row_before_handles_can_be_used(self):
         handle = handle_contact(JAMMED_ROW)
@@ -45,15 +50,35 @@ class SpikeRepairTests(unittest.TestCase):
                 self.assertEqual(self.work.press(handle_contact(row), 2.), "handle")
                 self.assertFalse(self.work.release(handle_contact(row, travel), 2.5))
                 self.assertEqual(self.work.handle_slide(row, 3.), 0.)
+                self.assertIsNone(self.work.supported_at)
         self.assertEqual(self.work.press(plate_contact(), 4.), "plate")
         self.assertFalse(self.work.advance(4. + TEST_SECONDS + .01))
 
+    def test_stone_releases_only_after_support_and_a_full_pull(self):
+        self.diagnose()
+        self.assertIsNone(self.work.press(stone_contact(), 1.5))
+        self.support_tray()
+        self.assertEqual(self.work.row_lift(JAMMED_ROW, 2.6), SUPPORT_LIFT)
+        self.assertIsNone(self.work.press(plate_contact(), 2.7))
+        self.assertEqual(self.work.press(stone_contact(), 3.), "stone")
+        x, y = stone_contact()
+        self.work.pointer = x + 300, y
+        self.assertEqual(self.work.stone_progress(3.1), 0.)
+        self.assertFalse(self.work.release(stone_contact(.4), 3.2))
+        self.assertFalse(self.work.repaired)
+        self.assertEqual(self.work.stone_progress(3.5), 0.)
+        self.assertEqual(self.work.row_lift(JAMMED_ROW, 3.5), SUPPORT_LIFT)
+        self.assertEqual(self.work.press(stone_contact(), 3.6), "stone")
+        self.assertTrue(self.work.release(stone_contact(1.), 3.8))
+        self.assertIsNone(self.work.supported_at)
+        self.assertEqual(self.work.row_lift(JAMMED_ROW, 4.1), 0.)
+
     def test_repair_requires_a_retest_before_installing_the_trap(self):
         self.diagnose()
-        row = JAMMED_ROW
-        self.assertEqual(self.work.press(handle_contact(row), 2.), "handle")
-        self.assertTrue(self.work.release(handle_contact(row, HANDLE_TRAVEL), 2.5))
-        self.assertFalse(self.work.advance(3.))
+        self.support_tray()
+        self.assertEqual(self.work.press(stone_contact(), 2.8), "stone")
+        self.assertTrue(self.work.release(stone_contact(1.), 3.))
+        self.assertFalse(self.work.advance(3.3))
         self.assertFalse(self.room.state.installed)
         self.assertEqual(self.room.state.carrying, "part")
         self.assertEqual(self.work.press(plate_contact(), 4.), "plate")
