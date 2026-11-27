@@ -173,7 +173,6 @@ class AssemblyDesign:
     solid_silhouette: bool = False
     bone_pile: tuple[PileBone, ...] = ()
     fit_tolerance: int = SNAP_MARGIN
-    deployment_art: str = ""
 
 
 def cut_fragments(art, regions, screen, scale, reserved):
@@ -263,15 +262,12 @@ def assembly_design(stage_id):
     pile = tuple(PileBone(indices[key], (x, y), angle, scale)
                  for key, (x, y, angle, scale) in layout.get("bone_pile", {}).items())
     fit_tolerance = FIT_TOLERANCES[stage_id]
-    deployment_art = f"workbench_v1/deployment/{stage_id}.png"
     if equipment:
         return AssemblyDesign(layout["title"], art, height, tuple(parts), feet, tuple(eyes), screen(equipment["blade_hand"]),
                               tuple(equipment["blade_pivot"]), screen(equipment["shield_center"]),
-                              solid_silhouette=solid_silhouette, bone_pile=pile, fit_tolerance=fit_tolerance,
-                              deployment_art=deployment_art)
+                              solid_silhouette=solid_silhouette, bone_pile=pile, fit_tolerance=fit_tolerance)
     return AssemblyDesign(layout["title"], art, height, tuple(parts), feet, tuple(eyes),
-                          solid_silhouette=solid_silhouette, bone_pile=pile, fit_tolerance=fit_tolerance,
-                          deployment_art=deployment_art)
+                          solid_silhouette=solid_silhouette, bone_pile=pile, fit_tolerance=fit_tolerance)
 
 
 def outline_distance_sq(point, loop):
@@ -535,8 +531,8 @@ def draw_floor_marks(elapsed=None):
                     p.draw_line(*a, *b, *TEAL, round(43 + 112 * flash))
 
 
-def draw_deployment_frame(view, art, foot, height, age, opacity, tint):
-    atlas = view.field_art.image(art)
+def draw_deployment_frame(view, stage_id, foot, height, age, opacity, tint):
+    atlas = view.field_art.image(f"workbench_v1/deployment/{stage_id}.png")
     frame = min(DEPLOY_FRAME_COUNT - 1, int(age / DEPLOY_MOTION_SECONDS * DEPLOY_FRAME_COUNT))
     row, column = divmod(frame, DEPLOY_FRAME_COLUMNS)
     cell = DEPLOY_FRAME_SIZE
@@ -554,12 +550,8 @@ def draw_deployment_frame(view, art, foot, height, age, opacity, tint):
             atlas.opacify(1)
 
 
-def draw_finished_guard(view, design, elapsed, *, foot=GUARD_FOOT, scale=1, opacity=1, tint=None, age=None):
-    """배치 중에는 병사 전체 프레임을 재생하고 조립과 대기 자세는 원본으로 그린다."""
-    if design.deployment_art and age is not None and 0 <= age < DEPLOY_MOTION_SECONDS:
-        draw_deployment_frame(view, design.deployment_art, foot, design.height * scale, age, opacity, tint)
-        return
-
+def draw_finished_guard(view, design, elapsed, *, foot=GUARD_FOOT, scale=1, opacity=1, tint=None):
+    """조립 완료 병사의 원본과 장비를 같은 발 기준점에 그린다."""
     def position(point):
         x, y = point
         return foot[0] + (x - GUARD_FOOT[0]) * scale, foot[1] + (y - GUARD_FOOT[1]) * scale
