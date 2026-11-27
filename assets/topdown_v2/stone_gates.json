@@ -17,6 +17,13 @@
       192,
       160
     ],
+    "stone_pressure_crown": [
+      "stone_gates",
+      0,
+      320,
+      192,
+      160
+    ],
     "stone_wire_panel": [
       "stone_gates",
       192,
@@ -28,6 +35,13 @@
       "stone_gates",
       192,
       160,
+      192,
+      160
+    ],
+    "stone_wire_crown": [
+      "stone_gates",
+      192,
+      320,
       192,
       160
     ],
@@ -45,6 +59,13 @@
       192,
       160
     ],
+    "stone_light_crown": [
+      "stone_gates",
+      384,
+      320,
+      192,
+      160
+    ],
     "stone_worker_panel": [
       "stone_gates",
       576,
@@ -56,6 +77,13 @@
       "stone_gates",
       576,
       160,
+      192,
+      160
+    ],
+    "stone_worker_crown": [
+      "stone_gates",
+      576,
+      320,
       192,
       160
     ]

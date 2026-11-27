@@ -24,6 +24,18 @@ FLOOR_TINT = (222, 219, 215)
 PARTITION_TINT = (143, 145, 149)
 
 
+# 각 줄은 문틀 폭, 앞쪽 기둥 두께, 윗돌의 (가로 위치, 높이, 돌출량).
+STONE_GATE_SHAPES = {
+    "pressure": (.39, .27, ((-.46, 1, 0), (-.35, 1.05, .09), (.35, 1.05, .09), (.46, 1, 0))),
+    "light": (.33, .19, ((-.46, 1, 0), (-.32, 1.03, .04), (0, 1.37, .14),
+                         (.32, 1.03, .04), (.46, 1, 0))),
+    "wire": (.36, .23, ((-.46, 1, .04), (-.35, 1.14, .17), (.06, 1.14, .17),
+                        (.12, 1.02, .06), (.46, 1.02, .06))),
+    "worker": (.32, .23, ((-.46, 1, 0), (-.34, 1.27, .14), (-.20, .96, .03),
+                          (.20, .96, .03), (.34, 1.27, .14), (.46, 1, 0))),
+}
+
+
 @dataclass(frozen=True)
 class Materials:
     floor: str
@@ -129,19 +141,22 @@ def stone_gateway(art, board, level, pos, materials, opening):
     end = .83 if end_cell in level.walls else .49
     back, front = -.17, .24
     gap, lintel = .37, .73
+    design = gate_art(level, pos)
+    if not workshop:
+        gap, front, crown = STONE_GATE_SHAPES[design.stone_style]
 
     def point(depth, along, height):
         if horizontal:
             return sx + size * along, sy + size * (.53 * height - depth)
         return sx + size * (depth - side_rise * height), sy + size * (along + .23 * height)
 
-    def quad(corners, color, material=None, rows=(0, 1)):
+    def quad(corners, color, material=None, rows=(0, 1), columns=(0, 1)):
         texture = None
         coords = ((0, 0), (1, 0), (1, 1), (0, 1))
         if material:
             atlas, (left, top, width, height) = art.region(material)
             texture = atlas.texture
-            coords = tuple(((left + .5 + (width - 1) * u) / atlas.w,
+            coords = tuple(((left + .5 + (width - 1) * columns[u]) / atlas.w,
                             (top + .5 + (height - 1) * (rows[0] if v == 0 else rows[1])) / atlas.h)
                            for u, v in coords)
         mesh = (p.SDL_Vertex * 4)(*(
@@ -167,7 +182,7 @@ def stone_gateway(art, board, level, pos, materials, opening):
     if workshop:
         draw_workshop_grille(face, rail_depth, gap, lintel, opening)
     else:
-        gate_panel, rails = gate_art(level, pos).stone_sprites
+        gate_panel, rails = design.stone_sprites
         if opening < 1:
             # 문짝 윗부분부터 들보 뒤로 사라진다. 아래쪽 문양과 비율은 유지한다.
             face(rail_depth, -gap, gap, lintel * opening, lintel,
@@ -178,6 +193,9 @@ def stone_gateway(art, board, level, pos, materials, opening):
     # 기둥과 들보에 같은 석재를 사용하고, 벽이 있는 방향으로 윗돌을 길게 물린다.
     for low, high in ((start, -gap), (gap, end)):
         face(front, low, high, 0, lintel, (179, 175, 167), materials.face, (.30, .98))
+    if not workshop:
+        draw_gate_crown(quad, point, materials, design.stone_style, crown, start, end, back, front, lintel)
+        return
     face(front, start, end, lintel, 1, (208, 202, 192), materials.face, (.17, .59))
     quad(((back, start, 1), (back, end, 1), (front, end, 1), (front, start, 1)),
          (217, 212, 201), materials.cap, (0, .39))
@@ -187,6 +205,24 @@ def stone_gateway(art, board, level, pos, materials, opening):
             p.draw_line(*point(back, joint + .012, 1), *point(front, joint + .012, 1), 175, 163, 143, 100)
     p.draw_line(*point(front, start, 1), *point(front, end, 1), 163, 148, 127, 176)
     p.draw_line(*point(front, -gap, lintel), *point(front, gap, lintel), 30, 29, 28, 219)
+
+
+def draw_gate_crown(quad, point, materials, style, crown, start, end, back, front, lintel):
+    """윗돌의 단면과 매립 장치를 같은 면에 올려 목재처럼 뜨지 않게 한다."""
+    sections = ((start, 1, 0), *crown, (end, 1, 0))
+    first, last = crown[0][0], crown[-1][0]
+    trim = f"stone_{style}_crown"
+    for (left, low, left_nose), (right, high, right_nose) in zip(sections, sections[1:]):
+        a, b = (front + left_nose, left, low), (front + right_nose, right, high)
+        quad((a, b, (front, right, lintel), (front, left, lintel)),
+             (205, 201, 194), materials.face, (.16, .62))
+        top = ((back - left_nose * .3, left, low), (back - right_nose * .3, right, high), b, a)
+        quad(top, (218, 212, 200), materials.cap, (0, .39))
+        if first <= left and right <= last:
+            columns = ((left - first) / (last - first), (right - first) / (last - first))
+            quad(top, (255, 255, 255), trim, columns=columns)
+        p.draw_line(*point(*a), *point(*b), 164, 150, 129, 177)
+    p.draw_line(*point(front, start, lintel), *point(front, end, lintel), 30, 29, 28, 180)
 
 
 def draw_workshop_grille(face, rail_depth, gap, lintel, opening):
