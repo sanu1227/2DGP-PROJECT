@@ -4,8 +4,9 @@ from game.blueprint_rooms import blueprint_rooms
 from game.levels import load_levels
 from game.model import Game
 from game.spike_repair_view import (
-    HANDLE_TRAVEL, JAMMED_ROW, ROWS, SUPPORT_LIFT, TEST_LIFT, TEST_SECONDS, SpikeRepairView,
-    handle_contact, plate_contact, stone_contact,
+    FRONT_FLOOR_HEIGHT, FRONT_RIM_DEPTH, HANDLE_TRAVEL, JAMMED_ROW, RELEASE_THRESHOLD, ROWS,
+    STONE_BACK_EDGE, STONE_BOTTOM, SUPPORT_LIFT, TEST_LIFT, TEST_SECONDS, SpikeRepairView,
+    handle_contact, plate_contact, stone_contact, stone_position,
 )
 
 
@@ -91,3 +92,11 @@ class SpikeRepairTests(unittest.TestCase):
         self.assertIsNone(self.room.state.carrying)
         self.assertEqual(self.room.state.moves, 1)
         self.assertFalse(self.work.advance(6.))
+
+    def test_stone_clears_the_rim_and_rests_outside_the_trap(self):
+        _, start, _ = stone_position(0.)
+        _, rest, top = stone_position(1.)
+        rim_crossing = (start - FRONT_RIM_DEPTH) / (start - rest)
+        self.assertGreater(stone_position(rim_crossing)[2] - STONE_BOTTOM, FRONT_FLOOR_HEIGHT)
+        self.assertLess(stone_position(RELEASE_THRESHOLD)[1] + STONE_BACK_EDGE, FRONT_RIM_DEPTH)
+        self.assertAlmostEqual(top - STONE_BOTTOM, FRONT_FLOOR_HEIGHT)

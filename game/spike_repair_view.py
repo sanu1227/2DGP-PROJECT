@@ -23,6 +23,9 @@ TEST_LIFT = .18
 HANDLE_TRAVEL = .36
 SUPPORT_LIFT = .11
 RELEASE_THRESHOLD = .88
+FRONT_RIM_DEPTH, FRONT_FLOOR_HEIGHT = 1.04, .13
+STONE_REST_DEPTH, STONE_BOTTOM, STONE_BACK_EDGE = .73, .064, .095
+STONE_SETTLE_SECONDS = .20
 PLATE_BOUNDS = (1.03, 1.43, 1.53, 1.95)
 PLATE_TOP = .31
 HANDLE_X, HANDLE_TOP = .69, .36
@@ -57,12 +60,17 @@ def handle_hit(row, point):
     return abs(point[0] - x) <= 34 and abs(point[1] - y) <= 19
 
 
-def stone_position(progress):
-    return .50 + .039 * progress, ROWS[JAMMED_ROW] - .10 - .74 * progress, .215 - .047 * progress
+def stone_position(progress, carried_height=0.):
+    start_depth = ROWS[JAMMED_ROW] - .10
+    depth = start_depth + (STONE_REST_DEPTH - start_depth) * progress
+    rest_height = FRONT_FLOOR_HEIGHT + STONE_BOTTOM
+    base_height = .215 + (rest_height - .215) * progress
+    lift_over_rim = .125 * smooth(progress / .38) * (1. - smooth((progress - .74) / .26))
+    return .50 + .06 * progress, depth, base_height + lift_over_rim + carried_height
 
 
-def stone_contact(progress=0.):
-    return project(*stone_position(progress))
+def stone_contact(progress=0., carried_height=0.):
+    return project(*stone_position(progress, carried_height))
 
 
 def stone_hit(point, progress):
@@ -99,7 +107,7 @@ class SpikeRepairView:
                 or self.completed_at is not None):
             return None
         if self.supported_at is not None:
-            returning = self.stone_return is not None and now - self.stone_return[1] < .20
+            returning = self.stone_return is not None and now - self.stone_return[1] < STONE_SETTLE_SECONDS
             if not returning and stone_hit(point, 0.):
                 self.stone_grab = point[1], now
                 self.stone_return = None
@@ -161,8 +169,17 @@ class SpikeRepairView:
         resting = float(self.repaired)
         if self.stone_return is not None:
             progress, released_at = self.stone_return
-            return progress + (resting - progress) * smooth((now - released_at) / .20)
+            return progress + (resting - progress) * smooth((now - released_at) / STONE_SETTLE_SECONDS)
         return resting
+
+    def stone_carried_height(self, progress, now):
+        lower = 0.
+        if self.stone_grab is None:
+            if not self.repaired or self.stone_return is None:
+                return 0.
+            progress, released_at = self.stone_return
+            lower = smooth((now - released_at) / STONE_SETTLE_SECONDS)
+        return .065 * smooth((progress - .72) / .28) * (1. - lower)
 
     def test_stroke(self, now):
         if self.test_at is None:
@@ -247,13 +264,13 @@ def draw_stone_socket():
         block((x + offset - .027, z - .08, x + offset + .027, z + .112), .110, .176, (118, 101, 76))
 
 
-def draw_jammed_stone(progress, available, highlighted):
-    x, z, top = stone_position(progress)
+def draw_jammed_stone(progress, carried_height, available, highlighted):
+    x, z, top = stone_position(progress, carried_height)
     a = project(x - .105, z - .043, top - .044)
-    b = project(x - .026, z - .079, top - .064)
+    b = project(x - .026, z - .079, top - STONE_BOTTOM)
     c = project(x + .104, z - .035, top - .050)
     d = project(x + .084, z + .057, top - .025)
-    e = project(x - .014, z + .095, top - .017)
+    e = project(x - .014, z + STONE_BACK_EDGE, top - .017)
     f = project(x - .103, z + .025, top - .025)
     ridge = project(x - .020, z - .011, top + .017)
     polygon((a, b, c, ridge), (130, 102, 73) if available else (93, 78, 60))
@@ -263,6 +280,23 @@ def draw_jammed_stone(progress, available, highlighted):
         outline = (a, b, c, d, e, f, a)
         for start, end in zip(outline, outline[1:]):
             p.draw_line(*start, *end, *GOLD)
+
+
+def draw_stone_landing(progress, supported):
+    x, z, _ = stone_position(progress)
+    floor = FRONT_FLOOR_HEIGHT + .001
+    if supported:
+        rest_x, rest_z, _ = stone_position(1.)
+        outline = corners((rest_x - .13, rest_z - .107, rest_x + .13, rest_z + .109), floor)
+        color = TEAL if progress >= RELEASE_THRESHOLD else GOLD
+        for start, end in zip(outline, outline[1:] + outline[:1]):
+            for a, b in ((start, end), (end, start)):
+                tip = tuple(value + (other - value) * .27 for value, other in zip(a, b))
+                p.draw_line(*a, *tip, *color)
+    if z + STONE_BACK_EDGE < FRONT_RIM_DEPTH:
+        footprint = ((-.11, -.031), (-.046, -.067), (.072, -.057),
+                     (.111, .014), (.056, .066), (-.063, .065))
+        polygon(tuple(project(x + dx, z + dz, floor) for dx, dz in footprint), (52, 42, 34))
 
 
 def draw_drag_guide(start, end, progress):
@@ -318,14 +352,18 @@ def draw_spike_repair_view(view, game, session, *, room_return=False):
     stone_progress = session.stone_progress(now)
     if supported or session.repaired:
         draw_stone_socket()
-        draw_jammed_stone(stone_progress, supported, supported and session.stone_grab is None)
-    block((-1.41, .18, .98, 1.04), -.08, .13, (173, 153, 125), stone)
+    block((-1.41, .18, .98, FRONT_RIM_DEPTH), -.08, FRONT_FLOOR_HEIGHT, (173, 153, 125), stone)
     block((.82, 1.64, 1.04, 1.76), .065, .12, BRONZE)
     stroke = session.test_stroke(now)
     draw_test_plate(stroke, not supported and session.test_at is None and plate_hit(session.pointer))
     plate = plate_contact(stroke)
     label = plate_contact()
     view.centered(label[0] + 24, label[1] + 63, "시험 발판", 18, GOLD)
+
+    carried_height = session.stone_carried_height(stone_progress, now)
+    if supported or session.repaired:
+        draw_stone_landing(stone_progress, supported)
+        draw_jammed_stone(stone_progress, carried_height, supported, supported and session.stone_grab is None)
 
     if session.test_at is not None:
         age = now - session.test_at
@@ -343,11 +381,12 @@ def draw_spike_repair_view(view, game, session, *, room_return=False):
             draw_work_hand(view, handle_contact(row, session.handle_slide(row, now)),
                            smooth((now - released_at) / .19), side=0)
     if session.stone_grab is not None:
-        draw_work_hand(view, stone_contact(stone_progress), 1. - smooth((now - session.stone_grab[1]) / .13))
+        draw_work_hand(view, stone_contact(stone_progress, carried_height),
+                       1. - smooth((now - session.stone_grab[1]) / .13))
     elif session.stone_return is not None and session.test_at is None:
         age = now - session.stone_return[1]
         if age < .19:
-            draw_work_hand(view, stone_contact(stone_progress), smooth(age / .19))
+            draw_work_hand(view, stone_contact(stone_progress, carried_height), smooth(age / .19))
 
     if guide_row is not None:
         start_x, y = handle_contact(guide_row)
@@ -364,12 +403,12 @@ def draw_spike_repair_view(view, game, session, *, room_return=False):
     elif session.test_at is not None:
         hint = "발판을 눌렀어요. 세 줄의 움직임을 비교하세요."
     elif session.repaired:
-        hint = "돌을 빼냈어요. 시험 발판을 다시 눌러 세 줄을 확인하세요."
+        hint = "돌을 함정 밖에 내려놓았어요. 시험 발판을 다시 눌러 세 줄을 확인하세요."
     elif session.stone_grab is not None:
-        hint = ("돌이 홈에서 빠졌어요. 마우스를 놓으세요." if stone_progress >= RELEASE_THRESHOLD
-                else "돌을 잡은 채 화살표를 따라 화면 아래로 당기세요.")
+        hint = ("턱을 넘겼어요. 마우스를 놓아 밖에 내려놓으세요." if stone_progress >= RELEASE_THRESHOLD
+                else "돌을 잡은 채 턱 너머 바닥까지 당기세요.")
     elif supported:
-        hint = "가시판을 받쳤어요. 느슨해진 돌을 잡아 화면 아래로 드래그하세요."
+        hint = "가시판을 받쳤어요. 느슨해진 돌을 잡아 함정 밖으로 당기세요."
     elif session.held_row is not None:
         hint = ("가시판을 받쳤어요. 마우스를 놓으세요."
                 if session.handle_slide(session.held_row, now) >= HANDLE_TRAVEL * RELEASE_THRESHOLD
