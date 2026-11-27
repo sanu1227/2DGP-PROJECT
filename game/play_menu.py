@@ -47,6 +47,8 @@ class PlayMenu:
         self.guide_region = None
         self.guide_card = None
         self.catalog_page = 0
+        self.can_save = False
+        self.save_error = ""
 
     @property
     def active(self):
@@ -57,6 +59,7 @@ class PlayMenu:
         return self.room is not None and bool(self.room.level.paint_plates)
 
     def open(self, view):
+        self.save_error = ""
         self.mode, self.selected = "pause", 0
         if self.room is not None:
             self.lessons = device_lessons(self.room.level, self.room.state)
@@ -100,7 +103,9 @@ class PlayMenu:
         if self.has_blueprint:
             entries.append(("blueprint_guide", "마력 배선 안내"))
         entries.append(("title", "타이틀로"))
-        spacing = 74 if self.has_blueprint else 80
+        if self.can_save:
+            entries.append(("save_title", "저장하고 나가기"))
+        spacing = 65 if self.can_save else 74 if self.has_blueprint else 80
         return tuple(Button(action, label, (550, 574 - i * spacing, 1050, 636 - i * spacing))
                      for i, (action, label) in enumerate(entries))
 
@@ -200,8 +205,9 @@ class PlayMenu:
             view.centered(800, 686, game.level.title, 22, INK)
             selected = self.buttons[self.selected].action
             hint = {"restart": "다시 시작하면 현재 방의 작업과 행동 횟수가 초기화됩니다.",
+                    "save_title": "현재 작업을 저장하고 타이틀로 돌아갑니다.",
                     "title": "타이틀로 돌아가면 현재 방의 진행이 초기화됩니다."}.get(
                         selected, "이동과 장치가 멈춰 있습니다. 천천히 쉬어 가세요.")
-            view.centered(800, 171 if self.has_blueprint else 198, hint, 18, MUTED)
+            view.centered(800, 171 if self.has_blueprint else 198, self.save_error or hint, 18, GOLD if self.save_error else MUTED)
         self.draw_buttons(view)
         view.centered(800, 98, "↑ ↓ 선택    Enter / Space 결정    Esc 돌아가기    마우스 클릭", 18, MUTED)

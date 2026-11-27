@@ -141,12 +141,13 @@ class FrontEnd:
         if self.screen == "title":
             start = Button("story", "게임 시작", (600, 188, 1000, 266))
             quit_button = Button("quit", "게임 종료", (650, 100, 950, 162))
-            if not self.cleared_rooms:
+            if not self.cleared_rooms and not (self.progress and self.progress.suspended):
                 return start, quit_button
             options = [start]
             if self.progress.checkpoint is not None:
                 options.insert(0, Button("continue", "이어하기", (330, 196, 580, 258)))
-            options.append(Button("rooms", "방 선택", (1020, 196, 1270, 258)))
+            if self.cleared_rooms:
+                options.append(Button("rooms", "방 선택", (1020, 196, 1270, 258)))
             return (*options, quit_button)
         if self.screen == "rooms":
             return tuple(

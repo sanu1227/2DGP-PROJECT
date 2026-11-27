@@ -1606,6 +1606,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                         feedback.replay = False
                     elif result == "continue":
                         select_room(progress.checkpoint)
+                        if progress.suspended is not None:
+                            progress.suspended.restore(game)
+                            view.facing = progress.suspended.facing
                         track_progress = True
                         feedback.replay = False
                     elif result == "midpoint_continue":
@@ -1621,6 +1624,11 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                     selection = play_menu.selected
                     result = play_menu.handle(event)
                     view.audio.menu(result, selection, play_menu.selected)
+                    if result == "save_title":
+                        if not progress.suspend(game, view.facing):
+                            play_menu.save_error = progress.notice
+                            continue
+                        result = "title"
                     if result in ("resume", "restart", "title"):
                         play_menu.close(view)
                         if result == "restart":
@@ -1748,6 +1756,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                 elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_f:
                     screen_changed = enter_inspection()
                 elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_ESCAPE:
+                    play_menu.can_save = (track_progress and progress is not None and game.level.id != PRACTICE_ID
+                                          and not game.state.cleared)
                     play_menu.open(view)
                     view.audio.play_ui("ui_back")
                     screen_changed = True
@@ -1860,7 +1870,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                 practice = game.level.id == PRACTICE_ID
                 if (progress is not None and not practice and (track_progress or feedback.replay)
                         and game.state.cleared and saved_clear is not game.state):
-                    progress.complete(game.level.id, game.state.moves)
+                    progress.complete(game.level.id, game.state.moves, replay=feedback.replay)
                     saved_clear = game.state
                 feedback.update(game, now)
                 view.tutorial_hidden = play_menu.mode == "device" or feedback.entry_visible(now)

@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from game.room_snapshot import RoomSnapshot, encode, read_snapshot
+
 
 def progress_path():
     root = os.environ.get("LOCALAPPDATA")
@@ -31,11 +33,13 @@ class Progress:
     def __init__(self, path, levels):
         self.path = path
         self.backup = path.with_suffix(".bak")
-        self.ids = tuple(level.id for level in levels)
+        self.levels = {level.id: level for level in levels}
+        self.ids = tuple(self.levels)
         self.records = {}
         self.notice = ""
         self.read_only = False
-        self.saved = {}
+        self.saved_bytes = None
+        self.suspended = None
         for candidate in (self.path, self.backup):
             try:
                 raw = candidate.read_bytes()
@@ -43,7 +47,7 @@ class Progress:
                 if not isinstance(data, dict):
                     raise ValueError
                 version = data.get("version")
-                if type(version) is int and version > 2:
+                if type(version) is int and version > 3:
                     self.read_only = True
                     self.notice = "더 최신 버전의 저장 파일입니다."
                     break
@@ -52,17 +56,19 @@ class Progress:
                     if any(not isinstance(room, str) for room in rooms):
                         raise ValueError
                     rooms = dict.fromkeys(rooms)
-                elif (type(version) is not int or version != 2 or not isinstance(rooms, dict)
+                elif (type(version) is not int or version not in (2, 3) or not isinstance(rooms, dict)
                       or any(count is not None and (type(count) is not int or count <= 0)
                              for count in rooms.values())):
                     raise ValueError
+                suspended = read_snapshot(data.get("suspended"), self.levels) if version == 3 else None
             except FileNotFoundError:
                 continue
-            except (OSError, ValueError):
+            except (OSError, ValueError, KeyError, TypeError):
                 self.notice = "진행 기록을 읽을 수 없습니다."
                 continue
             self.records = rooms
-            self.saved = rooms.copy()
+            self.saved_bytes = raw
+            self.suspended = suspended
             if candidate == self.backup:
                 self.notice = "백업에서 진행 기록을 불러왔습니다."
             break
@@ -73,24 +79,38 @@ class Progress:
 
     @property
     def checkpoint(self):
+        if self.suspended is not None:
+            return self.ids.index(self.suspended.room)
         return next((i for i, room in enumerate(self.ids) if room not in self.completed), None)
 
-    def complete(self, room, moves):
+    def suspend(self, game, facing):
+        snapshot = RoomSnapshot.capture(game, facing)
+        if not self.write(snapshot):
+            return False
+        self.suspended = snapshot
+        return True
+
+    def complete(self, room, moves, *, replay=False):
         best = self.records.get(room)
         self.records[room] = moves if best is None else min(best, moves)
-        if self.read_only or self.records == self.saved:
-            return
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            if self.saved:
-                atomic_write(self.backup, self.encode(self.saved))
-            atomic_write(self.path, self.encode(self.records))
-        except OSError:
-            self.notice = "진행 기록을 저장할 수 없습니다."
-        else:
-            self.saved = self.records.copy()
-            self.notice = ""
+        if not replay and self.suspended is not None and self.suspended.room == room:
+            self.suspended = None
+        self.write(self.suspended)
 
-    @staticmethod
-    def encode(rooms):
-        return json.dumps({"version": 2, "completed": rooms}, indent=2, sort_keys=True).encode("utf-8")
+    def write(self, suspended):
+        if self.read_only:
+            return False
+        data = {"version": 3, "completed": self.records, "suspended": encode(suspended)}
+        payload = json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        if payload != self.saved_bytes:
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                if self.saved_bytes is not None:
+                    atomic_write(self.backup, self.saved_bytes)
+                atomic_write(self.path, payload)
+            except OSError:
+                self.notice = "진행 기록을 저장할 수 없습니다."
+                return False
+            self.saved_bytes = payload
+        self.notice = ""
+        return True

@@ -32,7 +32,7 @@ class ProgressTests(TestCase):
         self.assertEqual(self.load().checkpoint, 2)
 
     def test_future_version_is_preserved(self):
-        future = '{"version": 3, "completed": []}'
+        future = '{"version": 4, "completed": []}'
         self.path.write_text(future, encoding="utf-8")
         progress = self.load()
         progress.complete("stage_01", 14)
@@ -48,6 +48,56 @@ class ProgressTests(TestCase):
         progress.complete("stage_01", 17)
         progress.complete("stage_01", 22)
         self.assertEqual(self.load().records["stage_01"], 17)
+
+    def test_failed_suspend_keeps_previous_snapshot_and_room(self):
+        from unittest.mock import patch
+        from game.model import Game
+
+        progress = self.load()
+        game = Game(self.levels[0])
+        self.assertTrue(progress.suspend(game, "right"))
+        self.assertTrue(game.act("right"))
+        with patch("game.progress.atomic_write", side_effect=OSError):
+            self.assertFalse(progress.suspend(game, "down"))
+        self.assertEqual(game.state.moves, 1)
+        self.assertEqual(progress.suspended.state.moves, 0)
+        self.assertEqual(self.load().suspended.state.moves, 0)
+
+    def test_midroom_save_roundtrip_and_replay_isolation(self):
+        from game.blueprint_rooms import blueprint_rooms
+        from game.model import Echo, Game, Recording, WiringDraft
+
+        levels = blueprint_rooms(self.levels)
+        progress = Progress(self.path, levels)
+        game = Game(levels[0])
+        self.assertTrue(game.act("right"))
+        game.wiring_draft = WiringDraft((), ((5, 3), (4, 3)))
+        self.assertTrue(progress.suspend(game, "up"))
+        loaded = Progress(self.path, levels)
+        self.assertEqual(loaded.checkpoint, 0)
+        menu = FrontEnd()
+        self.addCleanup(menu.close)
+        menu.progress, menu.levels = loaded, levels
+        menu.activate("title")
+        self.assertEqual([b.action for b in menu.buttons], ["continue", "story", "quit"])
+        resumed = Game(levels[0])
+        loaded.suspended.restore(resumed)
+        self.assertEqual((resumed.state, resumed.visited_cells, resumed.wiring_draft),
+                         (game.state, game.visited_cells, game.wiring_draft))
+        self.assertEqual(loaded.suspended.facing, "up")
+        loaded.complete(game.level.id, 24, replay=True)
+        self.assertIsNotNone(Progress(self.path, levels).suspended)
+        loaded.complete(game.level.id, 24)
+        self.assertIsNone(Progress(self.path, levels).suspended)
+
+        game = Game(levels[-1])
+        station = next(iter(game.level.replay_workers))
+        game.state.recording = Recording(station, ("down",))
+        game.state.echo = Echo(station, station, ("left",), True)
+        game.state.worker_recording_starts[station] = station
+        game.state.carrying = "part"
+        self.assertTrue(loaded.suspend(game, "left"))
+        self.assertEqual(Progress(self.path, levels).suspended.state, game.state)
 
     def test_title_exposes_only_cleared_rooms(self):
         menu = FrontEnd()
