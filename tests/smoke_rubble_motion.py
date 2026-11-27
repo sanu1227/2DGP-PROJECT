@@ -13,8 +13,8 @@ from unittest.mock import patch
 import pico2d.pico2d as p
 from game.levels import load_levels
 from game.model import Game
-from game.view import View, WIDTH, HEIGHT, PLATE_SECONDS, RUBBLE_PUSH_SECONDS, WALK_SECONDS
-from game.worker_animation import RUBBLE_BRACE
+from game.view import View, WIDTH, HEIGHT, PLATE_SECONDS, PUSH_SECONDS, WALK_SECONDS
+from game.worker_animation import PUSH_BRACE
 from tests.smoke_gate_animation import save_frame
 
 
@@ -52,12 +52,12 @@ def main():
 
         initial = frame(0)
         move(1, 'down')
-        assert view.move_seconds == RUBBLE_PUSH_SECONDS > WALK_SECONDS
+        assert view.move_seconds == PUSH_SECONDS > WALK_SECONDS
         assert frame(1) == initial, '밀기 시작 순간 잔해가 튀었습니다.'
         assert frame(1.03) == initial, '힘을 싣기 전에 잔해가 미끄러졌습니다.'
         assert view.player_position(game.state.player, 1.03) == (2, 2)
-        assert view.audio.pending['push'].time == 1 + RUBBLE_PUSH_SECONDS * RUBBLE_BRACE
-        with patch('game.view.perf_counter', return_value=1 + RUBBLE_PUSH_SECONDS / 2):
+        assert view.audio.pending['push'].time == 1 + PUSH_SECONDS * PUSH_BRACE
+        with patch('game.view.perf_counter', return_value=1 + PUSH_SECONDS / 2):
             position, height = view.rubble_pose(game, target, view.now())
             assert 3.25 < position[1] < 3.5 and height == 0
             player = view.player_position(game.state.player, view.now())
@@ -67,9 +67,9 @@ def main():
         frame(1.1)
         assert view.plate_depths[target] == 0, '잔해 도착 전에 발판이 눌렸습니다.'
         assert game.gate_status(gate) == 'open' and view.gate_motions[gate][1] == 0
-        caught = frame(1 + RUBBLE_PUSH_SECONDS * .56)
-        assert frame(1 + RUBBLE_PUSH_SECONDS * .62) == caught, '잔해가 바닥에 걸리는 구간이 없습니다.'
-        assert frame(1 + RUBBLE_PUSH_SECONDS * .78)[1] > caught[1], '걸린 뒤 잔해가 다시 움직이지 않았습니다.'
+        caught = frame(1 + PUSH_SECONDS * .56)
+        assert frame(1 + PUSH_SECONDS * .62) == caught, '잔해가 바닥에 걸리는 구간이 없습니다.'
+        assert frame(1 + PUSH_SECONDS * .78)[1] > caught[1], '걸린 뒤 잔해가 다시 움직이지 않았습니다.'
         frame(contact + .04)
         assert view.rubble_pose(game, target, contact + .04)[1] > 0
         assert 0 < view.plate_depths[target] < 1
@@ -100,7 +100,7 @@ def main():
         view.reset_plates()
         frame(3)
         move(4, 'down')
-        for i in range(round((RUBBLE_PUSH_SECONDS + PLATE_SECONDS) * 60) + 1):
+        for i in range(round((PUSH_SECONDS + PLATE_SECONDS) * 60) + 1):
             frame(4 + i / 60)
             if args.capture:
                 save_frame(args.capture / f'frame-{i:02d}.png')
@@ -115,9 +115,9 @@ def main():
         for time in (6.03, 6.06):
             with patch('game.view.perf_counter', return_value=time):
                 assert not view.apply_board_action(game, 'down')
-                assert not view.flush_rubble_push(game)
+                assert not view.flush_push(game)
                 assert game.state.rubble == {(2, 4)}
-        paused_at = 6 + RUBBLE_PUSH_SECONDS * .38
+        paused_at = 6 + PUSH_SECONDS * .38
         frozen = frame(paused_at)
         with patch('game.view.perf_counter', return_value=paused_at):
             view.pause()
@@ -125,13 +125,13 @@ def main():
         with patch('game.view.perf_counter', return_value=paused_at + 10):
             view.resume()
         assert dist(frame(paused_at + 10), frozen) < 1e-8
-        with patch('game.view.perf_counter', return_value=16 + RUBBLE_PUSH_SECONDS + .001):
-            assert view.flush_rubble_push(game)
-            assert not view.flush_rubble_push(game) and view.queued_rubble_push is None
-            assert view.rubble_brace == 0 and game.state.rubble == {(2, 5)}
+        with patch('game.view.perf_counter', return_value=16 + PUSH_SECONDS + .001):
+            assert view.flush_push(game)
+            assert not view.flush_push(game) and view.queued_push is None
+            assert view.push_brace == 0 and game.state.rubble == {(2, 5)}
         assert game.undo()
         view.reset_player()
-        assert not view.rubble_motions and not view.plate_delays
+        assert not view.push_motions and not view.plate_delays
         assert frame(17) == (2, 4)
         game.restart()
         view.reset_player()

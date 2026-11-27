@@ -31,9 +31,9 @@ GESTURES = {
 # 투명 여백을 포함한 아틀라스의 운반 자세에서 양 손 사이의 중심.
 TOPDOWN_HAND = {"down": (0, .69), "up": (0, .44), "left": (-.24, .55), "right": (.24, .55)}
 BREATH_SECONDS = 2.8
-RUBBLE_BRACE = .18
-RUBBLE_CATCH_START = .43
-RUBBLE_CATCH_END = .56
+PUSH_BRACE = .18
+PUSH_CATCH_START = .43
+PUSH_CATCH_END = .56
 
 
 def smooth(value):
@@ -41,15 +41,15 @@ def smooth(value):
     return value * value * (3 - 2 * value)
 
 
-def rubble_slide_phase(progress, brace):
+def push_slide_phase(progress, brace):
     return max(0, min(1, (progress - brace) / (1 - brace)))
 
 
-def rubble_travel(progress, brace):
-    phase = rubble_slide_phase(progress, brace)
-    # 돌이 바닥의 턱에 걸린 뒤 다시 밀려 나가는 위치를 연속적으로 보간한다.
-    first_slide = smooth(phase / RUBBLE_CATCH_START)
-    second_slide = smooth((phase - RUBBLE_CATCH_END) / (1 - RUBBLE_CATCH_END))
+def push_travel(progress, brace):
+    phase = push_slide_phase(progress, brace)
+    # 물체가 바닥의 턱에 걸린 뒤 다시 밀려 나가는 위치를 연속적으로 보간한다.
+    first_slide = smooth(phase / PUSH_CATCH_START)
+    second_slide = smooth((phase - PUSH_CATCH_END) / (1 - PUSH_CATCH_END))
     return .40 * first_slide + .60 * second_slide
 
 
@@ -135,7 +135,7 @@ class WorkerPose:
 
 
 def sample_pose(direction, body_size, rest_height, walk, carrying, action, now, *,
-                push=None, rubble_brace=None, stride=0, idle_age=None):
+                push=None, push_brace=0., stride=0, idle_age=None):
     """상체를 움직여도 발은 밟고 있던 자리에 둔다."""
     hand_x, hand_row = TOPDOWN_HAND[direction]
     forward_x, forward_y = DIRECTIONS[direction]
@@ -164,16 +164,12 @@ def sample_pose(direction, body_size, rest_height, walk, carrying, action, now, 
     elif push is not None:
         upper = "carry"
         release = 1 - smooth((push - .76) / .24)
-        if rubble_brace is None:
-            load = (.45 + .55 * smooth(push / .2)) * release
-            bend, reach = .70 * load, .98 * load
-        else:
-            load = (.28 + .72 * smooth(push / max(.12, rubble_brace))) * release
-            slide = rubble_slide_phase(push, rubble_brace)
-            strain = smooth((slide - RUBBLE_CATCH_START + .14) / .14)
-            strain *= 1 - smooth((slide - RUBBLE_CATCH_END) / .17)
-            bend, reach = .82 * load + .14 * strain, .98 * load
-        if rubble_brace and push < rubble_brace:
+        load = (.28 + .72 * smooth(push / max(.12, push_brace))) * release
+        slide = push_slide_phase(push, push_brace)
+        strain = smooth((slide - PUSH_CATCH_START + .14) / .14)
+        strain *= 1 - smooth((slide - PUSH_CATCH_END) / .17)
+        bend, reach = .82 * load + .14 * strain, .98 * load
+        if push < push_brace:
             boots = "idle"
         else:
             boots = "walk_a" if push < .73 else "walk_b"

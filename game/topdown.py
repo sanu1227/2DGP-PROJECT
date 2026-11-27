@@ -520,9 +520,11 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         lateral = size * (-.22 if pos in outlets else .22) if pos in entries else 0
         art.draw(sprites.get(sprite, sprite), sx + lateral * (1 - lift), sy + size * (.04 + .28 * lift + .24 * bounce),
                  size * .54, outline=outline_strength(None, emphasized=pos in (hovered, interaction)))
+    for pos, position in mirror_positions.items():
+        view.draw_push_scrape(board, pos, position, now)
     for pos, (position, height) in rubble.items():
         sx, sy = board.screen(position)
-        view.draw_rubble_scrape(board, pos, position, now)
+        view.draw_push_scrape(board, pos, position, now)
         art.draw(sprites.get("rubble", "rubble"), sx, sy + min(height, 24 / 256) * size,
                  size * .74, outline=outline_strength(None, emphasized=pos == hovered))
 

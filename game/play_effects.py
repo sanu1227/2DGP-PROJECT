@@ -46,7 +46,7 @@ def dust(x, y, progress, *, direction=(0, 0), size=1, color=DUST):
             p.draw_circle(px, py, max(1, round((1 + i % 2) * size)), *color, opacity, filled=True)
 
 
-def rubble_scrape(board, start, target, position, progress):
+def push_scrape(board, start, target, position, progress):
     """바닥에 붙은 두 긁힘과 이동 경로에 남은 돌가루."""
     x, y = board.screen(position)
     sx, sy = board.screen(start)
