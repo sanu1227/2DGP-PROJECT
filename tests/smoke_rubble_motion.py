@@ -13,7 +13,7 @@ from unittest.mock import patch
 import pico2d.pico2d as p
 from game.levels import load_levels
 from game.model import Game
-from game.view import View, WIDTH, HEIGHT, PUSH_SECONDS, PLATE_SECONDS
+from game.view import View, WIDTH, HEIGHT, PLATE_SECONDS, RUBBLE_PUSH_SECONDS, WALK_SECONDS
 from tests.smoke_gate_animation import save_frame
 
 
@@ -46,27 +46,27 @@ def main():
             return position
 
         def move(now, action):
-            previous = game.state
-            assert game.act(action), game.message
             with patch('game.view.perf_counter', return_value=now):
-                view.animate_move(game, previous, action)
+                assert view.apply_board_action(game, action), game.message
 
         initial = frame(0)
         move(1, 'down')
+        assert view.move_seconds == RUBBLE_PUSH_SECONDS > WALK_SECONDS
         assert frame(1) == initial, '밀기 시작 순간 잔해가 튀었습니다.'
         assert frame(1.03) == initial, '힘을 싣기 전에 잔해가 미끄러졌습니다.'
         assert view.player_position(game.state.player, 1.03) == (2, 2)
         assert 1.03 < view.audio.pending['push'].time < 1.08
-        with patch('game.view.perf_counter', return_value=1 + PUSH_SECONDS / 2):
+        with patch('game.view.perf_counter', return_value=1 + RUBBLE_PUSH_SECONDS / 2):
             position, height = view.rubble_pose(game, target, view.now())
             assert 3.25 < position[1] < 3.5 and 0 < height < 1
             player = view.player_position(game.state.player, view.now())
             assert abs(position[1] - player[1] - 1) < 1e-8, '캐릭터와 잔해 속도가 다릅니다.'
-        end = view.plate_delays[target][0] + PLATE_SECONDS
+        contact = view.plate_delays[target][0]
+        end = contact + PLATE_SECONDS
         frame(1.1)
         assert view.plate_depths[target] == 0, '잔해 도착 전에 발판이 눌렸습니다.'
         assert game.gate_status(gate) == 'open' and view.gate_motions[gate][1] == 0
-        frame(1.22)
+        frame(contact + .04)
         assert 0 < view.plate_depths[target] < 1
         assert view.gate_motions[gate][1] == 1, '발판이 눌린 뒤 격자가 올라가야 합니다.'
         frame(end + .001)
@@ -100,17 +100,18 @@ def main():
             if args.capture:
                 save_frame(args.capture / f'frame-{i:02d}.png')
 
-        # 평지 연속 밀기도 현재 표시 위치에서 이어지며, 일시정지 시간은 제외한다.
+        # 연타가 들어와도 한 번만 저장하고 밀기 한 칸이 끝난 뒤 이어 간다.
         game = Game(replace(game.level, id='push_fixture', walls=frozenset(), plates=frozenset(), gates={},
                             benches=frozenset(), rubble=frozenset({(2, 3)})))
         game.state.player = (2, 2)
         view.reset_player()
         frame(5)
         move(6, 'down')
-        before = frame(6.03)
-        move(6.03, 'down')
-        assert frame(6.03) == before, '연속 밀기가 순간 이동했습니다.'
-        assert frame(6.06)[1] > before[1], '연속 밀기에서 준비 자세가 반복됐습니다.'
+        for time in (6.03, 6.06):
+            with patch('game.view.perf_counter', return_value=time):
+                assert not view.apply_board_action(game, 'down')
+                assert not view.flush_rubble_push(game)
+                assert game.state.rubble == {(2, 4)}
         frozen = frame(6.1)
         with patch('game.view.perf_counter', return_value=6.1):
             view.pause()
@@ -118,6 +119,10 @@ def main():
         with patch('game.view.perf_counter', return_value=16.1):
             view.resume()
         assert dist(frame(16.1), frozen) < 1e-8
+        with patch('game.view.perf_counter', return_value=16 + RUBBLE_PUSH_SECONDS + .001):
+            assert view.flush_rubble_push(game)
+            assert not view.flush_rubble_push(game) and view.queued_rubble_push is None
+            assert view.rubble_brace == 0 and game.state.rubble == {(2, 5)}
         assert game.undo()
         view.reset_player()
         assert not view.rubble_motions and not view.plate_delays

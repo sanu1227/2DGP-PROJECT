@@ -67,7 +67,9 @@ ITEM_NAMES = {None: "빈손", "part": "함정 부품", "bone": "뼈 묶음", "so
 GATE_SECONDS = 0.36
 TIMED_GATE_SECONDS = 0.16
 PLATE_SECONDS = 0.24
-PUSH_SECONDS = 0.28
+WALK_SECONDS = 0.18
+MIRROR_PUSH_SECONDS = 0.28
+RUBBLE_PUSH_SECONDS = 0.36
 RUBBLE_CONTACT = .74
 RUBBLE_SETTLE = .90
 MIRROR_SECONDS = 0.30
@@ -246,9 +248,10 @@ class View:
         self.motion = None
         self.idle_since = self.now()
         self.step_side = -1
-        self.move_seconds = 0.18
+        self.move_seconds = WALK_SECONDS
         self.rubble_motions = {}
         self.rubble_brace = None
+        self.queued_rubble_push = None
         self.push_target = None
         self.mirror_pushes = {}
         self.plate_delays = {}
@@ -286,9 +289,9 @@ class View:
         self.circuit_feedback.changed(game, previous, now)
         optical_delay = 0.
         if previous.rubble != game.state.rubble:
-            optical_delay = PUSH_SECONDS * RUBBLE_SETTLE
+            optical_delay = RUBBLE_PUSH_SECONDS * RUBBLE_SETTLE
         elif previous.movable_mirrors != game.state.movable_mirrors:
-            optical_delay = PUSH_SECONDS * .78
+            optical_delay = MIRROR_PUSH_SECONDS * .78
         self.echo_motion.change(game, previous, now)
         self.animate_worker_reactions(game, previous, now)
         work = self.work_feedback.changed(game, previous, now)
@@ -472,11 +475,11 @@ class View:
             return fallback
         if self.rubble_brace is not None:
             progress = rubble_travel(progress, self.rubble_brace)
-        elif self.move_seconds == PUSH_SECONDS:
+        elif self.move_seconds == MIRROR_PUSH_SECONDS:
             progress = smooth(progress)
         return tuple(a + (b - a) * progress for a, b in zip(start, target))
 
-    def move_player(self, previous, destination, action, seconds=0.18, *, rubble_brace=None):
+    def move_player(self, previous, destination, action, seconds=WALK_SECONDS, *, rubble_brace=None):
         """논리 이동은 즉시 완료하고 표시 위치만 짧게 보간한다."""
         now = self.now()
         start = self.player_position(previous, now)
@@ -491,9 +494,10 @@ class View:
         self.rubble_brace = rubble_brace
         self.motion = (start, destination, now)
         self.idle_since = now + seconds
-        if seconds != PUSH_SECONDS:
+        self.foot_contact = None
+        if rubble_brace is None and seconds != MIRROR_PUSH_SECONDS:
             self.step_side = -self.step_side
-        self.foot_contact = (previous, destination, now + seconds * .83) if seconds != PUSH_SECONDS else None
+            self.foot_contact = (previous, destination, now + seconds * .83)
 
     def rubble_pose(self, game, destination, now):
         """잔해의 표시 위치와 칸 크기 대비 발판 높이를 보간한다."""
@@ -507,7 +511,7 @@ class View:
         if motion is None:
             return destination, target_height
         start, height, began, brace = motion
-        t = min(1, max(0, (now - began) / PUSH_SECONDS))
+        t = min(1, max(0, (now - began) / RUBBLE_PUSH_SECONDS))
         if t >= 1:
             self.rubble_motions.pop(destination)
             return destination, target_height
@@ -523,14 +527,14 @@ class View:
         if motion is None:
             return destination
         start, began = motion
-        t = min(1, max(0, (now - began) / PUSH_SECONDS))
+        t = min(1, max(0, (now - began) / MIRROR_PUSH_SECONDS))
         if t >= 1:
             self.mirror_pushes.pop(destination)
             return destination
         travel = t * t * (3 - 2 * t)
         return tuple(a + (b - a) * travel for a, b in zip(start, destination))
 
-    def animate_move(self, game, previous, action):
+    def animate_move(self, game, previous, action, *, continuing_rubble=False):
         """성공한 이동 이벤트에서만 표시 동작을 시작한다. 연속 입력은 현 위치에서 잇는다."""
         if (previous.recording and game.state.recording is None
                 and previous.recording.origin not in game.state.replay_workers):
@@ -550,14 +554,14 @@ class View:
             now = self.now()
             position, height = self.rubble_pose(game, source, now)
             # 연달아 밀 때는 방금 그린 위치에서 다시 힘을 모으지 않고 이어 민다.
-            brace = 0. if source in self.rubble_motions else RUBBLE_BRACE
+            brace = 0. if continuing_rubble or source in self.rubble_motions else RUBBLE_BRACE
             self.rubble_motions.pop(source, None)
             self.rubble_motions[destination] = (position, height, now, brace)
             if destination in game.level.plates:
                 was_pressed = float(game.plate_pressed(destination, previous))
                 self.plate_motions.setdefault(destination, (was_pressed, was_pressed, now, 0))
                 contact = RUBBLE_CONTACT if brace else .65
-                self.plate_delays[destination] = (now + PUSH_SECONDS * contact, was_pressed)
+                self.plate_delays[destination] = (now + RUBBLE_PUSH_SECONDS * contact, was_pressed)
         moved_mirrors = game.state.movable_mirrors - previous.movable_mirrors
         if moved_mirrors:
             now = self.now()
@@ -570,20 +574,49 @@ class View:
                 self.mirror_motions[destination] = self.mirror_motions.pop(source)
             self.device_reactions.cancel_pending("mirror", source, now)
         self.push_target = destination if pushing or moved_mirrors else None
+        seconds = RUBBLE_PUSH_SECONDS if pushing else MIRROR_PUSH_SECONDS if moved_mirrors else WALK_SECONDS
         if self.push_target is not None:
             self.device_reactions.cancel_pending("slide", source, now)
             settle = RUBBLE_SETTLE if pushing else .78
-            self.device_reactions.start("slide", destination, now + PUSH_SECONDS * settle,
+            self.device_reactions.start("slide", destination, now + seconds * settle,
                                         directions=crosswise(*DIRECTIONS[action]))
-        self.move_player(previous.player, game.state.player, action,
-                         PUSH_SECONDS if self.push_target else .18, rubble_brace=brace)
+        self.move_player(previous.player, game.state.player, action, seconds, rubble_brace=brace)
         if self.push_target is not None:
             self.audio.cancel("foot", "carry")
-            contact_time = now + PUSH_SECONDS * (brace or 0.)
+            contact_time = now + seconds * (brace or 0.)
             self.audio.cue("mirror_push" if moved_mirrors else "rubble", contact_time, self.push_target,
                            key="push", priority=2)
         elif self.foot_contact:
             self.audio.play_step(self.foot_contact[2], game.state.carrying)
+
+    def rubble_moving(self):
+        return (self.rubble_brace is not None and self.motion is not None
+                and self.now() < self.motion[2] + self.move_seconds)
+
+    def apply_board_action(self, game, action, *, continuing_rubble=False):
+        self.queued_rubble_push = None
+        if action == self.facing and self.push_target in game.state.rubble and self.rubble_moving():
+            self.queued_rubble_push = action
+            return False
+
+        previous = game.state
+        changed = game.act(action)
+        if changed:
+            direction = PUSH_ACTIONS.get(action, action)
+            if direction in DIRECTIONS:
+                self.animate_move(game, previous, direction, continuing_rubble=continuing_rubble)
+            self.animate_devices(game, previous)
+        elif action == "interact":
+            self.chute_feedback.blocked(game, self.now())
+            self.audio.play_ui("ui_error", cooldown=.25)
+        elif not game.state.cleared and not game.failed:
+            self.audio.play_ui("bump", cooldown=.24)
+        return changed
+
+    def flush_rubble_push(self, game):
+        if self.queued_rubble_push is not None and not self.rubble_moving():
+            return self.apply_board_action(game, self.queued_rubble_push, continuing_rubble=True)
+        return False
 
     def start_worker_action(self, game, previous, kind, target, now, *, seconds=None, grip_side=1):
         old = self.worker_action
@@ -716,7 +749,7 @@ class View:
         motion = self.rubble_motions.get(pos)
         if motion:
             start, _, began, brace = motion
-            progress = ((now - began) / PUSH_SECONDS - brace) / (1 - brace)
+            progress = ((now - began) / RUBBLE_PUSH_SECONDS - brace) / (1 - brace)
             if progress > 0:
                 rubble_scrape(board, start, pos, position, min(1, progress))
 
@@ -1800,20 +1833,14 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None):
                         if action == "interact" and (target := game.workbench_target()):
                             screen_changed = enter_workbench(target)
                             continue
-                        previous = game.state
-                        changed = game.act(action)
-                        direction = PUSH_ACTIONS.get(action, action)
-                        if direction in DIRECTIONS and changed:
-                            view.animate_move(game, previous, direction)
-                        if changed:
-                            view.animate_devices(game, previous)
-                            if game.state.cleared:
-                                screen_changed = True
-                        elif action == "interact":
-                            view.chute_feedback.blocked(game, view.now())
-                            view.audio.play_ui("ui_error", cooldown=.25)
-                        elif not game.state.cleared and not game.failed:
-                            view.audio.play_ui("bump", cooldown=.24)
+                        if view.apply_board_action(game, action) and game.state.cleared:
+                            screen_changed = True
+            if view.queued_rubble_push is not None:
+                if (not running or screen_changed or front_end.screen != "playing" or play_menu.active
+                        or any(mode is not None for mode in (blueprint_editor, inspection_look, workbench, trap_work))):
+                    view.queued_rubble_push = None
+                elif view.flush_rubble_push(game) and game.state.cleared:
+                    screen_changed = True
             if (running and not screen_changed and trap_work is None and inspection_look is not None
                     and inspection_look.pending_confirm and not inspection_look.turning):
                 confirm_room_inspection()
