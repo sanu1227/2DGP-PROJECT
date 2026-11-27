@@ -55,12 +55,12 @@ class FieldArt:
                 image.opacify(1)
 
     def margin_relief(self, stage, width):
-        """화면 왼쪽에서 이어지는 석벽을 방에 맞춰 그린다."""
+        """화면 왼쪽의 석판 문양을 바닥과 같은 종횡비로 그린다."""
         atlas = self.image("fieldwork_v1/margin_reliefs.png")
         row, column = divmod(stage - 1, 4)
         cell = MARGIN_RELIEF_CELL
         atlas.clip_draw(column * cell, (1 - row) * cell, cell, cell,
-                        width / 2, HEIGHT * .47, width, width * 1.09)
+                        width / 2, HEIGHT * .47, width, width)
 
     def flame(self, frame, x, y, width, height):
         self.image(f"title_motion_v1/sprites/flame_{frame}.png").draw(x, y, width, height)
