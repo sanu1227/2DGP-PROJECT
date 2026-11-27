@@ -84,11 +84,12 @@ const sheets = {
   device_light_gates: ['depth_light_gate_open', 'depth_light_gate_panel'],
   device_wire_gates: ['depth_wire_gate_open', 'depth_wire_gate_panel'],
   device_worker_gates: ['depth_worker_gate_open', 'depth_worker_gate_panel'],
+  device_guard_post: ['depth_post_empty', 'depth_post_occupied'],
 };
 const sheetColumns = {
   workshop_finish_terrain: 3, room_08: 3, device_mechanisms: 3, device_magic: 3,
   device_recording: 2, device_gates: 2, device_light_gates: 2,
-  device_wire_gates: 2, device_worker_gates: 2,
+  device_wire_gates: 2, device_worker_gates: 2, device_guard_post: 2,
 };
 const terrainSheets = new Set(['terrain', 'workshop_finish_terrain', 'rooms_02_03',
   'rooms_04_05', 'rooms_06_07', 'room_08']);

@@ -47,7 +47,10 @@ from game.worker_view import (
     draw_worker_status,
 )
 from game.worker_animation import CarryHandoff, GESTURES, WorkerAction, sample_pose, smooth
-from game.workbench_view import SNAP_SECONDS, WorkbenchView, draw_workbench_view
+from game.workbench_view import (
+    FIT_TOLERANCES, SNAP_SECONDS, SUMMON_SECONDS, WorkbenchView, assembly_design,
+    draw_finished_guard, draw_workbench_view,
+)
 from game.pulley_install_view import TrapInstallView, draw_trap_install_view
 from game.spike_repair_view import SpikeRepairView, draw_spike_repair_view
 from game.trap_work_view import RETURN_SECONDS as TRAP_RETURN_SECONDS, TrapLeverView, draw_trap_lever_view
@@ -678,6 +681,12 @@ class View:
             return 0.0
         elapsed = max(0, now - self.practice_bone_fall[1])
         return .85 * (1 - min(1, elapsed / .30) ** 2)
+
+    def draw_deployed_guard(self, stage_id, x, y, height, *, opacity=1, tint=None):
+        # 완성 병사로 시작하는 방은 조립실의 기본 외형을 쓴다.
+        design = assembly_design(stage_id if stage_id in FIT_TOLERANCES else "stage_02")
+        draw_finished_guard(self, design, SUMMON_SECONDS, foot=(x, y), scale=height / design.height,
+                            opacity=opacity, tint=tint)
 
     def bench_shows_bones(self, game, pos, now):
         if not self.work_feedback.contacted(pos, "assemble", now):

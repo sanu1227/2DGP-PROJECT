@@ -47,7 +47,7 @@ CARDS = (
     DeviceCard("mirror", "마력 반사 거울", (("mirror", "4방향 · 90도 회전"), ("mana_receiver", "수신기")),
                "빈손으로 거울 옆에서 E / Space를 누르면 돌아가요.",
                "이동 거울은 옆 칸에서 방향키로 밀어요. 거울 옆에서 E로 돌리면 광로가 바뀌어요."),
-    DeviceCard("helper", "해골 인부", (("soldier_deployed", "해골 인부"),),
+    DeviceCard("helper", "해골 인부", (("skeleton_worker_down_1", "해골 인부"),),
                "기록 발판을 밟고 표시된 칸 수만큼 이동하면 방향이 기록돼요.",
                "기록석마다 한 번만 기록해요. 인부가 발판 위에 멈추면 연결문이 계속 열려요."),
 )
@@ -68,13 +68,16 @@ def catalog_buttons():
             Button("catalog_back", "메뉴로 돌아가기", (600, 140, 1000, 196)))
 
 
-def picture(view, name, x, y, width=160, height=126):
+def picture(view, name, x, y, width=160, height=126, *, stage_id="stage_02"):
+    size = min(width, height)
+    if name == "soldier_deployed":
+        view.draw_deployed_guard(stage_id, x, y - size / 2, size)
+        return
     if name in ("gate_open", "gate_closed"):
-        view.topdown_art.draw_gate(x, y, min(width, height), float(name == "gate_open"))
+        view.topdown_art.draw_gate(x, y, size, float(name == "gate_open"))
         return
     sprite = {"mirror": "mirror_base", "mana_receiver": "receiver", "push_rubble": "rubble",
               "chute_dispenser": "chute_outlet"}.get(name, name)
-    size = min(width, height)
     view.topdown_art.draw(ROOM_SPRITES.get(sprite, sprite), x, y, size)
     if name == "mirror":
         draw_mirror(x, y, size, 0)
@@ -116,7 +119,7 @@ def draw_catalog(view, game, page):
             pictures += (("recording_plate", "기록 발판"),)
         for i, (name, label) in enumerate(pictures):
             x = left + 114 + i * 206
-            picture(view, name, x, top - 167)
+            picture(view, name, x, top - 167, stage_id=game.level.id)
             view.centered(x, top - 247, label, 16, MUTED)
         view.text(left + 24, top - 284, "사용 방법", 16, TEAL)
         last = card_text(view, left + 24, top - 313, card.action, 18, INK)

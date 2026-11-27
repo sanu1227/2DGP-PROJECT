@@ -1,0 +1,9 @@
+ImageGen 원화에서 오른쪽 초소 받침만 분리해 사용한다. 배치 병사는 조립 화면 원본을 직접 사용한다.
+
+Use case: stylized-concept. A separate compact low-profile eight-sided dark stone sentry post base, orthographic OVERHEAD almost straight top down, its flat top occupies most of the footprint. Low smoked charcoal basalt bevel, strong quiet slate face, four small aged-bronze corner rivets or inset clamps, narrow subdued weathered bronze edge, a shallow distinctive ivory skull emblem carved in center with dark holes. Muted aged brown metal, no yellow-gold border or fluorescence, no ring outline beyond the masonry. Flat enough to stand on, reads as a dungeon fixture on a 55 pixel tile.
+
+Lit upper left, polished tactile painterly material, dark steel and old brass, game-ready silhouette. True transparent background and no drop shadow outside the asset, labels, watermark, text, scene, containing rectangle or fire. Preserve fully visible platform edges.
+
+배치 완료 상태는 같은 받침의 가운데 문양을 제거하고 테두리와 모서리가 빈 상태와 같은 위치에 오도록 크기를 맞췄다.
+
+Precise object edit for a game sprite. Input image is the EDIT TARGET. Remove ONLY the ivory skull emblem in the center of the dark octagonal platform, along with the small shadow directly beneath the emblem. Fill the exact occupied area with the surrounding continuous dark slate top material, continuing the worn stone texture and naturally subtle seams. The result is exactly the same empty flat stone platform with a plain surface at the center. Match framing, orientation, sprite silhouette, overall proportions, dark stone bevel, narrow aged brass inner rim, and all four corner fittings with no changes. Preserve genuine transparent surrounding alpha and preserve the original subject size and placement. No new items, symbols, text, elements, floor, shadows around the platform or framing.

@@ -22,6 +22,7 @@
     "device_light_gates": "atlases/device_light_gates.png",
     "device_wire_gates": "atlases/device_wire_gates.png",
     "device_worker_gates": "atlases/device_worker_gates.png",
+    "device_guard_post": "atlases/device_guard_post.png",
     "standalone_chute": "atlases/standalone_chute.png",
     "trap_installed_grid": "atlases/trap_installed_grid.png",
     "trap_active_grid": "atlases/trap_active_grid.png",
@@ -1089,11 +1090,18 @@
       248
     ],
     "depth_post_empty": [
-      "device_fixtures",
-      772,
-      5,
-      248,
-      246
+      "device_guard_post",
+      6,
+      4,
+      244,
+      248
+    ],
+    "depth_post_occupied": [
+      "device_guard_post",
+      262,
+      4,
+      244,
+      248
     ],
     "depth_bench_empty": [
       "device_fixtures",

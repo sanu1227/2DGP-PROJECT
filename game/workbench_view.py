@@ -526,15 +526,21 @@ def draw_floor_marks(elapsed=None):
                     p.draw_line(*a, *b, *TEAL, round(43 + 112 * flash))
 
 
-def draw_finished_guard(view, design, elapsed):
+def draw_finished_guard(view, design, elapsed, *, foot=GUARD_FOOT, scale=1, opacity=1, tint=None):
+    """같은 완성 병사를 조립 화면과 배치 화면의 크기에 맞춰 그린다."""
+    def position(point):
+        x, y = point
+        return foot[0] + (x - GUARD_FOOT[0]) * scale, foot[1] + (y - GUARD_FOOT[1]) * scale
+
     progress = smooth(elapsed / SUMMON_SECONDS)
     if progress > 0 and design.blade_hand:
-        draw_sprite(view.field_art.image(SWORD_ART), *design.blade_hand, 282,
-                    angle=-.42, opacity=progress, pivot=design.blade_pivot)
-    draw_sprite(view.field_art.image(design.art), *GUARD_FOOT, design.height, stand=True)
+        draw_sprite(view.field_art.image(SWORD_ART), *position(design.blade_hand), 282 * scale,
+                    angle=-.42, opacity=progress * opacity, pivot=design.blade_pivot, tint=tint)
+    draw_sprite(view.field_art.image(design.art), *foot, design.height * scale,
+                stand=True, opacity=opacity, tint=tint)
     if progress > 0 and design.shield_center:
-        draw_sprite(view.field_art.image(SHIELD_ART), *design.shield_center, 217,
-                    angle=.12, opacity=progress)
+        draw_sprite(view.field_art.image(SHIELD_ART), *position(design.shield_center), 217 * scale,
+                    angle=.12, opacity=progress * opacity, tint=tint)
 
 
 def draw_bone_pile(view, session):
