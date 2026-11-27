@@ -58,7 +58,7 @@ def main():
         assert 1.03 < view.audio.pending['push'].time < 1.08
         with patch('game.view.perf_counter', return_value=1 + RUBBLE_PUSH_SECONDS / 2):
             position, height = view.rubble_pose(game, target, view.now())
-            assert 3.25 < position[1] < 3.5 and 0 < height < 1
+            assert 3.25 < position[1] < 3.5 and height == 0
             player = view.player_position(game.state.player, view.now())
             assert abs(position[1] - player[1] - 1) < 1e-8, '캐릭터와 잔해 속도가 다릅니다.'
         contact = view.plate_delays[target][0]
@@ -66,7 +66,11 @@ def main():
         frame(1.1)
         assert view.plate_depths[target] == 0, '잔해 도착 전에 발판이 눌렸습니다.'
         assert game.gate_status(gate) == 'open' and view.gate_motions[gate][1] == 0
+        caught = frame(1 + RUBBLE_PUSH_SECONDS * .56)
+        assert frame(1 + RUBBLE_PUSH_SECONDS * .62) == caught, '잔해가 바닥에 걸리는 구간이 없습니다.'
+        assert frame(1 + RUBBLE_PUSH_SECONDS * .78)[1] > caught[1], '걸린 뒤 잔해가 다시 움직이지 않았습니다.'
         frame(contact + .04)
+        assert view.rubble_pose(game, target, contact + .04)[1] > 0
         assert 0 < view.plate_depths[target] < 1
         assert view.gate_motions[gate][1] == 1, '발판이 눌린 뒤 격자가 올라가야 합니다.'
         frame(end + .001)

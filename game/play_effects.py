@@ -47,14 +47,28 @@ def dust(x, y, progress, *, direction=(0, 0), size=1, color=DUST):
 
 
 def rubble_scrape(board, start, target, position, progress):
+    """바닥에 붙은 두 긁힘과 이동 경로에 남은 돌가루."""
     x, y = board.screen(position)
     sx, sy = board.screen(start)
     tx, ty = board.screen(target)
     length = max(1, hypot(tx - sx, ty - sy))
     dx, dy = (tx - sx) / length, (ty - sy) / length
-    radius = board.half_width * .38
-    dust(x - dx * radius, y - dy * radius * .55, progress * .78,
-         direction=(-dx, -dy), size=max(.85, min(1.55, board.half_width / 38)))
+    size = board.cell_size
+    rear_x, rear_y = dx * size * .27, (dy * .22 + .08) * size
+    sx, sy = sx - rear_x, sy - rear_y
+    x, y = x - rear_x, y - rear_y
+    fade = min(1, progress * 8, (1 - progress) * 5)
+    with alpha_blend():
+        for side in (-1, 1):
+            ox, oy = -dy * size * .11 * side, dx * size * .08 * side
+            p.draw_line(sx + ox, sy + oy, x + ox, y + oy, 56, 43, 35, round(138 * fade))
+            p.draw_line(sx + ox, sy + oy + 1, x + ox, y + oy + 1, *DUST, round(106 * fade))
+        for i in range(5):
+            along = (i + .55) / 5
+            scatter = ((i * 3) % 5 - 2) * size * .043
+            px = sx + (x - sx) * along - dy * scatter
+            py = sy + (y - sy) * along + dx * scatter * .7
+            p.draw_circle(px, py, 1 + i % 2, *DUST, round(114 * fade), filled=True)
 
 
 def ring(x, y, radius, color, opacity):

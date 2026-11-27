@@ -46,7 +46,9 @@ from game.worker_view import (
     BRACE_SECONDS, STRIDE_SECONDS, EchoMotion, draw_direction_arrow, draw_recording_progress,
     draw_worker_status,
 )
-from game.worker_animation import RUBBLE_BRACE, CarryHandoff, GESTURES, WorkerAction, rubble_travel, sample_pose, smooth
+from game.worker_animation import (
+    RUBBLE_BRACE, CarryHandoff, GESTURES, WorkerAction, rubble_slide_phase, rubble_travel, sample_pose, smooth,
+)
 from game.workbench_view import (
     FIT_TOLERANCES, SNAP_SECONDS, SUMMON_SECONDS, WorkbenchView, assembly_design,
     draw_finished_guard, draw_workbench_view,
@@ -69,8 +71,8 @@ PLATE_SECONDS = 0.24
 WALK_SECONDS = 0.18
 MIRROR_PUSH_SECONDS = 0.28
 RUBBLE_PUSH_SECONDS = 0.36
-RUBBLE_CONTACT = .74
-RUBBLE_SETTLE = .90
+RUBBLE_CONTACT = .80
+RUBBLE_SETTLE = .95
 MIRROR_SECONDS = 0.30
 TUTORIAL_SECONDS = 4.0
 LINK_GLOW_SECONDS = 0.20
@@ -516,9 +518,8 @@ class View:
             return destination, target_height
         travel = rubble_travel(t, brace)
         position = tuple(a + (b - a) * travel for a, b in zip(start, destination))
-        # 이동의 마지막 부분은 상판에 얹힌 채 함께 내려온다. 공중으로 튀지 않는다.
-        climb = min(1, travel / .65)
-        climb = climb * climb * (3 - 2 * climb)
+        # 잔해가 상판에 걸치기 전에는 바닥 높이를 유지한다.
+        climb = smooth((travel - .42) / .38)
         return position, height + (target_height - height) * climb
 
     def mirror_position(self, destination, now):
@@ -559,7 +560,7 @@ class View:
             if destination in game.level.plates:
                 was_pressed = float(game.plate_pressed(destination, previous))
                 self.plate_motions.setdefault(destination, (was_pressed, was_pressed, now, 0))
-                contact = RUBBLE_CONTACT if brace else .65
+                contact = brace + (1 - brace) * RUBBLE_CONTACT
                 self.plate_delays[destination] = (now + RUBBLE_PUSH_SECONDS * contact, was_pressed)
         moved_mirrors = game.state.movable_mirrors - previous.movable_mirrors
         if moved_mirrors:
@@ -748,9 +749,9 @@ class View:
         motion = self.rubble_motions.get(pos)
         if motion:
             start, _, began, brace = motion
-            progress = ((now - began) / RUBBLE_PUSH_SECONDS - brace) / (1 - brace)
+            progress = rubble_slide_phase((now - began) / RUBBLE_PUSH_SECONDS, brace)
             if progress > 0:
-                rubble_scrape(board, start, pos, position, min(1, progress))
+                rubble_scrape(board, start, pos, position, progress)
 
     def draw_gate_dust(self, board, pos, now):
         motion = self.gate_motions.get(pos)

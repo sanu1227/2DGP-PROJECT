@@ -32,6 +32,8 @@ GESTURES = {
 TOPDOWN_HAND = {"down": (0, .69), "up": (0, .44), "left": (-.24, .55), "right": (.24, .55)}
 BREATH_SECONDS = 2.8
 RUBBLE_BRACE = .18
+RUBBLE_CATCH_START = .43
+RUBBLE_CATCH_END = .56
 
 
 def smooth(value):
@@ -39,8 +41,16 @@ def smooth(value):
     return value * value * (3 - 2 * value)
 
 
+def rubble_slide_phase(progress, brace):
+    return max(0, min(1, (progress - brace) / (1 - brace)))
+
+
 def rubble_travel(progress, brace):
-    return smooth((progress - brace) / (1 - brace))
+    phase = rubble_slide_phase(progress, brace)
+    # 돌이 바닥의 턱에 걸린 뒤 다시 밀려 나가는 위치를 연속적으로 보간한다.
+    first_slide = smooth(phase / RUBBLE_CATCH_START)
+    second_slide = smooth((phase - RUBBLE_CATCH_END) / (1 - RUBBLE_CATCH_END))
+    return .40 * first_slide + .60 * second_slide
 
 
 @dataclass(frozen=True)
@@ -159,7 +169,10 @@ def sample_pose(direction, body_size, rest_height, walk, carrying, action, now, 
             bend, reach = .70 * load, .98 * load
         else:
             load = (.28 + .72 * smooth(push / max(.12, rubble_brace))) * release
-            bend, reach = .82 * load, .98 * load
+            slide = rubble_slide_phase(push, rubble_brace)
+            strain = smooth((slide - RUBBLE_CATCH_START + .14) / .14)
+            strain *= 1 - smooth((slide - RUBBLE_CATCH_END) / .17)
+            bend, reach = .82 * load + .14 * strain, .98 * load
         if rubble_brace and push < rubble_brace:
             boots = "idle"
         else:
