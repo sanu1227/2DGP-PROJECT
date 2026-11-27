@@ -481,9 +481,10 @@ def world_faces(camera, game, *, roaming=False, working_lever=None):
 
 
 def draw_conduit_marks(game, projection, *, visible=None):
-    if not game.level.conduit_ports:
-        return
-    for port, wall in game.level.conduit_ports.items():
+    level = game.level
+    for port, wall in level.conduit_ports.items():
+        if level.id == "stage_01" and port in level.paint_gates:
+            continue
         if wall not in game.known_conduits:
             continue
         if visible is not None and port not in visible:

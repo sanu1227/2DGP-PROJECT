@@ -157,14 +157,14 @@ def workshop_doorway(art, board, pos, materials, opening):
     # 철창은 문턱에서 들어 올려지고 윗돌 뒤에서 잘린다.
     rail_depth = .145
     for along in (-gap, gap):
-        face(rail_depth + .013, along - .022, along + .022, 0, lintel, (80, 74, 65))
+        face(rail_depth + .013, along - .022, along + .022, 0, lintel, (77, 77, 75))
     if opening < 1:
         rise = (lintel - .055) * opening
         bottom = .055 + rise
         for along in (-.30, -.20, -.10, 0, .10, .20, .30):
             face(rail_depth, along - .017, along + .017, bottom, lintel, (67, 65, 62))
             face(rail_depth + .006, along - .011, along, bottom, lintel, (172, 171, 158))
-        for rail, tint in ((bottom, (109, 102, 88)), (.33 + rise, (143, 123, 90))):
+        for rail, tint in ((bottom, (101, 102, 99)), (.33 + rise, (128, 129, 124))):
             if rail < lintel:
                 face(rail_depth + .01, -gap + .022, gap - .022, rail, min(rail + .046, lintel), tint)
 
