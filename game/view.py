@@ -51,8 +51,7 @@ from game.workbench_view import (
     FIT_TOLERANCES, SNAP_SECONDS, SUMMON_SECONDS, WorkbenchView, assembly_design,
     draw_finished_guard, draw_workbench_view,
 )
-from game.pulley_install_view import TrapInstallView, draw_trap_install_view
-from game.spike_repair_view import SpikeRepairView, draw_spike_repair_view
+from game.spike_bank_view import draw_spike_work, open_spike_repair
 from game.trap_work_view import RETURN_SECONDS as TRAP_RETURN_SECONDS, TrapLeverView, draw_trap_lever_view
 from game.music import BackgroundMusic
 
@@ -1465,12 +1464,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None):
 
         def enter_trap_work(operation, target):
             nonlocal trap_work
-            if operation == "activate":
-                trap_work = TrapLeverView(target)
-            elif game.level.id == "stage_01":
-                trap_work = SpikeRepairView(target)
-            else:
-                trap_work = TrapInstallView.open(game.level, target)
+            trap_work = TrapLeverView(target) if operation == "activate" else open_spike_repair(game.level, target)
             view.mouse_position = None
             view.inspected = None
             view.audio.play_ui("ui_confirm")
@@ -1658,45 +1652,26 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None):
                     wall_lever_work = isinstance(trap_work, TrapLeverView) and trap_work.target in game.level.wall_levers
                     if event.type == p.SDL_MOUSEMOTION and not wall_lever_work:
                         trap_work.pointer = (event.x, HEIGHT - 1 - event.y)
-                    elif (event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_RIGHT
-                          and isinstance(trap_work, TrapInstallView)):
-                        if trap_work.cancel_grab():
-                            view.audio.play_ui("ui_back")
                     elif event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT and not wall_lever_work:
                         point = (event.x, HEIGHT - 1 - event.y)
                         if RETURN_BUTTON.contains(point):
                             leave_trap_work()
                             screen_changed = True
-                        elif isinstance(trap_work, SpikeRepairView):
+                        elif not isinstance(trap_work, TrapLeverView):
                             now = view.now()
                             pressed = trap_work.press(point, now)
                             if pressed == "plate":
                                 view.audio.cue("lever", now, gain=.58)
-                            elif pressed in {"handle", "stone"}:
-                                view.audio.play_ui("ui_move")
-                        elif isinstance(trap_work, TrapInstallView):
-                            if trap_work.held is not None:
-                                if trap_work.place(point, view.now()):
-                                    view.audio.cue("install", view.now(), gain=.68)
-                                else:
-                                    view.audio.play_ui("ui_error")
-                            elif trap_work.layout.pull.contains(point):
-                                if trap_work.grab_handle(point, view.now()):
-                                    view.audio.play_ui("ui_move")
-                            elif trap_work.grab(point, view.now()):
+                            elif pressed is not None:
                                 view.audio.play_ui("ui_move")
                     elif (event.type == p.SDL_MOUSEBUTTONUP and event.button == p.SDL_BUTTON_LEFT
-                          and isinstance(trap_work, (TrapInstallView, SpikeRepairView))):
+                          and not isinstance(trap_work, TrapLeverView)):
                         point, now = (event.x, HEIGHT - 1 - event.y), view.now()
-                        if isinstance(trap_work, SpikeRepairView):
-                            released = trap_work.release(point, now)
-                            if released:
-                                view.audio.cue("install" if trap_work.repaired else "lever", now, gain=.68)
-                            elif released is False:
-                                view.audio.play_ui("ui_error")
-                        elif trap_work.handle_start_y is not None:
-                            if trap_work.release_handle(point, now):
-                                view.audio.cue("lever", now, gain=.70)
+                        released = trap_work.release(point, now)
+                        if released:
+                            view.audio.cue("install" if trap_work.repaired else "lever", now, gain=.68)
+                        elif released is False:
+                            view.audio.play_ui("ui_error")
                     elif event.type == p.SDL_KEYDOWN:
                         if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
                             leave_trap_work()
@@ -1704,8 +1679,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None):
                         elif event.key == p.SDLK_r:
                             reset_or_restart_room()
                             screen_changed = True
-                        elif event.key in (p.SDLK_q, p.SDLK_e) and isinstance(trap_work, TrapInstallView):
-                            trap_work.turn(-1 if event.key == p.SDLK_q else 1, view.now())
                         elif event.key == p.SDLK_SPACE and isinstance(trap_work, TrapLeverView):
                             trap_work.holding_space = True
                     elif (event.type == p.SDL_KEYUP and event.key == p.SDLK_SPACE
@@ -1856,13 +1829,11 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None):
                 view.audio.tick(view.now(), game.state.player, view.play_projection(game).screen)
             if blueprint_editor is not None:
                 blueprint_editor.draw(view, game)
-            elif isinstance(trap_work, SpikeRepairView):
-                draw_spike_repair_view(view, game, trap_work, room_return=inspection_look is not None)
-            elif isinstance(trap_work, TrapInstallView):
-                draw_trap_install_view(view, game, trap_work, room_return=inspection_look is not None)
             elif isinstance(trap_work, TrapLeverView):
                 draw_trap_lever_view(view, game, trap_work,
                                      room_look=inspection_look)
+            elif trap_work is not None:
+                draw_spike_work(view, game, trap_work, room_return=inspection_look is not None)
             elif workbench is not None:
                 draw_workbench_view(view, game, workbench)
             elif inspection_look is not None:

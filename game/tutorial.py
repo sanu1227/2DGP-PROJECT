@@ -39,10 +39,8 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
         if target is not None:
             lessons.append(DeviceLesson(kind, ITEM_NAMES[kind], instruction, target))
     if level.traps and level.levers:
-        install_hint = ("함정 위에서 E를 눌러요. 도르래를 클릭해 집고 Q/E로 돌려요."
+        install_hint = ("함정 위에서 E를 눌러요. 시험 발판을 눌러 가시 줄의 움직임을 비교해요."
                         if level.first_person_traps else "부품을 들고 함정 칸에서 설치해요.")
-        if level.first_person_traps and level.id == "stage_01":
-            install_hint = "함정 위에서 E를 눌러요. 시험 발판을 눌러 안 올라오는 가시 줄을 찾아요."
         lessons.append(DeviceLesson("trap", "함정", install_hint, min(level.traps)))
         lever_hint = "함정을 모두 설치한 뒤 레버 옆에서\n빈손으로 레버를 당겨요."
         if level.first_person_levers:
