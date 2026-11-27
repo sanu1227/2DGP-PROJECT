@@ -84,7 +84,7 @@ def main():
     with patch.object(view.PlayMenu, "offer"), patch.object(view, "Game", ObservedGame), \
             patch.object(view, "View", ObservedView), patch.object(p, "get_events", events), \
             patch.object(p, "update_canvas", update):
-        view.run(levels, show_title=False)
+        view.run(levels, show_title=False, developer_mode=True)
     assert not steps
     print("Native click smoke OK: clicks leave position and turns unchanged, keyboard works, right-click toggles inspection.")
 

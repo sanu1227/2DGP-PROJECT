@@ -147,7 +147,7 @@ def main():
             patch.object(view, "Game", ObservedGame), patch.object(view, "FrontEnd", ObservedFrontEnd), \
             patch.object(p, "get_events", scripted_events), \
             patch.object(view.View, "__init__", initialize):
-        view.run(levels, show_title=False)
+        view.run(levels, show_title=False, developer_mode=True)
     assert not steps
     assert len(games) == 2 * len(levels) + 1
     print(f"Native SDL smoke OK: {len(levels)} clears, coordinates/F2, room shortcuts, midpoint comic to room 5, ending, Z/Backspace ignored, restart, window close.")

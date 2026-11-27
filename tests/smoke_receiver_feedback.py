@@ -96,7 +96,7 @@ def input_checks(level):
           patch.dict(topdown.STAGE_THEMES, {level.id: 5}),
           patch.object(view.View, 'draw', checked_draw), patch.object(topdown.TopDownArt, 'draw', checked_sprite),
           patch.object(topdown, 'draw_beams', checked_beams)):
-        view.run([level], show_title=False, smoke_frames=len(steps))
+        view.run([level], show_title=False, smoke_frames=len(steps), developer_mode=True)
 
 
 def capture_rooms(levels):

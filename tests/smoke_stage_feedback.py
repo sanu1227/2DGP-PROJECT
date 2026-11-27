@@ -170,7 +170,7 @@ def input_checks(levels):
     with patch.object(view, "Game", ObservedGame), patch.object(view, "FrontEnd", ObservedFrontEnd), \
             patch.object(p, "get_events", events), \
             patch.object(p, "update_canvas", checked_update):
-        view.run(levels, show_title=False)
+        view.run(levels, show_title=False, developer_mode=True)
     assert frame == len(batches) - 1
 
 

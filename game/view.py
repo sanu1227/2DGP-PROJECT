@@ -1360,7 +1360,7 @@ class View:
             self.draw_inspection(game)
 
 
-def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None):
+def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, developer_mode=False):
     # 글꼴 오류는 SDL 창을 열기 전에 보고한다.
     font_path()
     p.open_canvas(WIDTH, HEIGHT, sync=True)
@@ -1549,6 +1549,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None):
             p.SDLK_1: 0, p.SDLK_2: 1, p.SDLK_3: 2,
             p.SDLK_4: 3, p.SDLK_5: 4, p.SDLK_6: 5, p.SDLK_7: 6, p.SDLK_8: 7,
         }
+        if not developer_mode:
+            stage_keys.clear()
         play_keys = actions.keys() | stage_keys.keys() | {p.SDLK_b, p.SDLK_F2, p.SDLK_r}
         running, frames = True, 0
         while running:
@@ -1872,6 +1874,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None):
                     feedback.draw(view, game, index, len(levels))
             else:
                 front_end.draw(view)
+            if developer_mode and front_end.screen == "playing" and not track_progress:
+                view.centered(WIDTH // 2, HEIGHT - 14, "개발 모드 · 진행 저장 꺼짐", 16, GOLD)
             p.update_canvas()
             p.SDL_SetWindowTitle(p.window, "용사가 지나간 자리 — 기초 프로토타입".encode("utf-8"))
             frames += 1

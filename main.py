@@ -10,6 +10,7 @@ from game.levels import load_levels
 def main() -> int:
     parser = argparse.ArgumentParser(description="용사가 지나간 자리 — 기초 프로토타입")
     parser.add_argument("--stage", type=int, help="시작 로고와 타이틀을 건너뛰고 시작할 방 번호 (1부터)")
+    parser.add_argument("--dev", action="store_true", help="숫자키 방 이동을 켜고 진행 저장을 끕니다.")
     parser.add_argument("--check", action="store_true", help="창 없이 스테이지 데이터 검사")
     parser.add_argument("--smoke-frames", type=int, help="지정 프레임만 표시한 뒤 종료 (창 검사)")
     # 이전에 안내한 실행 명령도 본편을 시작한다.
@@ -30,11 +31,12 @@ def main() -> int:
         from game.progress import Progress, progress_path
 
         progress = None
-        if args.stage is None and args.smoke_frames is None:
+        developer_mode = args.dev or args.stage is not None
+        if not developer_mode and args.smoke_frames is None:
             progress = Progress(progress_path(), levels)
         run(levels, (args.stage or 1) - 1, args.smoke_frames,
             show_title=args.stage is None,
-            progress=progress)
+            progress=progress, developer_mode=developer_mode)
     except ModuleNotFoundError as error:
         print(f"의존성을 불러올 수 없습니다: {error}\npython -m pip install -r requirements.txt", file=sys.stderr)
         return 1

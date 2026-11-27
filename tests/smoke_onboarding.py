@@ -416,7 +416,7 @@ def main():
             patch.object(view.View, "text", checked_text), patch.object(p, "update_canvas", update):
         levels = load_levels()
         progress = Progress(Path(folder) / "progress.json", levels)
-        view.run(levels, progress=progress)
+        view.run(levels, progress=progress, developer_mode=True)
         assert not steps
         assert progress.records == {"stage_01": len(first_route)}
         # 타이틀 종료 버튼과 키보드 시작, 전환 직후 창 닫기도 실제 루프로 검사한다.
@@ -450,7 +450,9 @@ def main():
         current = None
         skip_logos()
         steps.extend([
+            ([p.SDLK_8], "title", 0, None),
             ([p.SDLK_RETURN], "playing", 0, None, "stage_02"),
+            ([p.SDLK_1], "playing", 0, None, "stage_02"),
             (["close"], "playing", 0, None, "stage_02"),
         ])
         view.run(levels, progress=progress)
@@ -463,7 +465,7 @@ def main():
                 ([p.SDLK_1 + index, p.SDLK_d, p.SDLK_SPACE], "playing", 0, None, level.id),
                 (["close"], "playing", 0, None, level.id),
             ])
-            view.run(levels)
+            view.run(levels, developer_mode=True)
             assert not steps
             assert games[-1].state == Game(level).state and not games[-1].history
         # A shortcut for a room absent from the supplied level list must be ignored.
@@ -473,7 +475,7 @@ def main():
             ([p.SDLK_6], "title", 0, None),
             ([p.SDLK_2, "close"], "playing", 0, None, "stage_02"),
         ])
-        view.run(levels[:2])
+        view.run(levels[:2], developer_mode=True)
         assert not steps
     assert all(not menu.images for menu in menus)
     check_tutorial_timing(load_levels())

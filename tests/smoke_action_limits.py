@@ -171,7 +171,7 @@ def main():
     with patch.object(view.PlayMenu, "offer"), \
             patch.object(view, "Game", ObservedGame), patch.object(view.View, "draw", draw), \
             patch.object(p, "get_events", events):
-        view.run(levels, index=1, show_title=False)
+        view.run(levels, index=1, show_title=False, developer_mode=True)
     assert not steps and "failed" in snapshots
     checked = check_feedback(levels, args.capture)
     print(f"Action limit SDL smoke OK: real {budget}-action exhaustion, blocked inputs/click, "

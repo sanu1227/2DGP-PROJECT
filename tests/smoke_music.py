@@ -129,7 +129,7 @@ def input_checks():
             patch.object(p, "get_events", events), patch.object(p, "update_canvas", update), \
             patch.object(p, "close_canvas", close), \
             patch.object(p, "Mix_FadeInMusic", wraps=p.Mix_FadeInMusic) as played:
-        view.run(load_levels())
+        view.run(load_levels(), developer_mode=True)
     assert frame == len(steps) - 1
     print("Music input smoke OK: title, story, controls, gameplay, restart, room change, menus, return, shortcut, cleanup")
 

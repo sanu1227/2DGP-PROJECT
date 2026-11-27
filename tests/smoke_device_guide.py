@@ -143,7 +143,7 @@ def input_checks(levels):
 
     with patch.object(view, "Game", ObservedGame), patch.object(view, "PlayMenu", ObservedMenu), \
             patch.object(p, "get_events", events), patch.object(p, "update_canvas", update):
-        view.run(levels, index=3, show_title=False)
+        view.run(levels, index=3, show_title=False, developer_mode=True)
     assert frame == len(batches) - 1
 
 
@@ -211,7 +211,7 @@ def first_room_checks(levels):
             patch.object(view.View, "__init__", initialize), \
             patch.object(view, "perf_counter", side_effect=lambda: 10 if frame < 1 else 25 + frame * .01), \
             patch.object(p, "get_events", events), patch.object(p, "update_canvas", update):
-        view.run(levels, show_title=False)
+        view.run(levels, show_title=False, developer_mode=True)
     assert frame == len(batches) - 1
 
 
