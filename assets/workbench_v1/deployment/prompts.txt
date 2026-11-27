@@ -1,0 +1,12 @@
+ImageGen으로 조립 완료 병사 원본을 참조해 방마다 여섯 장의 전신 포즈를 제작했다. 원본 대기 자세를 첫 프레임과 마지막 프레임에 넣고, 발 기준점과 크기를 맞춘 뒤 중간 프레임을 보간했다.
+
+공통 구도
+Create a professional 2D game flipbook. Three equal square columns and two equal square rows with six full-body frames in chronological row-major order. Keep the reference character identity, equipment, proportions, materials, orthographic camera, lighting and foot baseline throughout. Keep both feet visible at every step and leave clear transparent gutters around the complete silhouette. Show anticipation, weight transfer, action and settle with naturally connected shoulders, hips, knees, jaw and hands. Match the neutral stance at the first and last poses.
+
+2번 방과 기본 병사
+Use the bronze-and-iron royal skeleton with the straight sword on screen left and the round shield on screen right. Neutral pose, knee bend and torso turn, raised sword and tucked shield, diagonal slash with hip and shoulder follow-through, braked recovery, neutral pose.
+
+3~6번 방
+Use each reference armor, bone proportions and material palette. Neutral pose, compact crouch with hands close to ribs, rising inhale with elbows beginning to open, roar with lifted head and open jaw, lowering recovery, neutral pose. Preserve the pointed bronze helmet in room 3, copper plate and barred helmet in room 4, moss and claws in room 5, and the teal chest gem and blue armor in room 6.
+
+런타임 아틀라스는 4×4 배열에 256×256 크기의 전신 프레임을 담는다. 발 기준점은 (128, 218), 조립 원본의 기준 높이는 166픽셀이다.
