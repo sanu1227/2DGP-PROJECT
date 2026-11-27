@@ -316,8 +316,9 @@ def draw_spike_repair_view(view, game, session, *, room_return=False):
         draw_tray(z, session.row_lift(row, now), row == focused_row)
         draw_handle(session, row, now, row == focused_row)
     stone_progress = session.stone_progress(now)
-    draw_stone_socket()
-    draw_jammed_stone(stone_progress, supported, supported and session.stone_grab is None)
+    if supported or session.repaired:
+        draw_stone_socket()
+        draw_jammed_stone(stone_progress, supported, supported and session.stone_grab is None)
     block((-1.41, .18, .98, 1.04), -.08, .13, (173, 153, 125), stone)
     block((.82, 1.64, 1.04, 1.76), .065, .12, BRONZE)
     stroke = session.test_stroke(now)
