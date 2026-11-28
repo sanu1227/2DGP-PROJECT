@@ -34,6 +34,9 @@ def _checked_scene(identifier, width, height, walls, campaign):
         if campaign:
             scene = scene | {kind: scene[f"campaign_{kind}"] for kind in ("decorations", "wall_mounts")
                              if f"campaign_{kind}" in scene}
+            extra_mounts = scene.get("campaign_extra_wall_mounts")
+            if extra_mounts:
+                scene["wall_mounts"] = [*scene.get("wall_mounts", ()), *extra_mounts]
         occupied = set()
         for mount, entries in ((False, scene["decorations"]), (True, scene.get("wall_mounts", ()))):
             for entry in entries:

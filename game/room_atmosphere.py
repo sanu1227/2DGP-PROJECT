@@ -9,8 +9,9 @@ from game.play_effects import alpha_blend
 LIGHT_PROPS = frozenset({"lantern", "candle_sconce", "candles", "brazier", "crystal_sconce"})
 BANNER_PROPS = frozenset({"treasure_banner", "crypt_banner", "archive_banner"})
 SCENERY_PROPS = LIGHT_PROPS | {
-    "sarcophagus", "books", "tool_rack", "crest", "air_vent", "wall_pipes", "elbow_pipe", "treasure",
+    "sarcophagus", "books", "tool_rack", "crest", "air_vent", "wall_pipes", "elbow_pipe", "treasure", "water_barrel",
 }
+RIPPLE_LOOP = tuple((cos(i * pi / 6), sin(i * pi / 6)) for i in range(13))
 
 
 class RoomAtmosphere:
@@ -39,8 +40,13 @@ class RoomAtmosphere:
                            color=(154, 169, 195))
             elif kind == "books" and self.stage == "stage_03" and rare < .56:
                 lift = sin(pi * rare / .56)
-                p.draw_line(x - size * .16, y, x + size * .11,
-                            y + size * .19 * lift, 211, 191, 149, round(155 * lift))
+                for page in range(3):
+                    base_y = y + size * (.09 + page * .025)
+                    p.draw_line(x - size * .20, base_y, x + size * (.09 + .08 * lift),
+                                base_y + size * (.21 + page * .035) * lift,
+                                218, 198, 151, round(190 * lift))
+            elif kind == "water_barrel":
+                self.barrel_ripple(x, y + size * .22, size, (age * .72 + phase) % 1)
             elif kind == "tool_rack":
                 self.swing_tools(x, y, size, age, phase, focus)
             elif kind == "crest" and self.stage == "stage_04":
@@ -103,6 +109,16 @@ class RoomAtmosphere:
     def glint(x, y, radius, color, opacity):
         p.draw_line(x - radius, y, x + radius, y, *color, opacity)
         p.draw_line(x, y - radius, x, y + radius, *color, opacity)
+
+    @staticmethod
+    def barrel_ripple(x, y, size, progress):
+        radius = size * (.04 + .18 * progress)
+        points = (p.SDL_FPoint * len(RIPPLE_LOOP))(*(
+            p.SDL_FPoint(x + dx * radius, p.canvas_height - y - dy * radius * .52)
+            for dx, dy in RIPPLE_LOOP
+        ))
+        p.SDL_SetRenderDrawColor(p.renderer, 147, 208, 224, round(146 * sin(pi * progress)))
+        p.SDL_RenderDrawLinesF(p.renderer, points, len(points))
 
     def pipe_water(self, x, y, size, age, phase):
         for i in range(3):

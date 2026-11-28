@@ -42,6 +42,9 @@ DECOR = {
     "crypt_mount_sconce": "candle_sconce", "crypt_mount_banner": "crypt_banner", "crypt_mount_crest": "crest",
     "crypt_mount_candles": "candles", "treasury_mount_banner": "treasure_banner",
     "boss_mount_brazier": "brazier",
+    "forge_mount_anvil": "anvil", "crypt_mount_sarcophagus": "sarcophagus",
+    "archive_mount_books": "books", "sewer_mount_barrel": "water_barrel",
+    "treasury_mount_coffer": "treasure",
     "archive_mount_sconce": "crystal_sconce", "archive_mount_banner": "archive_banner",
     "sewer_mount_lamp": "lantern", "sewer_mount_pipes": "wall_pipes",
 }
