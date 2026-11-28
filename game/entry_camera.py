@@ -8,6 +8,7 @@ import pico2d.pico2d as p
 from game.layout import WIDTH, HEIGHT, BOARD_BOTTOM, BOARD_TOP
 from game.navigation import TopDownBoard
 from game.play_effects import ring
+from game.worker_animation import smooth
 
 
 # 각 방의 장치와 작업장을 둘러볼 화면 중심 좌표.
@@ -24,23 +25,23 @@ TOUR_ROUTES = {
 OVERVIEW_HOLD = .30
 LANDMARK_SPEED = .62
 THRONE_SPEED = .45
-LANDMARK_ZOOM = .26
-THRONE_ZOOM = .33
-ZOOM_HALF_SECONDS = .58
+TOUR_SCALE = 2.25
+FOCUS_HALF_SECONDS = .58
+FRAME_CENTER = (WIDTH / 2, (BOARD_BOTTOM + BOARD_TOP) / 2)
 FOG_SECONDS = 1.65
 SKIP_FOG_SECONDS = .65
 
 
-def keyframe_velocities(times, poses):
+def keyframe_velocities(times, centers):
     # 양 끝에서 서서히 출발하고 멈춘다. 중간 구도는 앞뒤 구도를 잇는 속도로 통과한다.
     velocities = [
         tuple((end - start) / (end_at - start_at) for start, end in zip(before, after))
-        for start_at, end_at, before, after in zip(times, times[2:], poses, poses[2:])
+        for start_at, end_at, before, after in zip(times, times[2:], centers, centers[2:])
     ]
-    return [(0., 0., 0.), *velocities, (0., 0., 0.)]
+    return [(0., 0.), *velocities, (0., 0.)]
 
 
-def interpolate_pose(progress, span, start, end, incoming, outgoing):
+def interpolate_center(progress, span, start, end, incoming, outgoing):
     t = max(0., min(1., progress))
     t2 = t * t
     t3 = t2 * t
@@ -67,10 +68,10 @@ class EntryCamera:
         self.duration = 5.8 if section else 3.8
         left, top, right, bottom = wide.bounds
         center = ((left + right) / 2, (top + bottom) / 2)
-        screen_center_y = (BOARD_BOTTOM + BOARD_TOP) / 2
-
-        def frame(cell, size):
-            return WIDTH / 2 - cell[0] * size, screen_center_y + cell[1] * size, size
+        x, y = gameplay.origin
+        size = gameplay.cell_size
+        self.end = x, y, size
+        final_center = (FRAME_CENTER[0] - x) / size, (y - FRAME_CENTER[1]) / size
 
         route = TOUR_ROUTES.get(level.id, ())
         if level.id == "stage_08":
@@ -78,42 +79,47 @@ class EntryCamera:
             route = (route[0], throne, route[2])
         stops = (1.60, 2.85, self.duration - FOG_SECONDS) if section else (1.25, 2.45)
         self.times = (OVERVIEW_HOLD, *stops[:len(route)], self.duration)
-        scales = (1.31, 1.46, 1.36) if section else (1.22, 1.31)
-        self.poses = (frame(center, wide.cell_size * 1.10),
-                      *(frame(cell, wide.cell_size * scale) for cell, scale in zip(route, scales)),
-                      (*gameplay.origin, gameplay.cell_size))
-        self.velocities = keyframe_velocities(self.times, self.poses)
-        landmark_speeds = [LANDMARK_SPEED] * (len(self.poses) - 2)
-        landmark_zooms = [LANDMARK_ZOOM] * len(landmark_speeds)
+        self.centers = (center, *route[:len(stops)], final_center)
+        self.velocities = keyframe_velocities(self.times, self.centers)
+        self.overview_size = wide.cell_size * 1.10
+        self.tour_size = wide.cell_size * TOUR_SCALE if route else size
+        self.return_at = self.times[-2] + .1 if route else self.duration
+        landmark_speeds = [LANDMARK_SPEED] * (len(self.centers) - 2)
         if level.id == "stage_08":
             landmark_speeds[1] = THRONE_SPEED
-            landmark_zooms[1] = THRONE_ZOOM
         self.speeds = (1., *landmark_speeds, 1.)
-        self.zooms = tuple(zip(self.times[1:-1], landmark_zooms))
 
     def landmark_focus(self, elapsed):
-        """근접 연출 강도와 확대량을 같은 곡선으로 계산한다."""
-        for stop, amount in self.zooms:
-            distance = abs(elapsed - stop) / ZOOM_HALF_SECONDS
+        """장식을 지날 때에만 움직임을 강조한다."""
+        for stop in self.times[1:-1]:
+            distance = abs(elapsed - stop) / FOCUS_HALF_SECONDS
             if distance < 1:
-                focus = .5 + .5 * cos(pi * distance)
-                return focus, amount * focus
-        return 0., 0.
+                return .5 + .5 * cos(pi * distance)
+        return 0.
+
+    def cell_size_at(self, elapsed):
+        """전경에서 한 번 가까워진 뒤 수리공에게 돌아갈 때까지 배율을 고정한다."""
+        if elapsed <= self.times[1]:
+            progress = smooth((elapsed - OVERVIEW_HOLD) / (self.times[1] - OVERVIEW_HOLD))
+            return self.overview_size + (self.tour_size - self.overview_size) * progress
+        if elapsed > self.return_at:
+            progress = smooth((elapsed - self.return_at) / (self.duration - self.return_at))
+            return self.tour_size + (self.end[2] - self.tour_size) * progress
+        return self.tour_size
 
     def board(self, elapsed):
-        pose = self.poses[-1]
+        if elapsed >= self.duration:
+            return replace(self.full_board, camera_pose=self.end)
+        x, y = self.centers[-1]
         for index, (start, end) in enumerate(zip(self.times, self.times[1:])):
             if elapsed <= end:
                 span = end - start
                 progress = tour_progress((elapsed - start) / span, *self.speeds[index:index + 2])
-                pose = interpolate_pose(progress, span,
-                                        *self.poses[index:index + 2], *self.velocities[index:index + 2])
+                x, y = interpolate_center(progress, span, *self.centers[index:index + 2],
+                                          *self.velocities[index:index + 2])
                 break
-        _, zoom = self.landmark_focus(elapsed)
-        if zoom:
-            x, y, size = pose
-            center_x, center_y = WIDTH / 2, (BOARD_BOTTOM + BOARD_TOP) / 2
-            pose = (x + (x - center_x) * zoom, y + (y - center_y) * zoom, size * (1 + zoom))
+        size = self.cell_size_at(elapsed)
+        pose = FRAME_CENTER[0] - x * size, FRAME_CENTER[1] + y * size, size
         return replace(self.full_board, camera_pose=pose)
 
     def fog_progress(self, elapsed):

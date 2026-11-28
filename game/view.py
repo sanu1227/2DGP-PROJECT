@@ -1434,7 +1434,7 @@ class View:
             elapsed = self.now() - camera.started
             if elapsed < camera.duration:
                 board = camera.board(elapsed)
-                focus, _ = camera.landmark_focus(elapsed)
+                focus = camera.landmark_focus(elapsed)
                 self._draw_board(game, self.now(), preview=board, preview_section=camera.section,
                                  fog_progress=camera.fog_progress(elapsed), scenery_focus=focus)
                 camera.draw_arrival(board, game.level.start, elapsed)
