@@ -21,7 +21,8 @@ class RoomAtmosphere:
 
     def banner(self, now, cell, gust=0, *, focus=0.):
         x, y = cell
-        return (.085 + .13 * focus) * sin((now - self.began) * 2.1 + x * .76 + y * .48) + .23 * gust
+        phase = (now - self.began) * 3.0 + x * .76 + y * .48
+        return phase, .27 + .14 * focus + .16 * abs(gust)
 
     def draw(self, kind, x, y, size, now, cell, *, gust=0, focus=0.):
         if kind not in SCENERY_PROPS:
@@ -34,30 +35,16 @@ class RoomAtmosphere:
             if kind in LIGHT_PROPS:
                 self.light(kind, x, y, size, age, phase, rare, gust)
             elif kind == "sarcophagus" and self.stage == "stage_02":
-                for i in range(3):
-                    dx = (sin(age * .64 + i) * .26 + i * .13) * size
-                    p.draw_circle(x + dx, y - size * .12, 4 + i, 168, 177, 198, 42, filled=True)
+                self.steam(x, y + size * .05, size * .87, (age * .44 + phase) % 1,
+                           color=(154, 169, 195))
             elif kind == "books" and self.stage == "stage_03" and rare < .56:
                 lift = sin(pi * rare / .56)
                 p.draw_line(x - size * .16, y, x + size * .11,
                             y + size * .19 * lift, 211, 191, 149, round(155 * lift))
             elif kind == "tool_rack":
-                pivot_x = x + size * .21
-                pivot_y = y + size * .032
-                swing = (.28 + .33 * focus) * sin(age * 2.8 + phase)
-                tip_x = pivot_x + size * .30 * sin(swing)
-                tip_y = pivot_y - size * .30 * cos(swing)
-                p.draw_line(pivot_x + 1, pivot_y, tip_x + 1, tip_y, 36, 30, 30, 234)
-                p.draw_line(pivot_x, pivot_y, tip_x, tip_y, 189, 177, 143, 229)
-                p.draw_circle(tip_x, tip_y, max(2, round(size * .043)), 200, 188, 155, 225)
+                self.swing_tools(x, y, size, age, phase, focus)
             elif kind == "crest" and self.stage == "stage_04":
-                for side in (-1, 1):
-                    base_x = x + side * size * .16
-                    for link in range(5):
-                        t = (link + 1) / 5
-                        sway = sin(age * 2.25 + phase + side * .6) * t * size * (.07 + .045 * focus)
-                        p.draw_circle(base_x + sway, y - size * (.16 + t * .25),
-                                      max(2, round(size * .034)), 120, 121, 126, 179)
+                self.swing_chains(x, y, size, age, phase, focus)
             elif self.stage == "stage_04" and kind == "air_vent" and rare < 1:
                 self.drip(x + size * .14, y - size * .25, size, rare)
             elif self.stage == "stage_05" and kind in ("wall_pipes", "elbow_pipe"):
@@ -68,24 +55,63 @@ class RoomAtmosphere:
                 if rare < 1:
                     self.drip(x + size * .14, y - size * .26, size, rare)
                 if kind == "wall_pipes":
-                    drop = (age * .83 + phase) % 1
-                    self.drip(x + size * .24, y - size * .61, size, drop)
+                    for side in (-1, 1):
+                        self.pipe_water(x + size * .21 * side, y, size, age, phase + side * .16)
             elif self.stage == "stage_06" and kind == "air_vent":
-                radius = size * .16
+                radius = size * .23
                 for i in range(3):
-                    angle = age * 4 + i * 2 * pi / 3
-                    p.draw_line(x, y, x + cos(angle) * radius, y + sin(angle) * radius,
-                                172, 189, 187, 181)
-                    p.draw_line(x, y, x + cos(angle + .28) * radius, y + sin(angle + .28) * radius,
-                                135, 155, 153, 125)
-            elif self.stage == "stage_06" and kind == "elbow_pipe" and rare < 1:
-                self.steam(x + size * .12, y, size, rare)
-            elif self.stage == "stage_07" and kind == "treasure" and rare < .55:
-                progress = rare / .55
-                light_x = x + (progress - .5) * size * .48
-                alpha = round(182 * sin(pi * progress))
-                p.draw_line(light_x - 3, y + 2, light_x + 3, y + 2, 251, 213, 142, alpha)
-                p.draw_line(light_x, y - 1, light_x, y + 5, 251, 213, 142, alpha)
+                    angle = age * 5.8 + phase + i * 2 * pi / 3
+                    for blade in range(5):
+                        tip = angle + blade * .095
+                        p.draw_line(x, y, x + cos(tip) * radius, y + sin(tip) * radius,
+                                    212, 213, 188, 194 - blade * 18)
+            elif self.stage == "stage_06" and kind == "elbow_pipe":
+                self.steam(x + size * .12, y, size, (age * .62 + phase) % 1)
+            elif self.stage == "stage_07" and kind == "treasure":
+                for i in range(3):
+                    t = (age * .70 + i / 3 + phase) % 1
+                    self.glint(x + size * (.7 * t - .35), y + size * (.24 - .17 * i),
+                               size * .12 * sin(pi * t), (252, 211, 116), round(229 * sin(pi * t)))
+
+    @staticmethod
+    def swing_tools(x, y, size, age, phase, focus):
+        for i, offset in enumerate((-.19, .24)):
+            anchor_x, anchor_y = x + size * offset, y + size * .12
+            swing = (.53 + .24 * focus) * sin(age * 3.2 + phase + i * 1.5)
+            length = size * (.42 + .09 * i)
+            tip_x, tip_y = anchor_x + length * sin(swing), anchor_y - length * cos(swing)
+            p.draw_line(anchor_x + 2, anchor_y, tip_x + 2, tip_y - 2, 37, 26, 24, 245)
+            p.draw_line(anchor_x, anchor_y, tip_x, tip_y, 218, 199, 153, 246)
+            crown = max(3, round(size * .059))
+            p.draw_circle(tip_x + 2, tip_y - 1, crown, 42, 30, 26, 215, filled=True)
+            p.draw_circle(tip_x, tip_y, crown, 221, 207, 167, 241)
+
+    @staticmethod
+    def swing_chains(x, y, size, age, phase, focus):
+        for side in (-1, 1):
+            anchor_x, anchor_y = x + side * size * .24, y - size * .14
+            sway = (.24 + .12 * focus) * sin(age * 2.7 + phase + side * .85)
+            link_radius = max(2, round(size * .039))
+            for link in range(8):
+                t = (link + 1) / 8
+                px = anchor_x + t * size * sway
+                py = anchor_y - size * t * .53 * cos(sway)
+                p.draw_circle(px + 2, py - 2, link_radius, 35, 32, 38, 217, filled=True)
+                p.draw_circle(px, py, link_radius, 169, 159, 142, 218)
+
+    @staticmethod
+    def glint(x, y, radius, color, opacity):
+        p.draw_line(x - radius, y, x + radius, y, *color, opacity)
+        p.draw_line(x, y - radius, x, y + radius, *color, opacity)
+
+    def pipe_water(self, x, y, size, age, phase):
+        for i in range(3):
+            t = (age * 1.15 + phase + i / 3) % 1
+            px = x + sin(t * 5 + phase) * size * .08
+            py = y - size * (.13 + .58 * t ** 2)
+            length = size * (.04 + .13 * t)
+            p.draw_line(px, py, px, py + length, 154, 207, 217, round(221 * sin(pi * t)))
+        self.drip(x, y - size * .73, size * 1.25, (age * 1.15 + phase) % 1)
 
     def throne_shadow(self, x, y, size, now):
         if self.stage != "stage_08":
@@ -102,12 +128,12 @@ class RoomAtmosphere:
             p.draw_circle(x, y, max(2, round(size * .095)), 139, 198, 236,
                           round(63 * flicker), filled=True)
             if self.stage == "stage_03":
-                for i in range(3):
-                    rise = (age * .58 + phase + i / 3) % 1
-                    px = x + size * .21 * sin(rise * 3.6 + i * 2)
-                    py = y + size * (.08 + rise * .47)
-                    p.draw_circle(px, py, max(1, round(size * .035)), 169, 218, 251,
-                                  round(193 * sin(pi * rise)), filled=True)
+                for i in range(5):
+                    rise = (age * .62 + phase + i / 5) % 1
+                    px = x + size * (.17 + .32 * rise) * sin(rise * 5.2 + i * 2.4)
+                    py = y + size * (.08 + rise * .78)
+                    alpha = sin(pi * rise)
+                    self.glint(px, py, size * (.04 + .07 * alpha), (168, 225, 250), round(230 * alpha))
             return
         if self.stage == "stage_02" and kind in ("candle_sconce", "candles") and rare < .65:
             flicker *= .55 + .45 * cos(pi * rare / .65) ** 2
@@ -116,7 +142,7 @@ class RoomAtmosphere:
         p.draw_circle(x + lean * .5 + length * .42 * gust, y + length * .35, max(2, round(length * .5)),
                       237, 115, 55, round(82 * flicker), filled=True)
         frame = int(age * 9 + phase * 1.4) % 8
-        flame_size = size * (.58 if kind == "brazier" else .44)
+        flame_size = size * (.80 if kind == "brazier" else .44)
         self.art.flame(frame, x + lean * .12 + length * .43 * gust, y + flame_size * .28, flame_size,
                        flame_size * (.91 + .13 * flicker - .24 * abs(gust)))
         if self.stage == "stage_01":
@@ -125,14 +151,14 @@ class RoomAtmosphere:
                 px = x + sin(t * 4 + i * 2) * size * .44
                 p.draw_circle(px, y - t * size * .70, 1 + (i % 2), 228, 188, 136,
                               round(145 * sin(pi * t)), filled=True)
-        if kind == "brazier" and rare < 1:
-            for i in range(3):
-                t = rare - i * .16
-                if 0 < t < .68:
-                    px = x + sin(t * 8 + i) * size * .18
-                    py = y + size * (.13 + t * .56)
-                    p.draw_circle(px, py, 1 + (i % 2), 249, 149, 67,
-                                  round(190 * sin(pi * t / .68)), filled=True)
+        if kind == "brazier":
+            for i in range(5):
+                t = (age * .57 + phase + i / 5) % 1
+                px = x + sin(t * 7 + i * 2) * size * (.10 + t * .29)
+                py = y + size * (.14 + t * .85)
+                opacity = round(230 * sin(pi * t))
+                p.draw_circle(px, py, max(2, round(size * (.015 + .008 * (i % 2)))),
+                              249, 154, 74, opacity, filled=True)
 
     @staticmethod
     def drip(x, y, size, progress):
@@ -148,11 +174,12 @@ class RoomAtmosphere:
             p.draw_line(x - width * .7, y + 2, x + width * .7, y + 2, 148, 182, 187, opacity)
 
     @staticmethod
-    def steam(x, y, size, progress):
-        for i in range(4):
-            offset = progress - .13 * i
-            if 0 < offset < .64:
-                px = x + size * (.34 * offset + .05 * i)
-                py = y + size * (.85 * offset)
-                p.draw_circle(px, py, max(3, round(size * (.09 + offset * .23))), 197, 210, 211,
-                              round(108 * sin(pi * offset / .64)), filled=True)
+    def steam(x, y, size, progress, *, color=(191, 209, 211)):
+        for i in range(5):
+            t = (progress + i / 5) % 1
+            px = x + size * (.17 + t * .29) * sin(t * 3.5 + i * 2.1)
+            py = y + size * t * .94
+            radius = max(3, round(size * (.065 + t * .13)))
+            opacity = round(84 * sin(pi * t))
+            p.draw_circle(px, py, radius, *color, opacity // 2, filled=True)
+            p.draw_circle(px, py, max(2, radius * 2 // 3), *color, opacity, filled=True)

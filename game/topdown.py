@@ -1,5 +1,6 @@
 """탑다운 격자에 퍼즐 상태와 전용 스프라이트를 표시한다."""
 
+from ctypes import c_int
 import json
 from math import ceil, cos, hypot, pi, sin
 from pathlib import Path
@@ -40,6 +41,7 @@ DECOR = {
     "forge_mount_lamp": "lantern", "forge_mount_tools": "tool_rack", "forge_mount_vent": "air_vent",
     "crypt_mount_sconce": "candle_sconce", "crypt_mount_banner": "crypt_banner", "crypt_mount_crest": "crest",
     "crypt_mount_candles": "candles", "treasury_mount_banner": "treasure_banner",
+    "boss_mount_brazier": "brazier",
     "archive_mount_sconce": "crystal_sconce", "archive_mount_banner": "archive_banner",
     "sewer_mount_lamp": "lantern", "sewer_mount_pipes": "wall_pipes",
 }
@@ -63,6 +65,10 @@ PROP_LIGHTS = {
     "brazier": (2.56, 2.20, (253, 128, 73), 143, .27),
     "crystal_sconce": (2.26, 1.92, (115, 192, 247), 120, .20),
 }
+BANNER_ROWS = 9
+_BANNER_INDICES = tuple(index for row in range(BANNER_ROWS) for index in
+                        (2 * row, 2 * row + 1, 2 * row + 2, 2 * row + 1, 2 * row + 3, 2 * row + 2))
+_BANNER_TRIANGLES = (c_int * len(_BANNER_INDICES))(*_BANNER_INDICES)
 RAISED_DEVICES = frozenset({
     "lever_off", "lever_on", "bench_empty", "bench_bone", "soldier_deployed",
     "chute_inlet", "source", "mirror_base", "receiver", "receiver_powered", "winch", "helper",
@@ -151,6 +157,26 @@ class TopDownArt:
         finally:
             if opacity != 1:
                 atlas.opacify(1)
+
+    def draw_banner(self, name, x, y, size, phase, strength):
+        atlas, (left, top, width, height) = self.region(name)
+        scale = size / max(width, height)
+        half_width, half_height = width * scale / 2, height * scale / 2
+        mesh = (p.SDL_Vertex * (2 * (BANNER_ROWS + 1)))()
+        for row in range(BANNER_ROWS + 1):
+            t = row / BANNER_ROWS
+            # 윗봉은 붙어 있고 아래로 갈수록 천의 접힌 부분이 늦게 따라온다.
+            wave = sin(phase - 3.2 * t)
+            shift = size * strength * t ** 1.8 * wave
+            half = half_width * (1 - .16 * t * (.5 + .5 * cos(phase - 3.2 * t)))
+            sy = HEIGHT - (y + half_height - t * height * scale)
+            v = (top + .5 + t * (height - 1)) / atlas.h
+            for column, side in enumerate((-1, 1)):
+                u = (left + (.5 if side < 0 else width - .5)) / atlas.w
+                shade = round(255 - 26 * t * (.5 + .5 * side * wave))
+                mesh[2 * row + column] = p.SDL_Vertex(p.SDL_FPoint(x + shift + side * half, sy),
+                                                       p.SDL_Color(shade, shade, shade, 255), p.SDL_FPoint(u, v))
+        p.SDL_RenderGeometry(p.renderer, atlas.texture, mesh, len(mesh), _BANNER_TRIANGLES, len(_BANNER_TRIANGLES))
 
     def draw_gate(self, x, y, size, opening, angle=0, *, lighting=None, frame_depth=1, opacity=1, design=PRESSURE_GATE):
         panel_size = size * design.panel_span
@@ -414,6 +440,9 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     for sprite, pos, scale in props:
         x, y = board.screen(pos)
         prop_size = size * scale
+        margin = prop_size * 1.65
+        if not (-margin <= x <= WIDTH + margin and -margin <= y <= HEIGHT + margin):
+            continue
         if sprite == "throne":
             view.room_atmosphere.throne_shadow(x, y, prop_size, now)
         plinth = {"anvil": "workshop_plinth", "throne": "room_08_plinth"}.get(sprite)
@@ -423,10 +452,11 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         distance = hypot(x - WIDTH / 2, y - (BOARD_BOTTOM + BOARD_TOP) / 2) / size
         focus = scenery_focus * smooth((4 - distance) / 2.5)
         gust = view.device_reactions.gust(pos, now)
-        sway = view.room_atmosphere.banner(now, pos, gust, focus=focus) if sprite in BANNER_PROPS else 0
-        pivot = prop_size * .45
-        art.draw(sprites.get(sprite, sprite), x + pivot * sin(sway), y + pivot * (1 - cos(sway)),
-                 prop_size, angle=sway)
+        asset = sprites.get(sprite, sprite)
+        if sprite in BANNER_PROPS:
+            art.draw_banner(asset, x, y, prop_size, *view.room_atmosphere.banner(now, pos, gust, focus=focus))
+        else:
+            art.draw(asset, x, y, prop_size)
         view.room_atmosphere.draw(sprite, x, y, prop_size, now, pos, gust=gust, focus=focus)
 
     visible = section.floor if section else None

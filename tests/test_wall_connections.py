@@ -9,10 +9,13 @@ from game.topdown import ROOM_SPRITES, WORKSHOP_SPRITES, TopDownArt, room_props
 
 
 class WallConnectionTests(unittest.TestCase):
-    def test_campaign_scenery_fits_every_top_down_room(self):
+    def test_scenery_fits_every_top_down_layout(self):
         art = TopDownArt()
-        for level in blueprint_rooms(load_levels()):
-            with self.subTest(room=level.id):
+        base = load_levels()
+        campaign = blueprint_rooms(base)
+        previous = [level.previous_layout for level in campaign if level.previous_layout is not None]
+        for level in [*base, *campaign, *previous]:
+            with self.subTest(room=level.id, campaign=bool(level.paint_plates), revision=level.layout_revision):
                 scene = scene_for(level)
                 self.assertIsNotNone(scene)
                 sprites = WORKSHOP_SPRITES if level.id == "stage_01" else ROOM_SPRITES
