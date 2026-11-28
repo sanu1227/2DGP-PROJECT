@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 from ctypes import byref, c_float
-from math import cos, pi, sin
+from math import pi, sin
 
 import pico2d.pico2d as p
 
@@ -24,7 +24,6 @@ TOUR_ROUTES = {
 }
 OVERVIEW_HOLD = .30
 TOUR_SCALE = 2.25
-FOCUS_HALF_SECONDS = .58
 FRAME_CENTER = (WIDTH / 2, (BOARD_BOTTOM + BOARD_TOP) / 2)
 FOG_SECONDS = 1.65
 SKIP_FOG_SECONDS = .65
@@ -96,13 +95,10 @@ class EntryCamera:
         self.return_at = self.times[-2] + .1 if route else self.duration
         self.segments = tuple(zip(*(camera_axis(self.times, axis) for axis in zip(*self.centers))))
 
-    def landmark_focus(self, elapsed):
-        """장식을 지날 때에만 움직임을 강조한다."""
-        for stop in self.times[1:-1]:
-            distance = abs(elapsed - stop) / FOCUS_HALF_SECONDS
-            if distance < 1:
-                return .5 + .5 * cos(pi * distance)
-        return 0.
+    def scenery_focus(self, size):
+        """근접 구도에서는 경유점 사이에서도 카메라에 들어온 장식의 움직임을 강조한다."""
+        close_range = max(1., self.tour_size - self.overview_size)
+        return ease_camera((size - self.overview_size) / close_range)
 
     def cell_size_at(self, elapsed):
         """전경에서 한 번 가까워진 뒤 수리공에게 돌아갈 때까지 배율을 고정한다."""

@@ -1441,7 +1441,7 @@ class View:
             elapsed = 0. if camera.first_frame else self.now() - camera.started
             if elapsed < camera.duration:
                 board = camera.board(elapsed)
-                focus = camera.landmark_focus(elapsed)
+                focus = camera.scenery_focus(board.cell_size)
 
                 def paint():
                     self.draw_room_backdrop(game)

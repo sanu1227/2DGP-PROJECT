@@ -1,17 +1,21 @@
 """벽과 소품 주위에서만 움직이는 방별 환경 효과."""
 
+from ctypes import c_int
 from math import cos, pi, sin
 
 import pico2d.pico2d as p
 
 from game.play_effects import alpha_blend
+from game.topdown_terrain import radial_layer
 
 LIGHT_PROPS = frozenset({"lantern", "candle_sconce", "candles", "brazier", "crystal_sconce"})
 BANNER_PROPS = frozenset({"treasure_banner", "crypt_banner", "archive_banner"})
 SCENERY_PROPS = LIGHT_PROPS | {
-    "sarcophagus", "books", "tool_rack", "crest", "air_vent", "wall_pipes", "elbow_pipe", "treasure", "water_barrel",
+    "anvil", "sarcophagus", "books", "tool_rack", "crest", "air_vent", "wall_pipes", "elbow_pipe", "treasure",
+    "water_barrel",
 }
 RIPPLE_LOOP = tuple((cos(i * pi / 6), sin(i * pi / 6)) for i in range(13))
+_PAGE_TRIANGLES = (c_int * 6)(0, 1, 2, 0, 2, 3)
 
 
 class RoomAtmosphere:
@@ -23,7 +27,7 @@ class RoomAtmosphere:
     def banner(self, now, cell, gust=0, *, focus=0.):
         x, y = cell
         phase = (now - self.began) * 3.0 + x * .76 + y * .48
-        return phase, .27 + .14 * focus + .16 * abs(gust)
+        return phase, .27 + .21 * focus + .16 * abs(gust)
 
     def draw(self, kind, x, y, size, now, cell, *, gust=0, focus=0.):
         if kind not in SCENERY_PROPS:
@@ -34,25 +38,29 @@ class RoomAtmosphere:
         rare = moment / 1.55
         with alpha_blend():
             if kind in LIGHT_PROPS:
-                self.light(kind, x, y, size, age, phase, rare, gust)
+                self.light(kind, x, y, size, age, phase, rare, gust, focus)
+            elif kind == "anvil":
+                self.metal_sweep(x, y + size * .23, size, (age * .82 + phase) % 1,
+                                 (233, 215, 162), focus)
             elif kind == "sarcophagus" and self.stage == "stage_02":
-                self.steam(x, y + size * .05, size * .87, (age * .44 + phase) % 1,
-                           color=(154, 169, 195))
-            elif kind == "books" and self.stage == "stage_03" and rare < .56:
-                lift = sin(pi * rare / .56)
-                for page in range(3):
-                    base_y = y + size * (.09 + page * .025)
-                    p.draw_line(x - size * .20, base_y, x + size * (.09 + .08 * lift),
-                                base_y + size * (.21 + page * .035) * lift,
-                                218, 198, 151, round(190 * lift))
+                self.steam(x, y + size * .05, size * (.90 + .25 * focus), (age * .51 + phase) % 1,
+                           color=(181, 190, 213), focus=focus)
+            elif kind == "books" and self.stage == "stage_03":
+                self.turn_pages(x, y, size, age, phase, focus)
             elif kind == "water_barrel":
-                self.barrel_ripple(x, y + size * .22, size, (age * .72 + phase) % 1)
+                t = (age * .79 + phase) % 1
+                self.barrel_ripple(x, y + size * .22, size, t, focus)
+                if focus:
+                    self.barrel_ripple(x, y + size * .22, size, (t + .49) % 1, focus * .58, opacity=focus)
             elif kind == "tool_rack":
                 self.swing_tools(x, y, size, age, phase, focus)
             elif kind == "crest" and self.stage == "stage_04":
                 self.swing_chains(x, y, size, age, phase, focus)
-            elif self.stage == "stage_04" and kind == "air_vent" and rare < 1:
-                self.drip(x + size * .14, y - size * .25, size, rare)
+            elif kind == "crest" and self.stage == "stage_08":
+                self.metal_sweep(x, y + size * .15, size, (age * .68 + phase) % 1,
+                                 (255, 159, 99), focus)
+            elif self.stage == "stage_04" and kind == "air_vent":
+                self.pipe_water(x + size * .14, y - size * .14, size * .69, age, phase, focus)
             elif self.stage == "stage_05" and kind in ("wall_pipes", "elbow_pipe"):
                 flow = (age * .8 + phase) % 1
                 px = x + (flow - .5) * size * .52
@@ -62,22 +70,47 @@ class RoomAtmosphere:
                     self.drip(x + size * .14, y - size * .26, size, rare)
                 if kind == "wall_pipes":
                     for side in (-1, 1):
-                        self.pipe_water(x + size * .21 * side, y, size, age, phase + side * .16)
+                        self.pipe_water(x + size * .21 * side, y, size, age, phase + side * .16, focus)
             elif self.stage == "stage_06" and kind == "air_vent":
-                radius = size * .23
+                radius = size * (.23 + .03 * focus)
                 for i in range(3):
                     angle = age * 5.8 + phase + i * 2 * pi / 3
                     for blade in range(5):
                         tip = angle + blade * .095
                         p.draw_line(x, y, x + cos(tip) * radius, y + sin(tip) * radius,
-                                    212, 213, 188, 194 - blade * 18)
+                                    212, 213, 188, round(194 + 49 * focus - blade * 18))
             elif self.stage == "stage_06" and kind == "elbow_pipe":
-                self.steam(x + size * .12, y, size, (age * .62 + phase) % 1)
+                self.steam(x + size * .12, y, size, (age * .62 + phase) % 1, focus=focus)
             elif self.stage == "stage_07" and kind == "treasure":
                 for i in range(3):
                     t = (age * .70 + i / 3 + phase) % 1
                     self.glint(x + size * (.7 * t - .35), y + size * (.24 - .17 * i),
-                               size * .12 * sin(pi * t), (252, 211, 116), round(229 * sin(pi * t)))
+                               size * (.12 + .07 * focus) * sin(pi * t),
+                               (252, 211, 116), round(229 * sin(pi * t)))
+
+    def metal_sweep(self, x, y, size, progress, color, focus):
+        light = sin(pi * progress)
+        px = x + size * (.68 * progress - .34)
+        radius = size * (.09 + .10 * focus) * light
+        self.glint(px, y, radius, color, round((162 + 82 * focus) * light))
+        p.draw_line(px - radius * 1.5, y - size * .045, px + radius * .8, y,
+                    *color, round((92 + 92 * focus) * light))
+
+    @staticmethod
+    def turn_pages(x, y, size, age, phase, focus):
+        for page in range(2):
+            lift = sin(pi * ((age * .92 + phase + page * .20) % 1)) ** 3
+            spine_x, spine_y = x - size * .16, y + size * (.14 + page * .052)
+            edge_x = spine_x + size * (.37 - .23 * lift)
+            edge_y = spine_y + size * (.23 + .20 * focus) * lift
+            corners = ((spine_x, spine_y), (edge_x, edge_y),
+                       (edge_x - size * .07, edge_y - size * .12), (spine_x - size * .07, spine_y - size * .12))
+            color = p.SDL_Color(226, 209, 167, round((173 + 69 * focus) * lift))
+            mesh = (p.SDL_Vertex * 4)(*(
+                p.SDL_Vertex(p.SDL_FPoint(px, p.canvas_height - py), color, p.SDL_FPoint())
+                for px, py in corners
+            ))
+            p.SDL_RenderGeometry(p.renderer, None, mesh, 4, _PAGE_TRIANGLES, 6)
 
     @staticmethod
     def swing_tools(x, y, size, age, phase, focus):
@@ -111,22 +144,25 @@ class RoomAtmosphere:
         p.draw_line(x, y - radius, x, y + radius, *color, opacity)
 
     @staticmethod
-    def barrel_ripple(x, y, size, progress):
+    def barrel_ripple(x, y, size, progress, focus, *, opacity=1.):
         radius = size * (.04 + .18 * progress)
         points = (p.SDL_FPoint * len(RIPPLE_LOOP))(*(
             p.SDL_FPoint(x + dx * radius, p.canvas_height - y - dy * radius * .52)
             for dx, dy in RIPPLE_LOOP
         ))
-        p.SDL_SetRenderDrawColor(p.renderer, 147, 208, 224, round(146 * sin(pi * progress)))
+        p.SDL_SetRenderDrawColor(p.renderer, 147, 208, 224, round((150 + 87 * focus) * opacity * sin(pi * progress)))
         p.SDL_RenderDrawLinesF(p.renderer, points, len(points))
 
-    def pipe_water(self, x, y, size, age, phase):
+    def pipe_water(self, x, y, size, age, phase, focus):
         for i in range(3):
             t = (age * 1.15 + phase + i / 3) % 1
             px = x + sin(t * 5 + phase) * size * .08
             py = y - size * (.13 + .58 * t ** 2)
-            length = size * (.04 + .13 * t)
-            p.draw_line(px, py, px, py + length, 154, 207, 217, round(221 * sin(pi * t)))
+            length = size * (.04 + (.13 + .11 * focus) * t)
+            alpha = sin(pi * t)
+            p.draw_line(px, py, px, py + length, 154, 207, 217, round(221 * alpha))
+            if focus:
+                p.draw_line(px + 1, py, px + 1, py + length * .84, 147, 196, 215, round(176 * alpha * focus))
         self.drip(x, y - size * .73, size * 1.25, (age * 1.15 + phase) % 1)
 
     def throne_shadow(self, x, y, size, now):
@@ -138,29 +174,37 @@ class RoomAtmosphere:
                 p.draw_circle(x + size * (.09 * drift + .083 * (i - 1)), y + size * .22,
                               max(3, round(size * (.17 + .05 * i))), 24, 13, 18, 27, filled=True)
 
-    def light(self, kind, x, y, size, age, phase, rare, gust):
+    def light(self, kind, x, y, size, age, phase, rare, gust, focus):
         flicker = .72 + .18 * sin(age * 7 + phase) + .1 * sin(age * 11 + phase * 2)
         if kind == "crystal_sconce":
-            p.draw_circle(x, y, max(2, round(size * .095)), 139, 198, 236,
-                          round(63 * flicker), filled=True)
+            radius = size * (.08 + (.04 + .06 * focus) * flicker)
+            p.draw_circle(x, y, max(2, round(radius)), 139, 198, 236,
+                          round((63 + 56 * focus) * flicker), filled=True)
             if self.stage == "stage_03":
                 for i in range(5):
                     rise = (age * .62 + phase + i / 5) % 1
                     px = x + size * (.17 + .32 * rise) * sin(rise * 5.2 + i * 2.4)
                     py = y + size * (.08 + rise * .78)
                     alpha = sin(pi * rise)
-                    self.glint(px, py, size * (.04 + .07 * alpha), (168, 225, 250), round(230 * alpha))
+                    self.glint(px, py, size * (.04 + (.07 + .04 * focus) * alpha),
+                               (168, 225, 250), round(230 * alpha))
+            elif self.stage == "stage_06":
+                for i in range(3):
+                    angle = age * 4 + phase + i * 2 * pi / 3
+                    orbit = size * (.23 + .10 * focus)
+                    self.glint(x + orbit * cos(angle), y + size * .16 + orbit * .56 * sin(angle),
+                               size * (.037 + .027 * focus), (144, 210, 244), round(154 + 75 * focus))
             return
         if self.stage == "stage_02" and kind in ("candle_sconce", "candles") and rare < .65:
             flicker *= .55 + .45 * cos(pi * rare / .65) ** 2
         length = max(5, round(size * .20))
-        lean = sin(age * 6 + phase) * length * .46
+        lean = sin(age * 6 + phase) * length * (.46 + .30 * focus)
         p.draw_circle(x + lean * .5 + length * .42 * gust, y + length * .35, max(2, round(length * .5)),
                       237, 115, 55, round(82 * flicker), filled=True)
         frame = int(age * 9 + phase * 1.4) % 8
-        flame_size = size * (.80 if kind == "brazier" else .44)
+        flame_size = size * ((.80 if kind == "brazier" else .44) + .08 * focus)
         self.art.flame(frame, x + lean * .12 + length * .43 * gust, y + flame_size * .28, flame_size,
-                       flame_size * (.91 + .13 * flicker - .24 * abs(gust)))
+                       flame_size * (.91 + .13 * flicker + .16 * focus - .24 * abs(gust)))
         if self.stage == "stage_01":
             for i in range(4):
                 t = (age * .31 + phase + i * .31) % 1
@@ -171,7 +215,7 @@ class RoomAtmosphere:
             for i in range(5):
                 t = (age * .57 + phase + i / 5) % 1
                 px = x + sin(t * 7 + i * 2) * size * (.10 + t * .29)
-                py = y + size * (.14 + t * .85)
+                py = y + size * (.14 + t * (.85 + .26 * focus))
                 opacity = round(230 * sin(pi * t))
                 p.draw_circle(px, py, max(2, round(size * (.015 + .008 * (i % 2)))),
                               249, 154, 74, opacity, filled=True)
@@ -190,12 +234,11 @@ class RoomAtmosphere:
             p.draw_line(x - width * .7, y + 2, x + width * .7, y + 2, 148, 182, 187, opacity)
 
     @staticmethod
-    def steam(x, y, size, progress, *, color=(191, 209, 211)):
+    def steam(x, y, size, progress, *, color=(191, 209, 211), focus=0.):
         for i in range(5):
             t = (progress + i / 5) % 1
             px = x + size * (.17 + t * .29) * sin(t * 3.5 + i * 2.1)
             py = y + size * t * .94
-            radius = max(3, round(size * (.065 + t * .13)))
-            opacity = round(84 * sin(pi * t))
-            p.draw_circle(px, py, radius, *color, opacity // 2, filled=True)
-            p.draw_circle(px, py, max(2, radius * 2 // 3), *color, opacity, filled=True)
+            radius = size * (.10 + t * .17)
+            opacity = round((108 + 52 * focus) * sin(pi * t))
+            radial_layer(px, py, radius * 1.65, radius * .68, color, opacity)

@@ -453,7 +453,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             art.draw(plinth, x, y, size * (.83 if workshop else .85))
             y += size * .06
         distance = hypot(x - WIDTH / 2, y - (BOARD_BOTTOM + BOARD_TOP) / 2) / size
-        focus = scenery_focus * smooth((4 - distance) / 2.5)
+        focus = scenery_focus * smooth((5.1 - distance) / 3.3)
         gust = view.device_reactions.gust(pos, now)
         asset = sprites.get(sprite, sprite)
         if sprite in BANNER_PROPS:

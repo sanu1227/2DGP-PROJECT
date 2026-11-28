@@ -86,7 +86,9 @@ def exercise(levels, *, skip):
                 assert handoff == sorted(handoff, reverse=True)
                 for step in range(25):
                     sample = first_stop + (last_stop - first_stop) * step / 24
-                    assert isclose(camera.board(sample).cell_size, close_size)
+                    size = camera.board(sample).cell_size
+                    assert isclose(size, close_size)
+                    assert isclose(camera.scenery_focus(size), 1)
                 poses = []
                 for landmark, stop in enumerate(camera.times[1:-1]):
                     now = camera.started + stop
@@ -113,6 +115,8 @@ def exercise(levels, *, skip):
                     assert dist(arrival, departure) < 80
                     if level.id == "stage_01" and landmark == 0:
                         assert prop_focus["tool_rack", (4, 2.41)] > .95
+                    if level.id == "stage_01" and landmark == 1:
+                        assert prop_focus["anvil", (5, 5.59)] > .95
                     if level.id == "stage_08" and landmark == 1:
                         assert prop_focus["crypt_banner", (8, 5.41)] > .95
                         assert prop_focus["crypt_banner", (10, 5.41)] > .95
