@@ -19,6 +19,7 @@ from game.magic import mirror_output
 from game.mechanics import mirror_cells
 from game.play_effects import alpha_blend, beam_contacts, trap_motion
 from game.room_atmosphere import BANNER_PROPS
+from game.scenery_motion import MOVING_SCENERY
 from game.scenery import draw_mirror_mounts, draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
 from game.topdown_terrain import (
@@ -535,6 +536,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
                 y += size * .06
             if sprite in BANNER_PROPS:
                 art.draw_banner(asset, x, y, prop_size, *view.room_atmosphere.banner(now, pos, gust, focus=focus))
+            elif render_motion := MOVING_SCENERY.get(sprite):
+                render_motion(art, asset, x, y, prop_size, max(0., now - view.room_atmosphere.began), focus)
             else:
                 art.draw(asset, x, y, prop_size)
             view.room_atmosphere.draw(sprite, x, y, prop_size, now, pos, gust=gust, focus=focus)

@@ -12,7 +12,6 @@ LIGHT_PROPS = frozenset({"lantern", "candle_sconce", "candles", "brazier", "crys
 BANNER_PROPS = frozenset({"treasure_banner", "crypt_banner", "archive_banner"})
 REFLECTIVE_PROPS = {
     "forge_hammer_crate": (-.11, .14, .49, (222, 207, 170)),
-    "prison_shackles": (0, -.13, .82, (195, 174, 140)),
     "treasury_regalia": (-.16, .17, .40, (221, 227, 212)),
     "palace_dragon_bust": (.08, -.15, .46, (235, 144, 92)),
 }
@@ -49,6 +48,13 @@ class RoomAtmosphere:
                 dx, dy, sweep, color = REFLECTIVE_PROPS[kind]
                 self.metal_sweep(x + dx * size, y + dy * size, size * sweep, (age * .78 + phase) % 1,
                                  color, focus)
+                if kind == "forge_hammer_crate":
+                    self.drifting_dust(x, y + size * .08, size, age, phase, (218, 183, 131), focus)
+                elif kind == "treasury_regalia":
+                    self.silk_sheen(x, y, size, (age * .67 + phase) % 1, focus)
+                elif kind == "palace_dragon_bust":
+                    self.drifting_dust(x + size * .06, y - size * .19, size * .65, age, phase,
+                                       (231, 118, 66), focus)
             elif kind == "anvil":
                 self.metal_sweep(x, y + size * .23, size, (age * .82 + phase) % 1,
                                  (233, 215, 162), focus)
@@ -56,22 +62,21 @@ class RoomAtmosphere:
                 self.steam(x, y + size * .05, size * (.90 + .38 * focus), (age * .51 + phase) % 1,
                            color=(181, 190, 213), focus=focus)
             elif kind == "crypt_urn":
-                self.steam(x, y + size * .32, size * (.55 + .20 * focus), (age * .54 + phase) % 1,
+                self.steam(x, y + size * .22, size * (.55 + .24 * focus), (age * .54 + phase) % 1,
                            color=(167, 176, 216), focus=focus)
             elif kind == "books" and self.stage == "stage_03":
                 self.turn_pages(x, y, size, age, phase, focus)
             elif kind == "archive_lectern":
-                self.turn_pages(x + size * .13, y + size * .03, size * .71, age, phase, focus)
+                self.turn_pages(x + size * .14, y + size * .02, size * .84, age, phase, focus)
             elif kind == "water_barrel":
                 t = (age * .79 + phase) % 1
                 self.barrel_ripple(x, y + size * .22, size, t, focus)
                 if focus:
                     self.barrel_ripple(x, y + size * .22, size, (t + .49) % 1, focus * .58, opacity=focus)
             elif kind == "sewer_filter":
-                t = (age * .95 + phase) % 1
-                self.barrel_ripple(x, y + size * .055, size * 1.25, t, focus)
+                self.water_through_grate(x, y, size, age, phase, focus)
             elif kind == "relay_flywheel":
-                angle = age * 4.1 + phase
+                angle = age * 1.85 + phase
                 wave = (.5 + .5 * sin(angle + .8)) * (.46 + .54 * focus)
                 self.glint(x + size * .23 * cos(angle), y + size * (.17 * sin(angle) - .09),
                            size * (.04 + .057 * wave), (225, 197, 132), round(231 * wave))
@@ -123,6 +128,34 @@ class RoomAtmosphere:
         self.glint(px, y, radius, color, round((162 + 82 * focus) * light))
         p.draw_line(px - radius * 1.5, y - size * .045, px + radius * .8, y,
                     *color, round((92 + 92 * focus) * light))
+
+    @staticmethod
+    def drifting_dust(x, y, size, age, phase, color, focus):
+        for i in range(4):
+            t = (age * .68 + phase + i / 4) % 1
+            px = x + size * (.32 * sin(t * 4 + i) + t * .18)
+            py = y + size * (.06 + t * (.36 + .17 * focus))
+            radius = max(1, round(size * (.014 + .013 * focus)))
+            p.draw_circle(px, py, radius, *color, round((108 + 74 * focus) * sin(pi * t)), filled=True)
+
+    @staticmethod
+    def silk_sheen(x, y, size, progress, focus):
+        px = x + size * (.08 + .23 * progress)
+        py = y - size * (.06 + .12 * progress)
+        fade = sin(pi * progress)
+        for offset in (0., .05):
+            p.draw_line(px - size * .053, py + size * offset, px + size * .072, py + size * (offset - .025),
+                        220, 186, 123, round((107 + 101 * focus) * fade))
+
+    @staticmethod
+    def water_through_grate(x, y, size, age, phase, focus):
+        for i, column in enumerate((-.30, -.20, -.10, .01, .11, .21, .31)):
+            t = (age * 1.16 + phase + i * .16) % 1
+            px = x + size * (column + .032 * (t - .5))
+            py = y + size * (.12 - t * .09)
+            length = size * (.018 + .015 * focus)
+            p.draw_line(px - length, py, px + length, py - size * .012,
+                        131, 205, 211, round((142 + 94 * focus) * sin(pi * t)))
 
     @staticmethod
     def turn_pages(x, y, size, age, phase, focus):
