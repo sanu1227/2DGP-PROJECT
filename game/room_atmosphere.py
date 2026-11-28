@@ -11,9 +11,22 @@ from game.topdown_terrain import radial_layer
 MOUNTED_FLAMES = {
     "forge_oil_burner": (0., -.03, .36),
     "palace_horn_torch": (0., .13, .48),
+    "forge_ash_crucible": (0., .07, .34),
+    "crypt_alabaster_lamp": (0., -.02, .35),
+    "prison_guard_lamp": (0., -.08, .31),
+    "treasury_pearl_lamp": (0., .03, .32),
+    "palace_obsidian_lamp": (0., .07, .44),
 }
 LIGHT_PROPS = MOUNTED_FLAMES.keys() | {"lantern", "candle_sconce", "candles", "brazier", "crystal_sconce"}
-BANNER_PROPS = frozenset({"treasure_banner", "crypt_banner", "archive_banner"})
+BANNER_PROPS = {
+    "treasure_banner": 1., "crypt_banner": 1., "archive_banner": 1.,
+    "forge_leather_apron": .28, "treasury_medal_rack": .25, "palace_silk_swag": .22,
+}
+GLASS_GLOWS = {
+    "forge_amber_signal": (-.03, -.27, .15, (249, 178, 84)),
+    "archive_star_prism": (-.055, -.19, .14, (196, 176, 246)),
+    "relay_glass_coil": (0., .00, .16, (155, 215, 230)),
+}
 REFLECTIVE_PROPS = {
     "forge_hammer_crate": (-.11, .14, .49, (222, 207, 170)),
     "treasury_regalia": (-.16, .17, .40, (221, 227, 212)),
@@ -24,19 +37,29 @@ REFLECTIVE_PROPS = {
     "treasury_balance": (0., .12, .62, (239, 191, 104)),
     "treasury_crown_display": (0., .06, .58, (248, 205, 118)),
     "palace_regal_plaque": (0., .09, .57, (225, 163, 94)),
+    "crypt_bone_reliquary": (0., .01, .64, (184, 208, 211)),
+    "archive_seal_collection": (0., .05, .65, (224, 161, 108)),
+    "prison_ration_dipper": (.02, -.14, .48, (204, 204, 185)),
+    "sewer_sample_rack": (0., .04, .66, (168, 208, 189)),
+    "relay_pressure_gauge": (0., .11, .42, (207, 221, 221)),
+    "treasury_silver_helm": (.03, .10, .54, (222, 229, 229)),
+    "palace_fanfare_horn": (.04, .10, .64, (247, 197, 120)),
 }
 PAPER_PROPS = {
     "archive_scroll_case": (.01, -.17, .54),
     "prison_notice_board": (.05, -.20, .44),
+    "archive_document_basket": (0., -.02, .50),
 }
 VAPOR_PROPS = {
     "crypt_censer": (-.12, -.19, .54, (175, 164, 180)),
     "relay_heat_sink": (0., .27, .43, (181, 209, 214)),
+    "prison_speaking_grille": (0., .04, .40, (127, 145, 148)),
 }
-SCENERY_PROPS = LIGHT_PROPS | REFLECTIVE_PROPS.keys() | PAPER_PROPS.keys() | VAPOR_PROPS.keys() | {
+SCENERY_PROPS = LIGHT_PROPS | GLASS_GLOWS.keys() | REFLECTIVE_PROPS.keys() | PAPER_PROPS.keys() | VAPOR_PROPS.keys() | {
     "anvil", "sarcophagus", "books", "tool_rack", "crest", "air_vent", "wall_pipes", "elbow_pipe", "treasure",
     "water_barrel", "crypt_urn", "archive_lectern", "sewer_filter", "relay_flywheel",
     "archive_armillary", "sewer_frog_spout", "sewer_reservoir",
+    "crypt_mourning_wreath", "sewer_stone_runnel", "sewer_boot_scraper", "relay_oil_tray",
 }
 RIPPLE_LOOP = tuple((cos(i * pi / 6), sin(i * pi / 6)) for i in range(13))
 _PAGE_TRIANGLES = (c_int * 6)(0, 1, 2, 0, 2, 3)
@@ -67,6 +90,12 @@ class RoomAtmosphere:
                            age, phase, rare, gust, focus)
             elif kind in LIGHT_PROPS:
                 self.light(kind, x, y, size, age, phase, rare, gust, focus)
+            elif kind in GLASS_GLOWS:
+                dx, dy, radius, color = GLASS_GLOWS[kind]
+                pulse = .73 + .20 * sin(age * 5.2 + phase) + .07 * sin(age * 9.1 + phase)
+                extent = size * radius
+                radial_layer(x + dx * size, y + dy * size, extent, extent * .88,
+                             color, round((105 + 63 * focus) * pulse))
             elif kind in PAPER_PROPS:
                 dx, dy, width = PAPER_PROPS[kind]
                 self.turn_pages(x + dx * size, y + dy * size, size * width, age, phase, focus)
@@ -81,6 +110,15 @@ class RoomAtmosphere:
                            size * (.028 + .048 * wave), (174, 221, 246), round(205 * wave))
             elif kind == "sewer_frog_spout":
                 self.pipe_water(x, y - size * .07, size * .52, age, phase, focus)
+            elif kind == "sewer_stone_runnel":
+                self.pipe_water(x, y - size * .04, size * .46, age, phase, focus)
+            elif kind == "sewer_boot_scraper":
+                self.barrel_ripple(x, y - size * .12, size * .60, (age * .65 + phase) % 1, focus, opacity=.67)
+            elif kind == "relay_oil_tray":
+                progress = (age * .77 + phase) % 1
+                self.barrel_ripple(x, y, size * .69, progress, focus, opacity=.58, color=(188, 149, 91))
+            elif kind == "crypt_mourning_wreath":
+                self.drifting_dust(x, y - size * .25, size * .58, age, phase, (194, 181, 154), focus)
             elif kind == "sewer_reservoir":
                 for i in range(3):
                     t = (age * .72 + phase + i / 3) % 1
@@ -249,13 +287,13 @@ class RoomAtmosphere:
         p.draw_line(x, y - radius, x, y + radius, *color, opacity)
 
     @staticmethod
-    def barrel_ripple(x, y, size, progress, focus, *, opacity=1.):
+    def barrel_ripple(x, y, size, progress, focus, *, opacity=1., color=(147, 208, 224)):
         radius = size * (.04 + .18 * progress)
         points = (p.SDL_FPoint * len(RIPPLE_LOOP))(*(
             p.SDL_FPoint(x + dx * radius, p.canvas_height - y - dy * radius * .52)
             for dx, dy in RIPPLE_LOOP
         ))
-        p.SDL_SetRenderDrawColor(p.renderer, 147, 208, 224, round((150 + 101 * focus) * opacity * sin(pi * progress)))
+        p.SDL_SetRenderDrawColor(p.renderer, *color, round((150 + 101 * focus) * opacity * sin(pi * progress)))
         p.SDL_RenderDrawLinesF(p.renderer, points, len(points))
 
     def pipe_water(self, x, y, size, age, phase, focus):

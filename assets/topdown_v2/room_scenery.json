@@ -1,7 +1,8 @@
 {
   "atlases": {
     "room_scenery": "atlases/room_scenery.png",
-    "room_scenery_varied": "atlases/room_scenery_varied.png"
+    "room_scenery_varied": "atlases/room_scenery_varied.png",
+    "room_scenery_fixtures": "atlases/room_scenery_fixtures.png"
   },
   "sprites": {
     "forge_hammer_crate": [
@@ -171,6 +172,174 @@
       676,
       133,
       206
+    ],
+    "forge_leather_apron": [
+      "room_scenery_fixtures",
+      39,
+      2,
+      114,
+      172
+    ],
+    "forge_amber_signal": [
+      "room_scenery_fixtures",
+      237,
+      2,
+      101,
+      172
+    ],
+    "forge_ash_crucible": [
+      "room_scenery_fixtures",
+      414,
+      2,
+      132,
+      172
+    ],
+    "crypt_bone_reliquary": [
+      "room_scenery_fixtures",
+      596,
+      2,
+      151,
+      172
+    ],
+    "crypt_mourning_wreath": [
+      "room_scenery_fixtures",
+      804,
+      2,
+      119,
+      172
+    ],
+    "crypt_alabaster_lamp": [
+      "room_scenery_fixtures",
+      990,
+      2,
+      132,
+      172
+    ],
+    "archive_star_prism": [
+      "room_scenery_fixtures",
+      48,
+      194,
+      96,
+      172
+    ],
+    "archive_seal_collection": [
+      "room_scenery_fixtures",
+      208,
+      194,
+      160,
+      172
+    ],
+    "archive_document_basket": [
+      "room_scenery_fixtures",
+      396,
+      194,
+      168,
+      172
+    ],
+    "prison_speaking_grille": [
+      "room_scenery_fixtures",
+      586,
+      208,
+      172,
+      143
+    ],
+    "prison_ration_dipper": [
+      "room_scenery_fixtures",
+      795,
+      194,
+      138,
+      172
+    ],
+    "prison_guard_lamp": [
+      "room_scenery_fixtures",
+      1002,
+      194,
+      107,
+      172
+    ],
+    "sewer_sample_rack": [
+      "room_scenery_fixtures",
+      10,
+      413,
+      172,
+      118
+    ],
+    "sewer_stone_runnel": [
+      "room_scenery_fixtures",
+      202,
+      392,
+      172,
+      159
+    ],
+    "sewer_boot_scraper": [
+      "room_scenery_fixtures",
+      394,
+      429,
+      172,
+      85
+    ],
+    "relay_pressure_gauge": [
+      "room_scenery_fixtures",
+      616,
+      386,
+      112,
+      172
+    ],
+    "relay_glass_coil": [
+      "room_scenery_fixtures",
+      778,
+      408,
+      172,
+      128
+    ],
+    "relay_oil_tray": [
+      "room_scenery_fixtures",
+      970,
+      432,
+      172,
+      80
+    ],
+    "treasury_medal_rack": [
+      "room_scenery_fixtures",
+      10,
+      606,
+      172,
+      116
+    ],
+    "treasury_silver_helm": [
+      "room_scenery_fixtures",
+      225,
+      578,
+      125,
+      172
+    ],
+    "treasury_pearl_lamp": [
+      "room_scenery_fixtures",
+      420,
+      578,
+      119,
+      172
+    ],
+    "palace_silk_swag": [
+      "room_scenery_fixtures",
+      586,
+      631,
+      172,
+      65
+    ],
+    "palace_fanfare_horn": [
+      "room_scenery_fixtures",
+      790,
+      578,
+      148,
+      172
+    ],
+    "palace_obsidian_lamp": [
+      "room_scenery_fixtures",
+      992,
+      578,
+      128,
+      172
     ]
   }
 }

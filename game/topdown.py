@@ -79,11 +79,19 @@ PROP_LIGHTS = {
     "crypt_censer": (1.40, 1.18, (223, 139, 93), 50, .13),
     "archive_armillary": (2.05, 1.76, (133, 195, 245), 109, .17),
     "palace_horn_torch": (2.44, 2.08, (252, 131, 75), 139, .24),
+    "forge_amber_signal": (2.34, 2.02, (249, 174, 90), 125, .19),
+    "forge_ash_crucible": (2.29, 1.97, (249, 153, 76), 126, .23),
+    "crypt_alabaster_lamp": (1.86, 1.58, (245, 177, 113), 108, .23),
+    "archive_star_prism": (2.20, 1.88, (172, 162, 243), 119, .18),
+    "prison_guard_lamp": (2.02, 1.76, (248, 167, 100), 117, .23),
+    "relay_glass_coil": (2.21, 1.90, (126, 197, 224), 113, .19),
+    "treasury_pearl_lamp": (2.31, 1.96, (248, 179, 94), 125, .21),
+    "palace_obsidian_lamp": (2.51, 2.14, (248, 136, 73), 139, .24),
 }
 GROUNDED_PROPS = frozenset({
     "anvil", "books", "sarcophagus", "water_barrel", "hand_pump", "treasure", "brazier",
     "forge_hammer_crate", "crypt_urn", "archive_lectern", "archive_scroll_case",
-    "sewer_filter", "treasury_regalia", "palace_dragon_bust",
+    "archive_document_basket", "sewer_boot_scraper", "sewer_filter", "treasury_regalia", "palace_dragon_bust",
 })
 BANNER_ROWS = 9
 _BANNER_INDICES = tuple(index for row in range(BANNER_ROWS) for index in
@@ -541,7 +549,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
                 art.draw(plinth, x, y, size * (.83 if workshop else .85))
                 y += size * .06
             if sprite in BANNER_PROPS:
-                art.draw_banner(asset, x, y, prop_size, *view.room_atmosphere.banner(now, pos, gust, focus=focus))
+                phase, strength = view.room_atmosphere.banner(now, pos, gust, focus=focus)
+                art.draw_banner(asset, x, y, prop_size, phase, strength * BANNER_PROPS[sprite])
             elif render_motion := MOVING_SCENERY.get(sprite):
                 render_motion(art, asset, x, y, prop_size, max(0., now - view.room_atmosphere.began), focus)
             else:
