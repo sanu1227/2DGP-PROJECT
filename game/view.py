@@ -12,7 +12,7 @@ import pico2d.pico2d as p
 from game.model import DIRECTIONS, INTERACTION_HELP, PUSH_ACTIONS, Game
 from game.navigation import TopDownBoard, find_path
 from game.room_sections import RoomCamera, explored_room, room_section
-from game.inspection_controls import RoomLook
+from game.inspection_controls import CONDUIT_RIM_SECONDS, RoomLook
 from game.inspection_view import (
     LOOK_ENTER, RETURN_BUTTON, TURN_BUTTONS,
     InspectionBackdrop, draw_button as draw_inspection_button, draw_conduit_marks,
@@ -243,6 +243,8 @@ class View:
         self.receiver_feedback.reset()
         self.bump_at = None
         self.exit_landed_at = None
+        self.conduit_glow = None
+        self.pending_conduit_mark = None
         self.practice_key_motions = {}
         self.practice_bone_fall = None
         self.mirror_game = None
@@ -1263,6 +1265,14 @@ class View:
     def draw_circuits(self, game, board, *, visible=None):
         draw_conduit_marks(game, board, visible=visible)
         self.circuit_feedback.draw(game, board, self.field_art, self.now(), visible=visible)
+        if self.conduit_glow:
+            wall, began = self.conduit_glow
+            phase = (self.now() - began) / .48
+            if phase >= 1:
+                self.conduit_glow = None
+            elif visible is None or wall in visible:
+                x, y = board.screen(wall)
+                ring(x, y, board.cell_size * (.17 + .38 * smooth(phase)), GOLD, 220 * (1 - phase))
 
     def blueprint_conditions(self, game):
         level, wires = game.level, game.state.wires
@@ -1545,6 +1555,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
         def leave_inspection(*, play_sound=True):
             nonlocal inspection_look
             view.facing = inspection_look.direction
+            if inspection_look.conduit_marked_at is not None:
+                wall = game.level.conduit_ports[game.state.player]
+                view.conduit_glow = (wall, view.now())
             inspection_look = None
             if play_sound:
                 view.audio.play_ui("ui_back")
@@ -1571,7 +1584,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                 view.animate_devices(game, previous)
                 view.audio.play_ui("ui_confirm")
                 if target.action == "conduit" and game.level.id == "stage_01":
-                    leave_inspection(play_sound=False)
+                    inspection_look.conduit_marked_at = view.now()
+                    view.pending_conduit_mark = target.cell
                     return True
             return False
 
@@ -1610,12 +1624,20 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                     and view.now() >= trap_work.completed_at + TRAP_RETURN_SECONDS):
                 leave_trap_work(play_sound=False)
                 screen_changed = True
+            if (inspection_look is not None and inspection_look.conduit_marked_at is not None
+                    and view.now() >= inspection_look.conduit_marked_at + CONDUIT_RIM_SECONDS):
+                leave_inspection(play_sound=False)
             events = p.get_events()
             if inspection_look is not None:
                 inspection_look.advance(view.now())
             if trap_work is not None and trap_work.advance(view.now()):
                 confirm_trap_work()
             for event in events:
+                if (not screen_changed and inspection_look is not None
+                        and inspection_look.conduit_marked_at is not None
+                        and event.type == p.SDL_KEYDOWN and event.key in play_keys
+                        and event.key not in (p.SDLK_e, p.SDLK_SPACE)):
+                    leave_inspection(play_sound=False)
                 if event.type == p.SDL_QUIT:
                     running = False
                     break
@@ -1777,7 +1799,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                         if RETURN_BUTTON.contains(point):
                             leave_inspection()
                             screen_changed = True
-                        else:
+                        elif inspection_look.conduit_marked_at is None:
                             for button, step in TURN_BUTTONS:
                                 if button.contains(point):
                                     inspection_look.turn(step, view.now())

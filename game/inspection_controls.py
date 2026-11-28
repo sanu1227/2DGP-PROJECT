@@ -7,6 +7,7 @@ from game.worker_animation import smooth
 
 HEADINGS = {"up": 0.0, "right": pi / 2, "down": pi, "left": -pi / 2}
 ROOM_TURN_SECONDS = .36
+CONDUIT_RIM_SECONDS = .32
 
 
 def angle_delta(target, current):
@@ -27,6 +28,7 @@ class RoomLook:
         self.queued_turns = deque()
         self.pointer = None
         self.pending_confirm = False
+        self.conduit_marked_at = None
 
     @property
     def direction(self):

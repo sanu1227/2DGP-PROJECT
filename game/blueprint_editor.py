@@ -92,6 +92,8 @@ class BlueprintEditor:
             self.visible = explored.floor | explored.walls
         self.terminals = level.paint_plates | level.paint_gates
         self.conduits = game.known_conduits
+        self.marked_conduit = None
+        self.mark_began = None
         self.walls = game.wire_walls
         self.active_traps = level.traps if game.state.active else frozenset()
         self.wires = game.state.wires
@@ -488,6 +490,22 @@ class BlueprintEditor:
     def draw_editor(self, view, game):
         box((0, 0, WIDTH - 1, HEIGHT - 1), (13, 22, 25))
         self.draw_paper(view, game.level)
+        if view.pending_conduit_mark in self.conduits:
+            self.marked_conduit = view.pending_conduit_mark
+            view.pending_conduit_mark = None
+            self.mark_began = perf_counter()
+        if self.marked_conduit is not None:
+            age = perf_counter() - self.mark_began
+            if age < 1.1:
+                x, y = self.paper.screen(self.marked_conduit)
+                span = self.paper.cell_size * .29
+                end = x - span + 2 * span * smooth(age / .36)
+                with alpha_blend():
+                    strength = round(255 * min(1, (1.1 - age) / .35))
+                    draw_ink(((x - span, y - span), (end, y - span + .08 * (end - x + span))),
+                             (*GOLD, strength), 2)
+            else:
+                self.marked_conduit = None
         view.text(42, 906, "마력 도면", 48, INK)
         view.text(320, 902, game.level.title + ("  (초안)" if self.draft(game) else ""), 22, MUTED)
         self.draw_tools(view)

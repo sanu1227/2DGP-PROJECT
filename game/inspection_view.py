@@ -11,6 +11,7 @@ import pico2d.pico2d as p
 from game.front_end import Button, bevel
 from game.gate_art import gate_art, gate_axis, gate_jambs, stone_gate_leaves, uses_stone_gateways
 from game.layout import HEIGHT, WIDTH
+from game.inspection_controls import CONDUIT_RIM_SECONDS
 from game.levels import DIRECTIONS
 from game.magic import mirror_output
 from game.model import ITEM_NAMES
@@ -670,6 +671,25 @@ def room_inspection_target(game, look):
 def draw_room_view(view, game, look):
     camera = room_camera(game, look)
     view.inspection_backdrop.draw(camera, view, game, roaming=True)
+    if look.conduit_marked_at is not None:
+        elapsed = max(0, view.now() - look.conduit_marked_at)
+        progress = min(1, elapsed / CONDUIT_RIM_SECONDS)
+        x, y = game.state.player
+        dx, dy = DIRECTIONS[look.direction]
+        last = None
+        for step in range(33):
+            angle = tau * step / 32
+            point = camera.space((x + .34 * dx - .116 * dy * cos(angle),
+                                  y + .34 * dy + .116 * dx * cos(angle), 1.10 + .116 * sin(angle)))
+            if point[2] < NEAR:
+                break
+            pixel = camera.screen(point)
+            if last:
+                p.draw_line(*last, *pixel, *BRASS_RIM)
+            if step >= progress * 32:
+                p.draw_circle(*pixel, 5, 255, 233, 157, filled=True)
+                break
+            last = pixel
     if target := room_inspection_target(game, look):
         width = view.text_width(target.hint, 18) + 34
         left = (WIDTH - width) / 2
