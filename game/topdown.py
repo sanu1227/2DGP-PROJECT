@@ -21,7 +21,9 @@ from game.play_effects import alpha_blend, beam_contacts, trap_motion
 from game.room_atmosphere import BANNER_PROPS
 from game.scenery import draw_mirror_mounts, draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
-from game.topdown_terrain import Light, TourTerrain, doorway_shadow, draw_room_reveals, draw_shadows, draw_terrain, materials_for
+from game.topdown_terrain import (
+    Light, TourTerrain, doorway_shadow, draw_room_reveals, draw_shadows, draw_terrain, materials_for, radial_layer,
+)
 from game.worker_animation import blueprint_pose, smooth
 from game.worker_view import ECHO_COLOR, draw_echo_trail, draw_echo_turn, draw_skeleton_worker, pressed_worker_seals
 
@@ -69,6 +71,7 @@ PROP_LIGHTS = {
     "brazier": (2.56, 2.20, (253, 128, 73), 143, .27),
     "crystal_sconce": (2.26, 1.92, (115, 192, 247), 120, .20),
 }
+GROUNDED_PROPS = frozenset({"anvil", "books", "sarcophagus", "water_barrel", "hand_pump", "treasure", "brazier"})
 BANNER_ROWS = 9
 _BANNER_INDICES = tuple(index for row in range(BANNER_ROWS) for index in
                         (2 * row, 2 * row + 1, 2 * row + 2, 2 * row + 1, 2 * row + 3, 2 * row + 2))
@@ -298,7 +301,7 @@ def draw_mirror(sx, sy, size, rotation, *, span=.41, opacity=1):
 
 
 def room_props(scene, *, visible_floor=None):
-    """실내 쪽 벽면을 기준으로 소품과 조명, 벽감의 위치를 맞춘다."""
+    """소품과 조명은 벽면과 바닥 가장자리에 두고, 벽감은 석벽에만 만든다."""
     props, lights, recesses = [], [], {}
     if scene is None:
         return props, lights, recesses
@@ -312,10 +315,20 @@ def room_props(scene, *, visible_floor=None):
             sprite = DECOR[key.rsplit("_", 1)[0] if mounted else key]
             if not mounted:
                 recesses[(x, y)] = (dx, dy)
-            offset = .41 if mounted else .05
+            offset = entry.get("offset", .41) if mounted else .05
             props.append((sprite, (x + dx * offset, y + dy * offset), entry.get("scale", .38)))
             if sprite in PROP_LIGHTS:
                 lights.append(Light((x + dx * .73, y + dy * .73), *PROP_LIGHTS[sprite]))
+    for entry in scene.get("floor_decorations", ()):
+        x, y = entry["cell"]
+        if visible_floor is not None and (x, y) not in visible_floor:
+            continue
+        dx, dy = DIRECTIONS[entry["facing"]]
+        sprite = DECOR[entry["sprite"]]
+        position = x + dx * .32, y + dy * .32
+        props.append((sprite, position, entry["scale"]))
+        if sprite in PROP_LIGHTS:
+            lights.append(Light(position, *PROP_LIGHTS[sprite]))
     return props, lights, recesses
 
 
@@ -502,6 +515,9 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         gust = view.device_reactions.gust(pos, now)
         asset = sprites.get(sprite, sprite)
         with clip_scenery(x, y, margin, protected):
+            if sprite in GROUNDED_PROPS:
+                radial_layer(x + prop_size * .035, y - prop_size * .29,
+                             prop_size * .47, prop_size * .17, (15, 12, 16), 97)
             if sprite == "throne":
                 view.room_atmosphere.throne_shadow(x, y, prop_size, now)
             plinth = {"anvil": "workshop_plinth", "throne": "room_08_plinth"}.get(sprite)

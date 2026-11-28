@@ -132,8 +132,8 @@ def exercise(levels, *, skip):
                         assert prop_focus["candle_sconce", (3, 10.59)] > .95
                         assert board.screen((3, 10.59))[1] > 170
                     if level.id == "stage_08" and landmark == 1:
-                        assert prop_focus["crypt_banner", (8, 5.41)] > .95
-                        assert prop_focus["crypt_banner", (10, 5.41)] > .95
+                        assert prop_focus["crypt_banner", (8, 4.59)] > .95
+                        assert prop_focus["crypt_banner", (10, 4.59)] > .95
                 assert all(dist(first, second) > 90 for first, second in zip(poses, poses[1:]))
             opacities.clear()
             if camera.section and (not skip or index % 2 and level.id != "stage_08"):
