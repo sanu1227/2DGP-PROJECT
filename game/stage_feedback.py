@@ -103,8 +103,6 @@ class StageFeedback:
                 p.draw_line(x - span, ornament_y + offset, x + span, ornament_y + offset, *GOLD, alpha)
         view.centered(x, y - 2, title, size, (8, 11, 13, alpha))
         view.centered(x, y, title, size, (*INK, alpha))
-        if view.entry_camera:
-            view.centered(x, 56, "WASD / 방향키로 바로 이동", 16, (*MUTED, alpha))
 
     def draw_result(self, view, game, index, total, elapsed):
         fade_to_black(.64)

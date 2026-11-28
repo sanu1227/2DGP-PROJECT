@@ -10,7 +10,7 @@ import pico2d.pico2d as p
 from game import topdown, view
 from game.blueprint_rooms import blueprint_rooms
 from game.entry_camera import EntryFog, FOG_SECONDS, SKIP_FOG_SECONDS
-from game.layout import HEIGHT, WIDTH
+from game.layout import BOARD_BOTTOM, HEIGHT, WIDTH
 from game.levels import DIRECTIONS, load_levels
 from game.room_atmosphere import RoomAtmosphere
 from tests.smoke_play_menu import pixels
@@ -20,6 +20,7 @@ def exercise(levels, *, skip):
     now = 10.
     game = display = None
     draw = view.View.draw
+    draw_text = view.View.centered
     get_events = p.get_events
     draw_fog = EntryFog.draw
     draw_prop = RoomAtmosphere.draw
@@ -29,6 +30,11 @@ def exercise(levels, *, skip):
     def check_prop(atmosphere, kind, x, y, size, time, cell, *, gust=0, focus=0):
         prop_focus[kind, cell] = focus
         draw_prop(atmosphere, kind, x, y, size, time, cell, gust=gust, focus=focus)
+
+    def check_text(display, x, y, value, *style, **options):
+        if display.entry_camera:
+            assert y >= BOARD_BOTTOM, value
+        draw_text(display, x, y, value, *style, **options)
 
     def check_fog(layer, opacity, draw_explored):
         opacities.append(opacity)
@@ -141,6 +147,7 @@ def exercise(levels, *, skip):
                 assert display.entry_camera is None and game.state.player == start
                 assert terrain.call_args.kwargs["section"] == display.work_section(game)
                 assert game.visited_cells == visited
+                assert prop_focus and min(prop_focus.values()) >= .65
                 final = camera.board(camera.duration)
                 gameplay = display.play_projection(game)
                 assert (final.origin, final.cell_size) == (gameplay.origin, gameplay.cell_size)
@@ -159,7 +166,7 @@ def exercise(levels, *, skip):
             assert display.entry_camera is None and game.state.moves == 1
             assert game.state.player == dest
             assert terrain.call_args.kwargs["section"] == display.work_section(game)
-            assert not any(prop_focus.values())
+            assert prop_focus and min(prop_focus.values()) >= .65
             if camera.section:
                 remaining = display.skip_fog_until - display.now()
                 assert 0 < remaining <= SKIP_FOG_SECONDS + 1e-8
@@ -196,6 +203,7 @@ def exercise(levels, *, skip):
     with ExitStack() as stack:
         stack.enter_context(patch.object(EntryFog, "draw", check_fog))
         stack.enter_context(patch.object(RoomAtmosphere, "draw", check_prop))
+        stack.enter_context(patch.object(view.View, "centered", check_text))
         terrain = stack.enter_context(patch.object(topdown, "draw_terrain", wraps=topdown.draw_terrain))
         stack.enter_context(patch.object(p, "get_events", events))
         stack.enter_context(patch.object(view.View, "draw", observe))

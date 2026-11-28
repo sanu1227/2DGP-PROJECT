@@ -1,8 +1,9 @@
 """탑다운 격자에 퍼즐 상태와 전용 스프라이트를 표시한다."""
 
-from ctypes import c_int
+from contextlib import contextmanager
+from ctypes import byref, c_int
 import json
-from math import ceil, cos, hypot, pi, sin
+from math import ceil, cos, floor, hypot, pi, sin
 from pathlib import Path
 
 import pico2d.pico2d as p
@@ -318,6 +319,49 @@ def room_props(scene, *, visible_floor=None):
     return props, lights, recesses
 
 
+@contextmanager
+def clip_scenery(x, y, reach, protected):
+    """장식이 장치 쪽으로 뻗는 부분만 장치 타일의 가장자리에서 자른다."""
+    left, right = x - reach, x + reach
+    bottom, top = y - reach, y + reach
+    clipped = False
+    for px, py, radius in protected:
+        dx, dy = x - px, y - py
+        if abs(dx) >= reach + radius or abs(dy) >= reach + radius:
+            continue
+        clipped = True
+        if abs(dx) <= radius and abs(dy) <= radius:
+            right, top = left, bottom
+            break
+        if abs(dx) >= abs(dy):
+            if dx < 0:
+                right = min(right, px - radius)
+            else:
+                left = max(left, px + radius)
+        elif dy < 0:
+            top = min(top, py - radius)
+        else:
+            bottom = max(bottom, py + radius)
+    if not clipped:
+        yield
+        return
+
+    sx, sy = ceil(left), ceil(HEIGHT - top)
+    rect = p.SDL_Rect(sx, sy, max(0, floor(right) - sx), max(0, floor(HEIGHT - bottom) - sy))
+    previous = p.SDL_Rect()
+    enabled = p.SDL_RenderIsClipEnabled(p.renderer)
+    if enabled:
+        p.SDL_RenderGetClipRect(p.renderer, byref(previous))
+        intersection = p.SDL_Rect()
+        p.SDL_IntersectRect(byref(rect), byref(previous), byref(intersection))
+        rect = intersection
+    p.SDL_RenderSetClipRect(p.renderer, byref(rect))
+    try:
+        yield
+    finally:
+        p.SDL_RenderSetClipRect(p.renderer, byref(previous) if enabled else None)
+
+
 def room_lights(level, lights, powered, exit_ready):
     lights.extend(Light(pos, 1.25, 1.12, (178, 94, 240), 60) for pos in level.sources)
     lights.extend(Light(pos, 1.48, 1.30, (192, 125, 250), 104) for pos in sorted(powered))
@@ -440,27 +484,35 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     raised = [mirror_positions.get(pos, pos) for pos, (sprite, _, _) in entries.items() if sprite in RAISED_DEVICES]
     draw_shadows(board, player, [*raised, *items, *(pos for pos, _ in rubble.values())])
 
+    playing = blueprint_gesture is None and (not preview or view.skip_fog_until is not None)
+    protected = []
+    if playing:
+        protected = [(*board.screen(mirror_positions.get(pos, pos)), size * (.53 if pos in level.gates else .44))
+                     for pos in entries.keys() | items.keys()]
+        protected.extend((*board.screen(pos), size * .42) for pos, _ in rubble.values())
+
     for sprite, pos, scale in props:
         x, y = board.screen(pos)
         prop_size = size * scale
         margin = prop_size * 1.65
         if not (-margin <= x <= WIDTH + margin and -margin <= y <= HEIGHT + margin):
             continue
-        if sprite == "throne":
-            view.room_atmosphere.throne_shadow(x, y, prop_size, now)
-        plinth = {"anvil": "workshop_plinth", "throne": "room_08_plinth"}.get(sprite)
-        if plinth:
-            art.draw(plinth, x, y, size * (.83 if workshop else .85))
-            y += size * .06
         distance = hypot(x - WIDTH / 2, y - (BOARD_BOTTOM + BOARD_TOP) / 2) / size
-        focus = scenery_focus * smooth((5.1 - distance) / 3.3)
+        focus = .68 if playing else scenery_focus * smooth((5.1 - distance) / 3.3)
         gust = view.device_reactions.gust(pos, now)
         asset = sprites.get(sprite, sprite)
-        if sprite in BANNER_PROPS:
-            art.draw_banner(asset, x, y, prop_size, *view.room_atmosphere.banner(now, pos, gust, focus=focus))
-        else:
-            art.draw(asset, x, y, prop_size)
-        view.room_atmosphere.draw(sprite, x, y, prop_size, now, pos, gust=gust, focus=focus)
+        with clip_scenery(x, y, margin, protected):
+            if sprite == "throne":
+                view.room_atmosphere.throne_shadow(x, y, prop_size, now)
+            plinth = {"anvil": "workshop_plinth", "throne": "room_08_plinth"}.get(sprite)
+            if plinth:
+                art.draw(plinth, x, y, size * (.83 if workshop else .85))
+                y += size * .06
+            if sprite in BANNER_PROPS:
+                art.draw_banner(asset, x, y, prop_size, *view.room_atmosphere.banner(now, pos, gust, focus=focus))
+            else:
+                art.draw(asset, x, y, prop_size)
+            view.room_atmosphere.draw(sprite, x, y, prop_size, now, pos, gust=gust, focus=focus)
 
     visible = section.floor if section else None
     view.room_debris.draw(board, now, visible=visible)
