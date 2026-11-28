@@ -8,16 +8,35 @@ import pico2d.pico2d as p
 from game.play_effects import alpha_blend
 from game.topdown_terrain import radial_layer
 
-LIGHT_PROPS = frozenset({"lantern", "candle_sconce", "candles", "brazier", "crystal_sconce"})
+MOUNTED_FLAMES = {
+    "forge_oil_burner": (0., -.03, .36),
+    "palace_horn_torch": (0., .13, .48),
+}
+LIGHT_PROPS = MOUNTED_FLAMES.keys() | {"lantern", "candle_sconce", "candles", "brazier", "crystal_sconce"}
 BANNER_PROPS = frozenset({"treasure_banner", "crypt_banner", "archive_banner"})
 REFLECTIVE_PROPS = {
     "forge_hammer_crate": (-.11, .14, .49, (222, 207, 170)),
     "treasury_regalia": (-.16, .17, .40, (221, 227, 212)),
     "palace_dragon_bust": (.08, -.15, .46, (235, 144, 92)),
+    "forge_bellows": (0., .17, .48, (218, 178, 129)),
+    "crypt_effigy": (0., .11, .56, (193, 190, 177)),
+    "relay_insulators": (0., .13, .67, (207, 225, 235)),
+    "treasury_balance": (0., .12, .62, (239, 191, 104)),
+    "treasury_crown_display": (0., .06, .58, (248, 205, 118)),
+    "palace_regal_plaque": (0., .09, .57, (225, 163, 94)),
 }
-SCENERY_PROPS = LIGHT_PROPS | REFLECTIVE_PROPS.keys() | {
+PAPER_PROPS = {
+    "archive_scroll_case": (.01, -.17, .54),
+    "prison_notice_board": (.05, -.20, .44),
+}
+VAPOR_PROPS = {
+    "crypt_censer": (-.12, -.19, .54, (175, 164, 180)),
+    "relay_heat_sink": (0., .27, .43, (181, 209, 214)),
+}
+SCENERY_PROPS = LIGHT_PROPS | REFLECTIVE_PROPS.keys() | PAPER_PROPS.keys() | VAPOR_PROPS.keys() | {
     "anvil", "sarcophagus", "books", "tool_rack", "crest", "air_vent", "wall_pipes", "elbow_pipe", "treasure",
     "water_barrel", "crypt_urn", "archive_lectern", "sewer_filter", "relay_flywheel",
+    "archive_armillary", "sewer_frog_spout", "sewer_reservoir",
 }
 RIPPLE_LOOP = tuple((cos(i * pi / 6), sin(i * pi / 6)) for i in range(13))
 _PAGE_TRIANGLES = (c_int * 6)(0, 1, 2, 0, 2, 3)
@@ -42,8 +61,33 @@ class RoomAtmosphere:
         moment = (age + phase) % 4.6
         rare = moment / 1.55
         with alpha_blend():
-            if kind in LIGHT_PROPS:
+            if kind in MOUNTED_FLAMES:
+                dx, dy, flame = MOUNTED_FLAMES[kind]
+                self.light("lantern", x + dx * size, y + dy * size, size * flame / .44,
+                           age, phase, rare, gust, focus)
+            elif kind in LIGHT_PROPS:
                 self.light(kind, x, y, size, age, phase, rare, gust, focus)
+            elif kind in PAPER_PROPS:
+                dx, dy, width = PAPER_PROPS[kind]
+                self.turn_pages(x + dx * size, y + dy * size, size * width, age, phase, focus)
+            elif kind in VAPOR_PROPS:
+                dx, dy, width, color = VAPOR_PROPS[kind]
+                self.steam(x + dx * size, y + dy * size, size * width, (age * .69 + phase) % 1,
+                           color=color, focus=focus)
+            elif kind == "archive_armillary":
+                angle = age * 2.6 + phase
+                wave = .5 + .5 * sin(angle)
+                self.glint(x + size * (.17 * cos(angle) - .05), y + size * (.11 * sin(angle) - .15),
+                           size * (.028 + .048 * wave), (174, 221, 246), round(205 * wave))
+            elif kind == "sewer_frog_spout":
+                self.pipe_water(x, y - size * .07, size * .52, age, phase, focus)
+            elif kind == "sewer_reservoir":
+                for i in range(3):
+                    t = (age * .72 + phase + i / 3) % 1
+                    px = x + size * .26
+                    py = y + size * (.24 * t - .13)
+                    p.draw_circle(px, py, max(1, round(size * .022)), 143, 205, 203,
+                                  round((156 + 60 * focus) * sin(pi * t)), filled=True)
             elif kind in REFLECTIVE_PROPS:
                 dx, dy, sweep, color = REFLECTIVE_PROPS[kind]
                 self.metal_sweep(x + dx * size, y + dy * size, size * sweep, (age * .78 + phase) % 1,

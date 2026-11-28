@@ -75,10 +75,15 @@ PROP_LIGHTS = {
     "lantern": (2.42, 2.05, (248, 164, 80), 132, .24),
     "brazier": (2.56, 2.20, (253, 128, 73), 143, .27),
     "crystal_sconce": (2.26, 1.92, (115, 192, 247), 120, .20),
+    "forge_oil_burner": (2.35, 2.02, (244, 163, 82), 125, .23),
+    "crypt_censer": (1.40, 1.18, (223, 139, 93), 50, .13),
+    "archive_armillary": (2.05, 1.76, (133, 195, 245), 109, .17),
+    "palace_horn_torch": (2.44, 2.08, (252, 131, 75), 139, .24),
 }
 GROUNDED_PROPS = frozenset({
     "anvil", "books", "sarcophagus", "water_barrel", "hand_pump", "treasure", "brazier",
-    "forge_hammer_crate", "crypt_urn", "archive_lectern", "sewer_filter", "treasury_regalia", "palace_dragon_bust",
+    "forge_hammer_crate", "crypt_urn", "archive_lectern", "archive_scroll_case",
+    "sewer_filter", "treasury_regalia", "palace_dragon_bust",
 })
 BANNER_ROWS = 9
 _BANNER_INDICES = tuple(index for row in range(BANNER_ROWS) for index in
@@ -320,8 +325,8 @@ def room_props(scene, *, visible_floor=None):
             dx, dy = DIRECTIONS[entry["facing"]]
             if visible_floor is not None and (x + dx, y + dy) not in visible_floor:
                 continue
-            key = entry["sprite"]
-            sprite = DECOR[key.rsplit("_", 1)[0] if mounted else key]
+            key = entry["sprite"].rsplit("_", 1)[0] if mounted else entry["sprite"]
+            sprite = DECOR.get(key, key)
             if not mounted:
                 recesses[(x, y)] = (dx, dy)
             offset = entry.get("offset", .41) if mounted else .05
@@ -333,7 +338,8 @@ def room_props(scene, *, visible_floor=None):
         if visible_floor is not None and (x, y) not in visible_floor:
             continue
         dx, dy = DIRECTIONS[entry["facing"]]
-        sprite = DECOR[entry["sprite"]]
+        key = entry["sprite"]
+        sprite = DECOR.get(key, key)
         position = x + dx * .32, y + dy * .32
         props.append((sprite, position, entry["scale"]))
         if sprite in PROP_LIGHTS:

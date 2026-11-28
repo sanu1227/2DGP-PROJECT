@@ -8,7 +8,7 @@ import pico2d.pico2d as p
 from game.layout import HEIGHT
 
 
-# room_scenery.png 안 소품의 원본 픽셀 좌표.
+# 각 아틀라스 안 소품의 원본 픽셀 좌표.
 SHACKLE_PENDULUMS = (
     ((41, 41), ((30, 41, 64, 54), (17, 54, 65, 112))),
     ((83, 41), ((73, 41, 96, 104),)),
@@ -16,6 +16,8 @@ SHACKLE_PENDULUMS = (
     ((166, 41), ((150, 41, 177, 104),)),
 )
 URN_SEAM = 65
+KEY_RAIL_SEAM = 54
+KEY_PENDULUMS = ((26, 74, 47), (76, 132, 102), (135, 185, 159))
 WHEEL_CENTER = (102.5, 110.5)
 WHEEL_RADII = (71.5, 72)
 WHEEL_SEGMENTS = 48
@@ -83,8 +85,19 @@ def draw_urn(art, asset, x, y, size, age, focus):
     draw_piece(atlas, region, frame, (0, 0, width, URN_SEAM + 1), lift=lift)
 
 
+def draw_jailer_keys(art, asset, x, y, size, age, focus):
+    atlas, region, frame = sprite_frame(art, asset, x, y, size)
+    width, height = region[2:]
+    for index, (left, right, pivot_x) in enumerate(KEY_PENDULUMS):
+        angle = (.11 + .085 * focus) * sin(age * 2.6 + index * 1.1)
+        draw_piece(atlas, region, frame, (left, KEY_RAIL_SEAM, right, height),
+                   angle=angle, pivot=(pivot_x, KEY_RAIL_SEAM))
+    draw_piece(atlas, region, frame, (0, 0, width, KEY_RAIL_SEAM + 1))
+
+
 MOVING_SCENERY = {
     "prison_shackles": draw_shackles,
     "relay_flywheel": draw_flywheel,
     "crypt_urn": draw_urn,
+    "prison_jailer_keys": draw_jailer_keys,
 }

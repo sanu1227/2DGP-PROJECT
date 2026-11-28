@@ -1,0 +1,23 @@
+Built-in image_gen with transparency enabled.
+Style reference: assets/topdown_v2/atlases/room_scenery.png.
+
+Use case: stylized-concept. Asset type: one isolated decorative prop sprite for a top-down PC dungeon puzzle game. Input: existing room scenery atlas as STYLE REFERENCE ONLY; use painterly material rendering and matching muted palette. Subject:
+
+01 forge_bellows: A small folded black leather smith's bellows hanging on a short oak hook rail, with worn dark timber cheeks, narrow brass nozzle and a heavy teardrop silhouette. No flame.
+01 forge_oil_burner: A wall-mounted old copper oil burner used by dungeon repair workers, shallow wide bowl perched on an iron bracket with a distinct upward curved hood. One small bare wick visible, no painted flame, smoke or halo.
+02 crypt_effigy: A weathered gray stone effigy fragment, arched slate surround, sleeping face and folded stone hands carved in shallow relief, small desaturated lapis accents, entire relief block isolated.
+02 crypt_censer: A ritual bronze censer hung beneath a short curved black bracket by three chains, compact round perforated bowl with faded blue patina, tiny metallic lid. No smoke or flame.
+03 archive_scroll_case: A low open walnut map case with two large rolled ivory parchments, a red cloth binding and a loose scalloped corner. Open-top and slightly oblong, no ink lettering.
+03 archive_armillary: A wall-mounted miniature brass armillary sphere held by a dark timber bracket, nested brass rings with one clear blue glass bead at center, no painted glow or diagrams. Open spaces between the rings.
+04 prison_jailer_keys: A squat wall-mounted prison key rail, three oversized old-fashioned rusted iron keys hanging from separate hooks, aged dark bracket and differently shaped heads. No chains, background slate, or words.
+04 prison_notice_board: A splintered vertical oak jail notice board with two overlapping torn yellowed blank parchment scraps pinned by rusty studs, worn irregular silhouette. No printed writing, labels, insignia, or symbols.
+05 sewer_frog_spout: A wall-mounted rectangular mossy stone carving of a frog's head, with an obvious small hollow spout in the mouth and faint verdigris edge. No actual frog, water, or blue glow.
+05 sewer_reservoir: A wall-mounted old drainage reservoir with one tall tarnished copper tank, slatted side bracket, and a thin smoky teal glass water-level tube with brass elbows. Compact asymmetrical silhouette, no numbers or labels.
+06 relay_insulators: A wall-mounted power relay rail with three ribbed ivory ceramic insulators and a muted copper bar on a dark rectangular iron backplate. Tall repeating cylinder silhouette with no glowing wires, symbols, gears, or buttons.
+06 relay_heat_sink: A heavy rectangular copper-and-black-iron cooling assembly with diagonal stacked fins, short condensate nozzle and riveted corner feet. Sort of primitive medieval mechanical refrigeration hardware. No circular fan, glow or steam.
+07 treasury_balance: A royal brass balance scale on a shallow green-stained wooden tray with very clear two hanging silver pans, a tiny ivory weight, compact gold center post. Distinct open silhouette, no writing or coins spilling.
+07 treasury_crown_display: A tarnished gold royal crown with small green stones on a dark emerald velvet cushion supported by a single shallow wall shelf. Low broad presentation mount, no glow and no textiles hanging below.
+08 palace_horn_torch: A vertical blackened basalt wall torch bracket carved as two short curved horns, cradling a deep copper wick cup with dull ruby inset. No flame, no smoke. Visible head and offset rear wall plate as one fantasy fixture.
+08 palace_regal_plaque: A deep burgundy velvet and black stone plaque displaying a worn copper sceptre and small dull bronze orb, aged vertical outline with geometric border, elegant medieval royal regalia and no glow or text.
+
+Orthographic elevated front three-quarter game view, about 62 degrees down from horizontal, screen top is back, top and short front face readable. No diamond isometric angle. Complete isolated single prop, centered with clear padding. Actual transparent background. Stylized textured medieval stone fantasy environment art, readable at 40 to 90 screen pixels, natural light from upper left, crisp clean alpha silhouette, material tones not oversaturated. No separate floor, wall, grid, hard silhouette outline, painted effect halo, extra objects outside the prop, text, UI or watermark.

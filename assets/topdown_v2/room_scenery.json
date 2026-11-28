@@ -1,6 +1,7 @@
 {
   "atlases": {
-    "room_scenery": "atlases/room_scenery.png"
+    "room_scenery": "atlases/room_scenery.png",
+    "room_scenery_varied": "atlases/room_scenery_varied.png"
   },
   "sprites": {
     "forge_hammer_crate": [
@@ -57,6 +58,118 @@
       730,
       233,
       108,
+      206
+    ],
+    "forge_bellows": [
+      "room_scenery_varied",
+      47,
+      4,
+      130,
+      206
+    ],
+    "forge_oil_burner": [
+      "room_scenery_varied",
+      263,
+      4,
+      146,
+      206
+    ],
+    "crypt_effigy": [
+      "room_scenery_varied",
+      463,
+      4,
+      193,
+      206
+    ],
+    "crypt_censer": [
+      "room_scenery_varied",
+      718,
+      4,
+      131,
+      206
+    ],
+    "archive_scroll_case": [
+      "room_scenery_varied",
+      9,
+      265,
+      206,
+      131
+    ],
+    "archive_armillary": [
+      "room_scenery_varied",
+      264,
+      228,
+      143,
+      206
+    ],
+    "prison_jailer_keys": [
+      "room_scenery_varied",
+      457,
+      252,
+      206,
+      157
+    ],
+    "prison_notice_board": [
+      "room_scenery_varied",
+      716,
+      228,
+      136,
+      206
+    ],
+    "sewer_frog_spout": [
+      "room_scenery_varied",
+      9,
+      482,
+      206,
+      146
+    ],
+    "sewer_reservoir": [
+      "room_scenery_varied",
+      263,
+      452,
+      146,
+      206
+    ],
+    "relay_insulators": [
+      "room_scenery_varied",
+      457,
+      504,
+      206,
+      102
+    ],
+    "relay_heat_sink": [
+      "room_scenery_varied",
+      681,
+      468,
+      206,
+      173
+    ],
+    "treasury_balance": [
+      "room_scenery_varied",
+      9,
+      697,
+      206,
+      164
+    ],
+    "treasury_crown_display": [
+      "room_scenery_varied",
+      233,
+      693,
+      206,
+      172
+    ],
+    "palace_horn_torch": [
+      "room_scenery_varied",
+      490,
+      676,
+      139,
+      206
+    ],
+    "palace_regal_plaque": [
+      "room_scenery_varied",
+      717,
+      676,
+      133,
       206
     ]
   }

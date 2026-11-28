@@ -16,7 +16,7 @@
     "campaign_extra_wall_mounts": [
       {"sprite": "forge_mount_lamp_nw", "cell": [1, 5], "facing": "right", "scale": 0.69},
       {"sprite": "forge_mount_anvil_ne", "cell": [5, 6], "facing": "up", "scale": 0.86},
-      {"sprite": "forge_mount_lamp_ne", "cell": [5, 2], "facing": "up", "scale": 0.62},
+      {"sprite": "forge_oil_burner_ne", "cell": [5, 2], "facing": "up", "scale": 0.65},
       {"sprite": "forge_mount_tools_nw", "cell": [6, 1], "facing": "left", "scale": 0.74},
       {"sprite": "forge_mount_lamp_ne", "cell": [5, 4], "facing": "down", "scale": 0.63}
     ],
@@ -25,7 +25,7 @@
       {"sprite": "forge_mount_lamp_ne", "cell": [2, 0], "facing": "down"},
       {"sprite": "forge_mount_lamp_ne", "cell": [1, 2], "facing": "down"},
       {"sprite": "forge_mount_tools_ne", "cell": [4, 2], "facing": "down", "scale": 1.05},
-      {"sprite": "forge_mount_tools_ne", "cell": [3, 2], "facing": "up", "scale": 0.78}
+      {"sprite": "forge_bellows_ne", "cell": [3, 2], "facing": "up", "scale": 0.74}
     ],
     "campaign_floor_decorations": [
       {"sprite": "forge_hammer_crate", "cell": [2, 2], "facing": "left", "scale": 0.57}
@@ -52,9 +52,9 @@
     "campaign_extra_wall_mounts": [
       {"sprite": "crypt_mount_sarcophagus_nw", "cell": [9, 3], "facing": "left", "scale": 0.90},
       {"sprite": "crypt_mount_candles_nw", "cell": [9, 1], "facing": "left", "scale": 0.69},
-      {"sprite": "crypt_mount_sarcophagus_ne", "cell": [6, 4], "facing": "up", "scale": 0.83},
+      {"sprite": "crypt_effigy_ne", "cell": [6, 4], "facing": "up", "scale": 0.77},
       {"sprite": "crypt_mount_banner_nw", "cell": [5, 6], "facing": "left", "scale": 0.90},
-      {"sprite": "crypt_mount_candles_nw", "cell": [9, 5], "facing": "left", "scale": 0.68}
+      {"sprite": "crypt_censer_nw", "cell": [9, 5], "facing": "left", "scale": 0.75}
     ],
     "campaign_floor_decorations": [
       {"sprite": "crypt_sarcophagus", "cell": [5, 1], "facing": "up", "scale": 0.66},
@@ -88,7 +88,7 @@
     "campaign_extra_wall_mounts": [
       {"sprite": "archive_mount_sconce_nw", "cell": [9, 2], "facing": "left", "scale": 0.63},
       {"sprite": "archive_mount_banner_ne", "cell": [7, 4], "facing": "up", "scale": 0.80},
-      {"sprite": "archive_mount_sconce_nw", "cell": [8, 6], "facing": "left", "scale": 0.62},
+      {"sprite": "archive_armillary_nw", "cell": [8, 6], "facing": "left", "scale": 0.68},
       {"sprite": "archive_mount_banner_ne", "cell": [2, 8], "facing": "up", "scale": 0.76}
     ],
     "campaign_wall_mounts": [
@@ -106,7 +106,7 @@
       {"sprite": "archive_lectern", "cell": [6, 6], "facing": "left", "scale": 0.65},
       {"sprite": "archive_book_pile", "cell": [6, 1], "facing": "left", "scale": 0.57},
       {"sprite": "archive_book_pile", "cell": [1, 5], "facing": "left", "scale": 0.52},
-      {"sprite": "archive_book_pile", "cell": [6, 3], "facing": "left", "scale": 0.47}
+      {"sprite": "archive_scroll_case", "cell": [6, 3], "facing": "left", "scale": 0.53}
     ],
     "decorations": [
       {"sprite": "archive_book_pile", "cell": [3, 1], "facing": "down", "scale": 0.58},
@@ -155,8 +155,8 @@
       {"sprite": "crypt_mount_sconce_nw", "cell": [0, 3], "facing": "right"},
       {"sprite": "crypt_mount_sconce_ne", "cell": [3, 8], "facing": "down"},
       {"sprite": "crypt_mount_sconce_nw", "cell": [8, 1], "facing": "left"},
-      {"sprite": "crypt_mount_crest_ne", "cell": [9, 4], "facing": "down", "scale": 1.02},
-      {"sprite": "crypt_mount_crest_nw", "cell": [5, 10], "facing": "left", "scale": 0.94},
+      {"sprite": "prison_jailer_keys_ne", "cell": [9, 4], "facing": "down", "scale": 0.88},
+      {"sprite": "prison_notice_board_nw", "cell": [5, 10], "facing": "left", "scale": 0.81},
       {"sprite": "crypt_mount_sconce_nw", "cell": [12, 5], "facing": "left", "scale": 0.67},
       {"sprite": "crypt_mount_sconce_nw", "cell": [4, 1], "facing": "left", "scale": 0.54}
     ],
@@ -190,7 +190,7 @@
       {"sprite": "sewer_mount_lamp_ne", "cell": [6, 2], "facing": "down", "offset": 0.0},
       {"sprite": "sewer_mount_lamp_ne", "cell": [10, 0], "facing": "down"},
       {"sprite": "sewer_mount_lamp_ne", "cell": [5, 5], "facing": "down"},
-      {"sprite": "sewer_mount_pipes_nw", "cell": [8, 3], "facing": "right", "scale": 0.93},
+      {"sprite": "sewer_frog_spout_nw", "cell": [8, 3], "facing": "right", "scale": 0.88},
       {"sprite": "sewer_mount_pipes_nw", "cell": [12, 6], "facing": "left", "scale": 0.80}
     ],
     "campaign_extra_wall_mounts": [
@@ -198,7 +198,7 @@
       {"sprite": "sewer_mount_pipes_nw", "cell": [12, 2], "facing": "left", "scale": 0.88},
       {"sprite": "sewer_mount_pipes_nw", "cell": [0, 8], "facing": "right", "scale": 0.68},
       {"sprite": "sewer_mount_barrel_nw", "cell": [8, 2], "facing": "right", "scale": 0.75},
-      {"sprite": "sewer_mount_pipes_ne", "cell": [9, 9], "facing": "up", "scale": 0.85},
+      {"sprite": "sewer_reservoir_ne", "cell": [9, 9], "facing": "up", "scale": 0.81},
       {"sprite": "sewer_mount_pipes_nw", "cell": [2, 7], "facing": "right", "scale": 0.71},
       {"sprite": "sewer_mount_lamp_nw", "cell": [12, 7], "facing": "left", "scale": 0.61}
     ],
@@ -235,7 +235,7 @@
       {"sprite": "archive_mount_sconce_nw", "cell": [12, 2], "facing": "left", "scale": 0.62},
       {"sprite": "forge_mount_vent_ne", "cell": [11, 10], "facing": "up", "scale": 0.81},
       {"sprite": "forge_mount_lamp_nw", "cell": [0, 10], "facing": "right", "scale": 0.66},
-      {"sprite": "forge_mount_vent_ne", "cell": [5, 9], "facing": "up", "scale": 0.76},
+      {"sprite": "relay_heat_sink_ne", "cell": [5, 9], "facing": "up", "scale": 0.80},
       {"sprite": "forge_mount_vent_ne", "cell": [1, 6], "facing": "up", "scale": 0.78},
       {"sprite": "forge_mount_tools_nw", "cell": [4, 2], "facing": "right", "scale": 0.72},
       {"sprite": "archive_mount_sconce_nw", "cell": [7, 1], "facing": "left", "scale": 0.61}
@@ -246,7 +246,7 @@
       {"sprite": "forge_mount_lamp_nw", "cell": [9, 1], "facing": "right"},
       {"sprite": "forge_mount_lamp_nw", "cell": [12, 7], "facing": "left"},
       {"sprite": "relay_mount_flywheel_nw", "cell": [6, 6], "facing": "right", "scale": 0.89},
-      {"sprite": "forge_mount_vent_ne", "cell": [8, 3], "facing": "up", "scale": 0.89}
+      {"sprite": "relay_insulators_ne", "cell": [8, 3], "facing": "up", "scale": 0.86}
     ],
     "campaign_floor_decorations": [
       {"sprite": "sewer_water_barrel", "cell": [10, 9], "facing": "down", "scale": 0.60}
@@ -278,9 +278,9 @@
       {"sprite": "treasury_mount_banner_nw", "cell": [10, 6], "facing": "left", "scale": 1.16}
     ],
     "campaign_extra_wall_mounts": [
-      {"sprite": "treasury_mount_coffer_ne", "cell": [9, 10], "facing": "up", "scale": 0.85},
+      {"sprite": "treasury_balance_ne", "cell": [9, 10], "facing": "up", "scale": 0.87},
       {"sprite": "treasury_mount_banner_nw", "cell": [7, 7], "facing": "right", "scale": 0.83},
-      {"sprite": "treasury_mount_banner_nw", "cell": [8, 3], "facing": "left", "scale": 0.90},
+      {"sprite": "treasury_crown_display_nw", "cell": [8, 3], "facing": "left", "scale": 0.90},
       {"sprite": "treasury_mount_coffer_ne", "cell": [3, 9], "facing": "up", "scale": 0.75},
       {"sprite": "treasury_mount_coffer_nw", "cell": [12, 8], "facing": "left", "scale": 0.76},
       {"sprite": "crypt_mount_candles_nw", "cell": [5, 2], "facing": "left", "scale": 0.66}
@@ -331,7 +331,7 @@
     ],
     "campaign_extra_wall_mounts": [
       {"sprite": "boss_mount_brazier_nw", "cell": [9, 2], "facing": "right", "scale": 0.74},
-      {"sprite": "crypt_mount_banner_ne", "cell": [5, 9], "facing": "up", "scale": 0.87},
+      {"sprite": "palace_regal_plaque_ne", "cell": [5, 9], "facing": "up", "scale": 0.85},
       {"sprite": "crypt_mount_crest_nw", "cell": [6, 1], "facing": "left", "scale": 0.78},
       {"sprite": "crypt_mount_candles_ne", "cell": [8, 9], "facing": "up", "scale": 0.75}
     ],
@@ -342,7 +342,7 @@
       {"sprite": "forge_mount_lamp_nw", "cell": [0, 7], "facing": "right"},
       {"sprite": "crypt_mount_banner_ne", "cell": [8, 5], "facing": "up", "scale": 1.12},
       {"sprite": "crypt_mount_banner_ne", "cell": [10, 5], "facing": "up", "scale": 1.12},
-      {"sprite": "boss_mount_brazier_nw", "cell": [11, 4], "facing": "left", "scale": 0.94},
+      {"sprite": "palace_horn_torch_nw", "cell": [11, 4], "facing": "left", "scale": 0.84},
       {"sprite": "boss_mount_brazier_nw", "cell": [11, 8], "facing": "left", "scale": 0.79},
       {"sprite": "crypt_mount_crest_ne", "cell": [3, 0], "facing": "down", "scale": 0.94},
       {"sprite": "crypt_mount_banner_ne", "cell": [5, 5], "facing": "down", "scale": 0.94},
