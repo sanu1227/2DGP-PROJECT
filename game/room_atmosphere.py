@@ -27,7 +27,7 @@ class RoomAtmosphere:
     def banner(self, now, cell, gust=0, *, focus=0.):
         x, y = cell
         phase = (now - self.began) * 3.0 + x * .76 + y * .48
-        return phase, .27 + .21 * focus + .16 * abs(gust)
+        return phase, .27 + .29 * focus + .16 * abs(gust)
 
     def draw(self, kind, x, y, size, now, cell, *, gust=0, focus=0.):
         if kind not in SCENERY_PROPS:
@@ -43,7 +43,7 @@ class RoomAtmosphere:
                 self.metal_sweep(x, y + size * .23, size, (age * .82 + phase) % 1,
                                  (233, 215, 162), focus)
             elif kind == "sarcophagus" and self.stage == "stage_02":
-                self.steam(x, y + size * .05, size * (.90 + .25 * focus), (age * .51 + phase) % 1,
+                self.steam(x, y + size * .05, size * (.90 + .38 * focus), (age * .51 + phase) % 1,
                            color=(181, 190, 213), focus=focus)
             elif kind == "books" and self.stage == "stage_03":
                 self.turn_pages(x, y, size, age, phase, focus)
@@ -84,9 +84,14 @@ class RoomAtmosphere:
             elif self.stage == "stage_07" and kind == "treasure":
                 for i in range(3):
                     t = (age * .70 + i / 3 + phase) % 1
-                    self.glint(x + size * (.7 * t - .35), y + size * (.24 - .17 * i),
-                               size * (.12 + .07 * focus) * sin(pi * t),
-                               (252, 211, 116), round(229 * sin(pi * t)))
+                    light = sin(pi * t)
+                    px = x + size * (.7 * t - .35)
+                    py = y + size * (.24 - .17 * i)
+                    self.glint(px, py, size * (.12 + .10 * focus) * light,
+                               (252, 211, 116), round(229 * light))
+                    if focus:
+                        p.draw_line(px - size * .16, py - size * .035, px, py,
+                                    244, 186, 89, round(162 * focus * light))
 
     def metal_sweep(self, x, y, size, progress, color, focus):
         light = sin(pi * progress)
@@ -102,7 +107,7 @@ class RoomAtmosphere:
             lift = sin(pi * ((age * .92 + phase + page * .20) % 1)) ** 3
             spine_x, spine_y = x - size * .16, y + size * (.14 + page * .052)
             edge_x = spine_x + size * (.37 - .23 * lift)
-            edge_y = spine_y + size * (.23 + .20 * focus) * lift
+            edge_y = spine_y + size * (.23 + .29 * focus) * lift
             corners = ((spine_x, spine_y), (edge_x, edge_y),
                        (edge_x - size * .07, edge_y - size * .12), (spine_x - size * .07, spine_y - size * .12))
             color = p.SDL_Color(226, 209, 167, round((173 + 69 * focus) * lift))
@@ -116,7 +121,7 @@ class RoomAtmosphere:
     def swing_tools(x, y, size, age, phase, focus):
         for i, offset in enumerate((-.19, .24)):
             anchor_x, anchor_y = x + size * offset, y + size * .12
-            swing = (.53 + .24 * focus) * sin(age * 3.2 + phase + i * 1.5)
+            swing = (.53 + .34 * focus) * sin(age * 3.2 + phase + i * 1.5)
             length = size * (.42 + .09 * i)
             tip_x, tip_y = anchor_x + length * sin(swing), anchor_y - length * cos(swing)
             p.draw_line(anchor_x + 2, anchor_y, tip_x + 2, tip_y - 2, 37, 26, 24, 245)
@@ -129,7 +134,7 @@ class RoomAtmosphere:
     def swing_chains(x, y, size, age, phase, focus):
         for side in (-1, 1):
             anchor_x, anchor_y = x + side * size * .24, y - size * .14
-            sway = (.24 + .12 * focus) * sin(age * 2.7 + phase + side * .85)
+            sway = (.24 + .18 * focus) * sin(age * 2.7 + phase + side * .85)
             link_radius = max(2, round(size * .039))
             for link in range(8):
                 t = (link + 1) / 8
@@ -150,7 +155,7 @@ class RoomAtmosphere:
             p.SDL_FPoint(x + dx * radius, p.canvas_height - y - dy * radius * .52)
             for dx, dy in RIPPLE_LOOP
         ))
-        p.SDL_SetRenderDrawColor(p.renderer, 147, 208, 224, round((150 + 87 * focus) * opacity * sin(pi * progress)))
+        p.SDL_SetRenderDrawColor(p.renderer, 147, 208, 224, round((150 + 101 * focus) * opacity * sin(pi * progress)))
         p.SDL_RenderDrawLinesF(p.renderer, points, len(points))
 
     def pipe_water(self, x, y, size, age, phase, focus):
@@ -158,11 +163,13 @@ class RoomAtmosphere:
             t = (age * 1.15 + phase + i / 3) % 1
             px = x + sin(t * 5 + phase) * size * .08
             py = y - size * (.13 + .58 * t ** 2)
-            length = size * (.04 + (.13 + .11 * focus) * t)
+            length = size * (.04 + (.13 + .16 * focus) * t)
             alpha = sin(pi * t)
             p.draw_line(px, py, px, py + length, 154, 207, 217, round(221 * alpha))
             if focus:
-                p.draw_line(px + 1, py, px + 1, py + length * .84, 147, 196, 215, round(176 * alpha * focus))
+                edge = max(1, size * .018)
+                p.draw_line(px + edge, py, px + edge, py + length * .84,
+                            147, 196, 215, round(176 * alpha * focus))
         self.drip(x, y - size * .73, size * 1.25, (age * 1.15 + phase) % 1)
 
     def throne_shadow(self, x, y, size, now):
@@ -209,14 +216,19 @@ class RoomAtmosphere:
             for i in range(4):
                 t = (age * .31 + phase + i * .31) % 1
                 px = x + sin(t * 4 + i * 2) * size * .44
-                p.draw_circle(px, y - t * size * .70, 1 + (i % 2), 228, 188, 136,
-                              round(145 * sin(pi * t)), filled=True)
-        if kind == "brazier":
-            for i in range(5):
+                radius = max(1 + i % 2, round(size * (.019 + .014 * focus)))
+                p.draw_circle(px, y - t * size * .70, radius, 228, 188, 136,
+                              round((145 + 54 * focus) * sin(pi * t)), filled=True)
+        brazier = kind == "brazier"
+        if brazier or (kind in ("candle_sconce", "candles") and focus):
+            count = 5 if brazier else 3
+            strength = 1. if brazier else .82 * focus
+            for i in range(count):
                 t = (age * .57 + phase + i / 5) % 1
                 px = x + sin(t * 7 + i * 2) * size * (.10 + t * .29)
-                py = y + size * (.14 + t * (.85 + .26 * focus))
-                opacity = round(230 * sin(pi * t))
+                rise = .85 if brazier else .50
+                py = y + size * (.14 + t * (rise + .26 * focus))
+                opacity = round(230 * strength * sin(pi * t))
                 p.draw_circle(px, py, max(2, round(size * (.015 + .008 * (i % 2)))),
                               249, 154, 74, opacity, filled=True)
 

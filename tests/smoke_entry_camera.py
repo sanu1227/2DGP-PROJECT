@@ -115,8 +115,16 @@ def exercise(levels, *, skip):
                     assert dist(arrival, departure) < 80
                     if level.id == "stage_01" and landmark == 0:
                         assert prop_focus["tool_rack", (4, 2.41)] > .95
+                        assert prop_focus["tool_rack", (5.59, 1)] > .95
+                        assert board.screen((5.59, 1))[1] < 680
                     if level.id == "stage_01" and landmark == 1:
                         assert prop_focus["anvil", (5, 5.59)] > .95
+                    if level.id == "stage_03" and landmark == 1:
+                        assert prop_focus["archive_banner", (2, 7.59)] > .65
+                        assert board.screen((2, 7.59))[0] > 200
+                    if level.id == "stage_04" and landmark == 2:
+                        assert prop_focus["candle_sconce", (3, 10.59)] > .95
+                        assert board.screen((3, 10.59))[1] > 170
                     if level.id == "stage_08" and landmark == 1:
                         assert prop_focus["crypt_banner", (8, 5.41)] > .95
                         assert prop_focus["crypt_banner", (10, 5.41)] > .95
