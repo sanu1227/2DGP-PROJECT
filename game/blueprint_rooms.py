@@ -80,13 +80,13 @@ def add_trap_station(level, trap, part, lever):
 
 def palace_weight_puzzle(previous):
     level = open_workspaces(previous, (12, 12), (), {
-        (8, 7): (4, 7), (10, 8): (1, 8), (8, 8): (1, 6),
+        (8, 7): (4, 7), (10, 8): (1, 8), (8, 8): (1, 6), (9, 3): (8, 3),
     })
     level = fit_blueprint(level, plates=((7, 8), (3, 6)), doors=((6, 7), (3, 9)), budget=5,
                           walls=((3, 7),), blocks=((2, 7), (4, 7)),
                           ports=(((3, 6), (3, 7)), ((3, 8), (3, 7))),
-                          hint="인부가 문양을 지난 뒤 어디에 멈출지 살펴보세요. 부품을 회수할 때도 회랑문은 열려 있어야 합니다.")
-    # 기록문을 건너는 마지막 박자에 인부가 옆 발판을 눌러 안쪽 문을 유지한다.
+                          hint="인부를 문양에 멈춰 세우면 두 문을 자유롭게 오갈 수 있습니다. 부품을 회수할 때도 회랑문은 열려 있어야 합니다.")
+    # 기록 문양과 안쪽 문의 발판을 겹쳐 인부 한 명이 두 문을 유지한다.
     plate, gate = (8, 3), (7, 6)
     rows = [list(row) for row in level.rows]
     rows[plate[1]][plate[0]], rows[gate[1]][gate[0]] = "F", "G"
@@ -168,7 +168,7 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
                          hint="물건과 인부가 누른 발판을 각각 필요한 문으로 이으세요."),
         "stage_08": dict(plates=((7, 8),), doors=((3, 9),), budget=5,
                          ports=(((5, 8), (6, 8)), ((7, 8), (6, 8))), movable_mirrors=((4, 3),),
-                         hint="광원과 수신기에 거울을 맞추고 기록문의 잠금이 풀리는 동안 건너세요. 복귀문 도선은 석벽 안을 지납니다."),
+                         hint="광원과 수신기에 거울을 맞추고 인부를 문양에 멈춰 세우세요. 복귀문 도선은 석벽 안을 지납니다."),
     }
     trap_stations = {
         # 납골당의 출구 통로 옆과 배수로의 복귀 통로 옆 정비 칸.
@@ -193,7 +193,7 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
         if level.id == "stage_08":
             station = (8, 2)
             seals, _ = level.echo_links[station]
-            level = replace(level, echo_links={station: (seals, 5)}, timed_echoes=frozenset({station}),
+            level = replace(level, echo_links={station: (seals, 5)},
                             mirror_mounts=frozenset({(3, 2), (4, 2), (3, 3), (4, 3)}))
         if level.benches:
             level = replace(level, first_person_assembly=True)

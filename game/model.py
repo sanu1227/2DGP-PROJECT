@@ -355,7 +355,7 @@ class Game:
         if origin in self.level.plates:
             return self.plate_pressed(origin, state)
         seals, _ = self.level.echo_links[origin]
-        if origin in self.level.replay_workers and origin not in self.level.timed_echoes:
+        if origin in self.level.replay_workers:
             return state.replay_workers.get(origin) == seals[gate]
         if echo is None or echo.origin != origin or echo.position != seals[gate]:
             return False
@@ -583,10 +583,9 @@ class Game:
                 if control is None:
                     return False, "B로 이 문을 발판에 연결하고 발판을 눌러 두세요."
                 if control in self.level.timed_echoes:
-                    actor = "해골 인부" if control in state.replay_workers else "분신"
-                    return False, f"{actor}가 문양을 밟은 직후 한 턴에만 들어갈 수 있습니다."
+                    return False, "분신이 문양을 밟은 직후 한 턴에만 들어갈 수 있습니다."
                 if control in self.level.replay_workers:
-                    return False, "지정된 해골 인부가 발판에 도착해야 문이 열립니다."
+                    return False, "지정된 해골 인부가 발판을 밟고 있는 동안 문이 열립니다."
                 return False, "닫힌 문입니다. 연결 장치의 상태를 확인하세요."
             if destination in self.level.solid_devices:
                 return False, "장치가 길을 막고 있습니다."

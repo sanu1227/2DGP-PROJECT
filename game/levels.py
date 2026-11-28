@@ -183,13 +183,13 @@ def read_echo_links(links, tiles, plates, worker_tiles, prefix):
             raise ValueError(prefix + "분신이 기록할 걸음은 2~6회여야 합니다.")
         if type(link.get("timed", False)) is not bool:
             raise ValueError(prefix + "분신 문의 timed 값은 true 또는 false여야 합니다.")
-        is_timed = link.get("timed", False)
         worker = link.get("worker")
         if "worker" in link:
             if (not isinstance(worker, list) or len(worker) != 2
                     or any(type(value) is not int for value in worker) or tuple(worker) not in worker_tiles):
                 raise ValueError(prefix + "기록석의 인부 위치는 지도에서 K로 표시해야 합니다.")
             worker = tuple(worker)
+        is_timed = worker is None and link.get("timed", False)
         if seal in plates and (worker is None or is_timed):
             raise ValueError(prefix + "일반 발판에 연결된 기록에는 인부가 필요하며 시간제 개방을 쓰지 않습니다.")
         if origin in echoes and (echoes[origin][1] != steps or (origin in timed) != is_timed

@@ -90,10 +90,10 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
     if level.receivers:
         lessons.append(DeviceLesson("receiver", "빛 수신기", "빛이 수신기에 닿는 동안 연결문이 열려요.", min(level.receivers)))
     worker_doors = [gate for gate, station in level.gates.items()
-                    if station in level.replay_workers and station not in level.timed_echoes]
+                    if station in level.replay_workers]
     if worker_doors:
         lessons.append(DeviceLesson("worker_door", "인부 전용 문",
-                                    "지정된 인부가 연결된 발판이나 문양에 도착해야 열려요.", min(worker_doors)))
+                                    "지정된 인부가 발판을 밟고 있으면 계속 열려요.\n인부가 떠나면 문이 닫혀요.", min(worker_doors)))
     if level.echo_links:
         station = min(level.echo_links)
         workers = level.replay_workers if state is None else state.replay_workers

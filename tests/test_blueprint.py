@@ -56,7 +56,7 @@ PALACE_ENTRY = ((7, 8), (7, 7), (6, 7))
 PALACE_RETURN = ((3, 6), (4, 6), (5, 6), (5, 7), (6, 7))
 PALACE_EXIT = ((3, 6), (3, 7), (3, 8), (3, 9))
 PALACE_OPENING = "up right right right down down left up right up left interact down right right right right up".split()
-PALACE_RECORDING = "down down right right left up left left down down".split()
+PALACE_RECORDING = "down down right right left up left left down right left down".split()
 PALACE_BALLAST = "down right right right interact left left left down down interact".split()
 PALACE_RUBBLE = "up left left down left up right up left".split()
 PALACE_REPAIR = ("right down right right down interact up left left down left left left left interact "
@@ -727,13 +727,15 @@ class BlueprintTests(unittest.TestCase):
                 game.level = replace(game.level, walls=game.level.walls | {passage})
                 self.assertIsNone(find_path(game, goal))
 
-    def test_palace_worker_must_hold_the_second_gate_after_crossing_the_first(self):
+    def test_palace_worker_leaving_the_mark_closes_the_recording_gate(self):
         game = Game(self.levels[-1])
-        for action in PALACE_OPENING + "down down right right up left left left down down".split():
+        for action in PALACE_OPENING + "down down right right up left left left".split():
             self.assertTrue(play_action(game, action), game.message)
-        self.assertEqual(game.state.player, (7, 5))
+        self.assertEqual(game.gate_status((7, 5)), "open")
+        self.assertTrue(game.act("down"))
+        self.assertEqual(game.gate_status((7, 5)), "closed")
         self.assertFalse(game.act("down"))
-        for action in "up right up up".split():
+        for action in "right up up".split():
             self.assertTrue(game.act(action), game.message)
         self.assertTrue(game.reset_worker_recording())
         self.assertTrue(game.act("interact"))
@@ -741,26 +743,22 @@ class BlueprintTests(unittest.TestCase):
             self.assertTrue(game.act(action), game.message)
         self.assertTrue(game.act("down"))
 
-    def test_palace_requires_the_wall_conduit_and_crosses_the_recording_gate_on_one_turn(self):
+    def test_palace_worker_holds_the_passage_for_return_trips_before_repair(self):
         game = Game(self.levels[-1])
-        clock_gate, seal = (7, 5), (9, 3)
+        outer, inner, seal = (7, 5), (7, 6), (8, 3)
         game.state.player = (3, 3)
         self.assertFalse(game.act("right"))
         self.assertEqual(game.state.movable_mirrors, {(4, 3)})
         game.restart()
         for action in PALACE_OPENING + PALACE_RECORDING[:-1]:
             self.assertTrue(play_action(game, action), game.message)
-        self.assertEqual(game.gate_status(clock_gate), "open")
+        self.assertFalse(game.state.echo.remaining)
         self.assertIn(seal, pressed_worker_seals(game))
-        self.assertTrue(game.act("right"))
-        self.assertEqual(game.gate_status(clock_gate), "closed")
-        self.assertNotIn(seal, pressed_worker_seals(game))
-        self.assertTrue(game.undo())
+        for action in "down down down up up up".split():
+            self.assertTrue(game.act(action), game.message)
+            self.assertEqual(game.gate_status(outer), "open")
+            self.assertEqual(game.gate_status(inner), "open")
         self.assertTrue(game.act(PALACE_RECORDING[-1]))
-        self.assertEqual(game.gate_status(clock_gate), "held")
-
-        self.assertEqual(game.state.replay_workers[(8, 2)], (8, 3))
-        self.assertEqual(game.gate_status((7, 6)), "open")
         for action in PALACE_BALLAST:
             self.assertTrue(play_action(game, action), game.message)
         self.assertEqual(game.state.items[(7, 8)], "part")
