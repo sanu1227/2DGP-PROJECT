@@ -1040,7 +1040,10 @@ class View:
         if preview is not None:
             board = preview
         elif section:
-            board, reveals = self.room_camera.update(game, section, now)
+            footfall = self.foot_contact[2] if self.foot_contact else None
+            if self.motion and self.push_brace is not None:
+                footfall = self.motion[2] + self.move_seconds
+            board, reveals = self.room_camera.update(game, section, now, footfall=footfall)
         else:
             board = self.projection(level)
         return draw_topdown_board(

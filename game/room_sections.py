@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, replace
 from functools import cached_property, lru_cache
+from math import dist
 
 from game.levels import Pos, neighbors
 from game.navigation import TopDownBoard
@@ -187,13 +188,14 @@ class RoomCamera:
         self.board = None
         self.start = None
         self.began = 0.0
+        self.duration = CAMERA_SECONDS
         self.reveals = []
 
     def _projection(self, now):
         target = self.section.board
         if self.start is None:
             return target
-        t = smooth((now - self.began) / CAMERA_SECONDS)
+        t = smooth((now - self.began) / self.duration)
         if t == 1:
             self.start = None
             return target
@@ -202,7 +204,7 @@ class RoomCamera:
         pose = tuple(start + (end - start) * t for start, end in zip(start_pose, target_pose))
         return replace(target, camera_pose=pose)
 
-    def update(self, game, section, now):
+    def update(self, game, section, now, *, footfall=None):
         if game is not self.game or self.section is None or not self.section.floor <= section.floor:
             self.game = game
             self.start = None
@@ -210,7 +212,14 @@ class RoomCamera:
         elif self.section.floor < section.floor:
             self.start = self._projection(now)
             self.began = now
-            self.reveals.append((self.section, section, now))
+            self.duration = CAMERA_SECONDS
+            cell = game.state.player
+            displacement = dist(self.start.screen(cell), section.board.screen(cell))
+            if footfall is not None and displacement > self.start.cell_size * 1.5:
+                # 큰 구도 변경은 문턱을 딛는 순간부터 안개와 함께 시작한다.
+                self.began = max(now, footfall)
+                self.duration = min(.76, max(CAMERA_SECONDS, displacement / 400))
+            self.reveals.append((self.section, section, self.began))
         self.section = section
         self.board = self._projection(now)
         self.reveals = [entry for entry in self.reveals if now - entry[2] < REVEAL_SECONDS]

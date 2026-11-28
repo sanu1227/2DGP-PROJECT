@@ -152,6 +152,21 @@ class RoomSectionTests(TestCase):
         self.assertIs(reset, start)
         self.assertEqual(reveals, ())
 
+    def test_palace_camera_waits_for_footfall_before_large_reveal(self):
+        game = Game(self.palace)
+        camera = RoomCamera()
+        start, _ = camera.update(game, explored_room(game), 0)
+        game.visited_cells.add((7, 3))
+        room = explored_room(game)
+        camera.update(game, room, 1, footfall=1.2)
+        board, reveals = camera.update(game, room, 1.19)
+        self.assertEqual(board.origin, start.origin)
+        self.assertEqual(reveals[0][2], 1)
+        moving, reveals = camera.update(game, room, 1.35)
+        self.assertNotEqual(moving.origin, board.origin)
+        self.assertLess(reveals[0][2], 1)
+        self.assertIs(camera.update(game, room, 2)[0], room.board)
+
     def test_doorway_extends_terrain_through_the_tile_edge(self):
         room = self.rooms[self.palace.start]
         self.assertEqual(room.doorways, (((6, 3), (7, 3)),))
