@@ -1,6 +1,7 @@
 """첫 입장 때 방의 주요 구역을 훑고 수리공에게 돌아오는 카메라."""
 
 from dataclasses import replace
+from ctypes import byref, c_float
 from math import cos, pi, sin
 
 import pico2d.pico2d as p
@@ -8,7 +9,6 @@ import pico2d.pico2d as p
 from game.layout import WIDTH, HEIGHT, BOARD_BOTTOM, BOARD_TOP
 from game.navigation import TopDownBoard
 from game.play_effects import ring
-from game.worker_animation import smooth
 
 
 # 각 방의 장치와 작업장을 둘러볼 화면 중심 좌표.
@@ -32,30 +32,42 @@ FOG_SECONDS = 1.65
 SKIP_FOG_SECONDS = .65
 
 
-def keyframe_velocities(times, centers):
-    # 양 끝에서 서서히 출발하고 멈춘다. 중간 구도는 앞뒤 구도를 잇는 속도로 통과한다.
-    velocities = [
-        tuple((end - start) / (end_at - start_at) for start, end in zip(before, after))
-        for start_at, end_at, before, after in zip(times, times[2:], centers, centers[2:])
-    ]
-    return [(0., 0.), *velocities, (0., 0.)]
-
-
-def interpolate_center(progress, span, start, end, incoming, outgoing):
+def ease_camera(progress):
+    """배율이 바뀌기 시작하고 멈출 때 속도와 가속도를 0으로 맞춘다."""
     t = max(0., min(1., progress))
-    t2 = t * t
-    t3 = t2 * t
-    return tuple(
-        (2 * t3 - 3 * t2 + 1) * first + (t3 - 2 * t2 + t) * span * first_speed
-        + (3 * t2 - 2 * t3) * second + (t3 - t2) * span * second_speed
-        for first, second, first_speed, second_speed in zip(start, end, incoming, outgoing)
-    )
+    return t ** 3 * (10 + t * (-15 + 6 * t))
 
 
-def tour_progress(progress, start_speed, end_speed):
-    """경유점 앞뒤의 진행 속도만 바꾸고 카메라 동선은 유지한다."""
-    t = max(0., min(1., progress))
-    return t + t * (1 - t) * ((start_speed - 1) * (1 - t) + (1 - end_speed) * t)
+def camera_axis(times, positions, speeds):
+    """각 경유점에서 앞뒤 구간이 속도와 가속도를 공유하는 이동 곡선."""
+    spans = [end - start for start, end in zip(times, times[1:])]
+    velocities = [0., *((positions[i + 1] - positions[i - 1]) * speeds[i] / (times[i + 1] - times[i - 1])
+                       for i in range(1, len(positions) - 1)), 0.]
+    arrivals, departures = [], []
+    for i, span in enumerate(spans):
+        delta = (positions[i + 1] - positions[i]) / span
+        start, end = velocities[i:i + 2]
+        departures.append((6 * delta - 4 * start - 2 * end) / span)
+        arrivals.append((-6 * delta + 2 * start + 4 * end) / span)
+    accelerations = [0., *((a + b) / 2 for a, b in zip(arrivals, departures[1:])), 0.]
+
+    curves = []
+    for i, span in enumerate(spans):
+        position = positions[i]
+        velocity = velocities[i] * span
+        acceleration = accelerations[i] * span ** 2
+        # 정규화한 구간 끝에서 맞춰야 할 위치·속도·가속도 차이.
+        dp = positions[i + 1] - position - velocity - acceleration / 2
+        dv = velocities[i + 1] * span - velocity - acceleration
+        da = accelerations[i + 1] * span ** 2 - acceleration
+        curves.append((position, velocity, acceleration / 2,
+                       10 * dp - 4 * dv + da / 2, -15 * dp + 7 * dv - da, 6 * dp - 3 * dv + da / 2))
+    return curves
+
+
+def curve_position(curve, t):
+    start, speed, acceleration, cubic, quartic, quintic = curve
+    return start + t * (speed + t * (acceleration + t * (cubic + t * (quartic + t * quintic))))
 
 
 class EntryCamera:
@@ -63,6 +75,7 @@ class EntryCamera:
         level = game.level
         wide = TopDownBoard.fit(level.width, level.height, level.walls)
         self.started = now
+        self.first_frame = True
         self.full_board = wide
         self.section = section
         self.duration = 5.8 if section else 3.8
@@ -80,14 +93,14 @@ class EntryCamera:
         stops = (1.60, 2.85, self.duration - FOG_SECONDS) if section else (1.25, 2.45)
         self.times = (OVERVIEW_HOLD, *stops[:len(route)], self.duration)
         self.centers = (center, *route[:len(stops)], final_center)
-        self.velocities = keyframe_velocities(self.times, self.centers)
         self.overview_size = wide.cell_size * 1.10
         self.tour_size = wide.cell_size * TOUR_SCALE if route else size
         self.return_at = self.times[-2] + .1 if route else self.duration
         landmark_speeds = [LANDMARK_SPEED] * (len(self.centers) - 2)
         if level.id == "stage_08":
             landmark_speeds[1] = THRONE_SPEED
-        self.speeds = (1., *landmark_speeds, 1.)
+        speeds = (1., *landmark_speeds, 1.)
+        self.segments = tuple(zip(*(camera_axis(self.times, axis, speeds) for axis in zip(*self.centers))))
 
     def landmark_focus(self, elapsed):
         """장식을 지날 때에만 움직임을 강조한다."""
@@ -100,10 +113,10 @@ class EntryCamera:
     def cell_size_at(self, elapsed):
         """전경에서 한 번 가까워진 뒤 수리공에게 돌아갈 때까지 배율을 고정한다."""
         if elapsed <= self.times[1]:
-            progress = smooth((elapsed - OVERVIEW_HOLD) / (self.times[1] - OVERVIEW_HOLD))
+            progress = ease_camera((elapsed - OVERVIEW_HOLD) / (self.times[1] - OVERVIEW_HOLD))
             return self.overview_size + (self.tour_size - self.overview_size) * progress
         if elapsed > self.return_at:
-            progress = smooth((elapsed - self.return_at) / (self.duration - self.return_at))
+            progress = ease_camera((elapsed - self.return_at) / (self.duration - self.return_at))
             return self.tour_size + (self.end[2] - self.tour_size) * progress
         return self.tour_size
 
@@ -113,10 +126,8 @@ class EntryCamera:
         x, y = self.centers[-1]
         for index, (start, end) in enumerate(zip(self.times, self.times[1:])):
             if elapsed <= end:
-                span = end - start
-                progress = tour_progress((elapsed - start) / span, *self.speeds[index:index + 2])
-                x, y = interpolate_center(progress, span, *self.centers[index:index + 2],
-                                          *self.velocities[index:index + 2])
+                progress = max(0., (elapsed - start) / (end - start))
+                x, y = (curve_position(curve, progress) for curve in self.segments[index])
                 break
         size = self.cell_size_at(elapsed)
         pose = FRAME_CENTER[0] - x * size, FRAME_CENTER[1] + y * size, size
@@ -132,29 +143,53 @@ class EntryCamera:
                  (145, 224, 196), 160 * sin(pi * arrival))
 
 
-class EntryFog:
-    """같은 카메라로 그린 두 방 화면을 섞어 탐색 구역과 수리공은 선명하게 유지한다."""
+class EntryTarget:
+    """카메라 연출에서 크기가 같은 렌더 타깃을 재사용한다."""
 
     def __init__(self):
-        self.texture = None
+        self.textures = {}
 
     def close(self):
-        if self.texture:
-            p.SDL_DestroyTexture(self.texture)
-            self.texture = None
+        for texture in self.textures.values():
+            p.SDL_DestroyTexture(texture)
+        self.textures.clear()
 
-    def draw(self, opacity, draw_explored):
-        if not self.texture:
-            self.texture = p.SDL_CreateTexture(p.renderer, p.SDL_PIXELFORMAT_RGB888,
-                                               p.SDL_TEXTUREACCESS_TARGET, WIDTH, HEIGHT)
+    def render(self, scale, paint):
+        if scale not in self.textures:
+            texture = p.SDL_CreateTexture(p.renderer, p.SDL_PIXELFORMAT_RGB888, p.SDL_TEXTUREACCESS_TARGET,
+                                           round(WIDTH * scale), round(HEIGHT * scale))
+            if not texture:
+                return None
+            p.SDL_SetTextureScaleMode(texture, p.SDL_ScaleModeLinear)
+            self.textures[scale] = texture
+        texture = self.textures[scale]
         previous = p.SDL_GetRenderTarget(p.renderer)
-        if not self.texture or p.SDL_SetRenderTarget(p.renderer, self.texture) < 0:
-            draw_explored()
-            return
+        sx, sy = c_float(), c_float()
+        p.SDL_RenderGetScale(p.renderer, byref(sx), byref(sy))
+        if p.SDL_SetRenderTarget(p.renderer, texture) < 0:
+            return None
         try:
-            draw_explored()
+            p.SDL_RenderSetScale(p.renderer, scale, scale)
+            paint()
         finally:
             p.SDL_SetRenderTarget(p.renderer, previous)
-        p.SDL_SetTextureBlendMode(self.texture, p.SDL_BLENDMODE_BLEND)
-        p.SDL_SetTextureAlphaMod(self.texture, round(255 * opacity))
-        p.SDL_RenderCopy(p.renderer, self.texture, None, None)
+            p.SDL_RenderSetScale(p.renderer, sx.value, sy.value)
+        return texture
+
+
+class EntryFog(EntryTarget):
+    """같은 카메라로 그린 두 방 화면을 섞어 탐색 구역과 수리공은 선명하게 유지한다."""
+
+    def draw(self, opacity, draw_explored):
+        sx, sy = c_float(), c_float()
+        p.SDL_RenderGetScale(p.renderer, byref(sx), byref(sy))
+        texture = self.render(sx.value, draw_explored)
+        if not texture:
+            if opacity:
+                draw_explored()
+            return
+        if not opacity:
+            return
+        p.SDL_SetTextureBlendMode(texture, p.SDL_BLENDMODE_BLEND)
+        p.SDL_SetTextureAlphaMod(texture, round(255 * opacity))
+        p.SDL_RenderCopy(p.renderer, texture, None, None)

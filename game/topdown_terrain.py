@@ -1,6 +1,6 @@
 """퍼즐 격자 위에 방별 벽 단차와 국소 조명을 그린다."""
 
-from ctypes import byref, c_int
+from ctypes import byref, c_float, c_int
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from math import ceil, cos, hypot, pi, sin
@@ -532,7 +532,58 @@ def draw_room_reveals(board, background, reveals, player):
         p.SDL_SetRenderDrawBlendMode(p.renderer, previous.value)
 
 
-def draw_terrain(art, board, level, materials, lights, background, now, recesses, gate_openings, *, section=None):
+class TourTerrain:
+    """입장 연출에서 정지한 바닥과 벽, 석문을 텍스처로 재사용한다."""
+
+    def __init__(self):
+        self.stage = None
+        self.textures = {}
+
+    def close(self):
+        for texture in self.textures.values():
+            p.SDL_DestroyTexture(texture)
+        self.textures.clear()
+
+    def draw(self, board, key, background, paint):
+        if key[0] != self.stage:
+            self.close()
+            self.stage = key[0]
+        if key not in self.textures:
+            tile = 128
+            texture = p.SDL_CreateTexture(p.renderer, p.SDL_PIXELFORMAT_RGB888, p.SDL_TEXTUREACCESS_TARGET,
+                                           board.width * tile, board.height * tile)
+            previous = p.SDL_GetRenderTarget(p.renderer)
+            sx, sy = c_float(), c_float()
+            p.SDL_RenderGetScale(p.renderer, byref(sx), byref(sy))
+            if not texture:
+                return False
+            if p.SDL_SetRenderTarget(p.renderer, texture) < 0:
+                p.SDL_DestroyTexture(texture)
+                return False
+            try:
+                try:
+                    p.SDL_RenderSetScale(p.renderer, 1, 1)
+                    p.SDL_SetRenderDrawColor(p.renderer, *background, 255)
+                    p.SDL_RenderClear(p.renderer)
+                    paint(replace(board, camera_pose=(tile / 2, HEIGHT - tile / 2, tile)))
+                finally:
+                    p.SDL_SetRenderTarget(p.renderer, previous)
+                    p.SDL_RenderSetScale(p.renderer, sx.value, sy.value)
+            except Exception:
+                p.SDL_DestroyTexture(texture)
+                raise
+            p.SDL_SetTextureScaleMode(texture, p.SDL_ScaleModeLinear)
+            if len(self.textures) == 2:
+                p.SDL_DestroyTexture(self.textures.pop(next(iter(self.textures))))
+            self.textures[key] = texture
+        size = board.cell_size
+        x, y = board.origin
+        target = p.SDL_FRect(x - size / 2, HEIGHT - y - size / 2, board.width * size, board.height * size)
+        return p.SDL_RenderCopyF(p.renderer, self.textures[key], None, byref(target)) == 0
+
+
+def draw_terrain(art, board, level, materials, lights, background, now, recesses, gate_openings, *, section=None,
+                 tour=False):
     size = board.cell_size
     tints, partitions = topdown_finishes(level.id)
     doorways = section.doorways if section else ()
@@ -548,40 +599,51 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
         painted_floor = floors
         terrain = None
 
-    previous = c_int()
-    p.SDL_GetRenderDrawBlendMode(p.renderer, byref(previous))
-    p.SDL_SetRenderDrawBlendMode(p.renderer, p.SDL_BLENDMODE_BLEND)
-    try:
+    def paint_geometry(projection):
+        tile_size = projection.cell_size
         for y in range(level.height):
             for x in range(level.width):
                 pos = x, y
                 if terrain is not None and pos not in terrain:
                     continue
-                center = board.screen(pos)
+                center = projection.screen(pos)
                 if pos in painted_floor:
-                    art.draw(materials.floor, *center, size, tint=tints.get(pos, FLOOR_TINT))
-                    floor_shadows(center, size, (x, y - 1) not in painted_floor, (x - 1, y) not in painted_floor,
+                    art.draw(materials.floor, *center, tile_size, tint=tints.get(pos, FLOOR_TINT))
+                    floor_shadows(center, tile_size, (x, y - 1) not in painted_floor, (x - 1, y) not in painted_floor,
                                   (x + 1, y) not in painted_floor)
                 else:
                     masonry = pos in doorway_masonry
                     partition = masonry or (pos in walls and pos in partitions)
                     if partition:
-                        art.draw(materials.face, *center, size, tint=PARTITION_TINT)
+                        art.draw(materials.face, *center, tile_size, tint=PARTITION_TINT)
                     else:
                         distance = min((abs(x - fx) + abs(y - fy) for fx, fy in floors), default=3)
                         rock = materials.rocks[int((x + y * 2) % 3 == 0)]
-                        art.draw(rock, *center, size, angle=((x * 3 + y) % 4) * pi / 2,
+                        art.draw(rock, *center, tile_size, angle=((x * 3 + y) % 4) * pi / 2,
                                  opacity=max(.14, .77 - .28 * (distance - 1)))
                     if masonry or pos in walls:
-                        wall_rim(art, board, pos, painted_floor, materials, partition=partition)
+                        wall_rim(art, projection, pos, painted_floor, materials, partition=partition)
                     if pos in recesses:
-                        wall_recess(art, board, pos, recesses[pos], materials)
+                        wall_recess(art, projection, pos, recesses[pos], materials)
+
         stone_gateways = uses_stone_gateways(level)
         for pos in level.gates.keys() & floors:
             if stone_gateways:
-                stone_gateway(art, board, level, pos, materials, gate_openings[pos])
+                stone_gateway(art, projection, level, pos, materials, gate_openings[pos])
             else:
-                doorway_floor(art, board, level, pos, materials)
+                doorway_floor(art, projection, level, pos, materials)
+
+    previous = c_int()
+    p.SDL_GetRenderDrawBlendMode(p.renderer, byref(previous))
+    p.SDL_SetRenderDrawBlendMode(p.renderer, p.SDL_BLENDMODE_BLEND)
+    try:
+        cached = False
+        if tour:
+            key = (level.id, board.width, board.height, walls, painted_floor, terrain, doorway_masonry,
+                   tuple(sorted(recesses.items())), tuple(sorted(gate_openings.items())))
+            cached = art.tour_terrain.draw(board, key, background, paint_geometry)
+        if not cached:
+            paint_geometry(board)
         spill = .18 if section else EXTERIOR_LIGHT_STRENGTH
         reference = board
         if board.camera_pose is not None:

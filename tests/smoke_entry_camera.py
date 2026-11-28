@@ -99,13 +99,22 @@ def exercise(levels, *, skip):
                     after = camera.board(stop + .004).origin
                     assert dist(before, board.origin) > .02
                     assert dist(after, tuple(2 * pos - prev for pos, prev in zip(board.origin, before))) < .15
-                    with patch.object(camera, "speeds", (1.,) * len(camera.times)):
-                        regular_travel = dist(camera.board(stop - .004).origin, camera.board(stop + .004).origin)
+                    left, right = landmark, landmark + 2
+                    regular_travel = (dist(camera.centers[left], camera.centers[right]) * close_size
+                                      * .008 / (camera.times[right] - camera.times[left]))
                     relative_speed = dist(before, after) / regular_travel
                     if level.id == "stage_08" and landmark == 1:
                         assert .40 < relative_speed < .50
                     else:
                         assert .55 < relative_speed < .70
+                    step = .0005
+                    earlier, near_before, near_after, later = (
+                        camera.board(stop + offset * step).origin for offset in (-2, -1, 1, 2))
+                    arrival = tuple((end - 2 * mid + start) / step ** 2
+                                    for start, mid, end in zip(earlier, near_before, board.origin))
+                    departure = tuple((end - 2 * mid + start) / step ** 2
+                                      for start, mid, end in zip(board.origin, near_after, later))
+                    assert dist(arrival, departure) < 80
                     if level.id == "stage_01" and landmark == 0:
                         assert prop_focus["tool_rack", (4, 2.41)] > .95
                     if level.id == "stage_08" and landmark == 1:

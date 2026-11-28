@@ -19,7 +19,7 @@ from game.play_effects import alpha_blend, beam_contacts, trap_motion
 from game.room_atmosphere import BANNER_PROPS
 from game.scenery import draw_mirror_mounts, draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
-from game.topdown_terrain import Light, doorway_shadow, draw_room_reveals, draw_shadows, draw_terrain, materials_for
+from game.topdown_terrain import Light, TourTerrain, doorway_shadow, draw_room_reveals, draw_shadows, draw_terrain, materials_for
 from game.worker_animation import blueprint_pose, smooth
 from game.worker_view import ECHO_COLOR, draw_echo_trail, draw_echo_turn, draw_skeleton_worker, pressed_worker_seals
 
@@ -93,6 +93,7 @@ class TopDownArt:
     def __init__(self):
         self.atlases = {}
         self.outlines = DeviceOutlines()
+        self.tour_terrain = TourTerrain()
         manifest = json.loads((ASSET_ROOT / "manifest.json").read_text(encoding="utf-8"))
         gates = json.loads((ASSET_ROOT / "stone_gates.json").read_text(encoding="utf-8"))
         self.sprites = manifest["sprites"] | gates["sprites"]
@@ -100,6 +101,7 @@ class TopDownArt:
 
     def close(self):
         self.outlines.close()
+        self.tour_terrain.close()
         for atlas in self.atlases.values():
             p.SDL_DestroyTexture(atlas.texture)
             atlas.texture = None
@@ -114,7 +116,7 @@ class TopDownArt:
         return atlas, (left, top, width, height)
 
     def draw(self, name, x, y, size, *, angle=0, opacity=1, height_scale=1, outline=0,
-             inset=(0, 0), rows=None, section=None, lighting=None, tint=None):
+             inset=(0, 0), rows=None, section=None, lighting=None, tint=None, scalable_outline=False):
         atlas, (left, top, width, height) = self.region(name)
         scale = size / max(width, height)
         margin_x, margin_y = round(width * inset[0]), round(height * inset[1])
@@ -136,7 +138,7 @@ class TopDownArt:
             color = lighting.color if lighting else OUTLINE_COLOR
             glow = lighting.strength if lighting else 0
             self.outlines.draw(ASSET_ROOT / self.files[self.sprites[name][0]], (left, top, width, height), rect, angle, outline,
-                               color, glow=glow)
+                               color, glow=glow, scalable=scalable_outline)
         tint = lighting.tint if lighting else tint
         if opacity != 1:
             atlas.opacify(opacity)
@@ -395,7 +397,9 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
 
     background = room_background(scene)
     materials = materials_for(stage)
-    draw_terrain(art, board, level, materials, lights, background, now, recesses, gate_openings, section=section)
+    tour = preview and view.entry_camera is not None
+    draw_terrain(art, board, level, materials, lights, background, now, recesses, gate_openings, section=section,
+                 tour=tour)
     if not section:
         view.device_reactions.draw(board, level, now)
     if not section or level.rubble_track <= section.floor:
@@ -436,7 +440,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         light = lighting.get(pos)
         opacity = device_opacity.get(pos, 1)
         outline = outline_strength(light, emphasized=pos == interaction or sprite in ACTIVE_DEVICES)
-        style = {"outline": outline * opacity, "lighting": light, "opacity": opacity}
+        style = {"outline": outline * opacity, "lighting": light, "opacity": opacity, "scalable_outline": tour}
         device_size = size * DEVICE_SCALES.get(sprite, .68)
         if pos in level.gates:
             if not stone_gateways:

@@ -12,7 +12,7 @@ import pico2d.pico2d as p
 from game.model import DIRECTIONS, INTERACTION_HELP, PUSH_ACTIONS, Game
 from game.navigation import TopDownBoard, find_path
 from game.room_sections import RoomCamera, explored_room, room_section
-from game.entry_camera import EntryCamera, EntryFog, SKIP_FOG_SECONDS
+from game.entry_camera import EntryCamera, EntryFog, EntryTarget, SKIP_FOG_SECONDS
 from game.inspection_controls import CONDUIT_RIM_SECONDS, RoomLook
 from game.inspection_view import (
     LOOK_ENTER, RETURN_BUTTON, TURN_BUTTONS,
@@ -135,6 +135,10 @@ class View:
         self.field_art = FieldArt()
         self.topdown_art = None
         self.entry_fog = EntryFog()
+        self.entry_target = EntryTarget()
+        renderer = p.SDL_RendererInfo()
+        software = p.SDL_GetRendererInfo(p.renderer, ctypes.byref(renderer)) == 0 and renderer.flags & p.SDL_RENDERER_SOFTWARE
+        self.entry_scale = .625 if software else 1.
         self.inspection_backdrop = InspectionBackdrop()
         self.mouse_position = None
         self.inspected = None
@@ -192,6 +196,7 @@ class View:
 
     def close(self):
         self.entry_fog.close()
+        self.entry_target.close()
         self.audio.close()
         self.field_art.close()
         self.inspection_backdrop.close()
@@ -1043,7 +1048,7 @@ class View:
         self._draw_board(game, self.now(), preview=board, preview_section=section)
 
     def _draw_board(self, game, now, *, preview=None, preview_section=None, blueprint_gesture=None,
-                    fog_progress=None, scenery_focus=0.):
+                    fog_progress=None, scenery_focus=0., prepare_fog=False):
         level, state = game.level, game.state
         if self.mirror_game is not game:
             self.mirror_game, self.mirror_motions = game, {}
@@ -1109,15 +1114,18 @@ class View:
 
         if fog_progress is None or not section or fog_progress >= 1:
             return paint(board, section, preview is not None)
-        full = TopDownBoard.fit(level.width, level.height, level.walls)
-        paint(replace(full, camera_pose=(*board.origin, board.cell_size)), None, True)
-        if fog_progress <= 0 and preview is not None:
-            return
 
         def draw_explored():
             self.draw_room_backdrop(game)
             paint(board, section, preview is not None)
 
+        if prepare_fog:
+            # 전경이 움직이기 전에 탐색 시야의 텍스처와 조명을 준비한다.
+            self.entry_fog.draw(0, draw_explored)
+        full = TopDownBoard.fit(level.width, level.height, level.walls)
+        paint(replace(full, camera_pose=(*board.origin, board.cell_size)), None, True)
+        if fog_progress <= 0 and preview is not None:
+            return
         self.entry_fog.draw(smooth(fog_progress), draw_explored)
 
     def coordinate_overlay(self, level, projection, *, visible=None):
@@ -1428,18 +1436,31 @@ class View:
 
     def draw(self, game, index, total):
         self.update_tutorial(game)
-        self.draw_room_backdrop(game)
         if self.entry_camera:
             camera = self.entry_camera
-            elapsed = self.now() - camera.started
+            elapsed = 0. if camera.first_frame else self.now() - camera.started
             if elapsed < camera.duration:
                 board = camera.board(elapsed)
                 focus = camera.landmark_focus(elapsed)
-                self._draw_board(game, self.now(), preview=board, preview_section=camera.section,
-                                 fog_progress=camera.fog_progress(elapsed), scenery_focus=focus)
+
+                def paint():
+                    self.draw_room_backdrop(game)
+                    self._draw_board(game, self.now(), preview=board, preview_section=camera.section,
+                                     fog_progress=camera.fog_progress(elapsed), scenery_focus=focus,
+                                     prepare_fog=camera.first_frame)
+
+                texture = self.entry_target.render(self.entry_scale, paint) if self.entry_scale < 1 else None
+                if texture:
+                    p.SDL_RenderCopy(p.renderer, texture, None, None)
+                else:
+                    paint()
                 camera.draw_arrival(board, game.level.start, elapsed)
+                if camera.first_frame:
+                    camera.started = self.now()
+                    camera.first_frame = False
                 return
             self.entry_camera = None
+        self.draw_room_backdrop(game)
         self.board(game)
         if game.level.id == PRACTICE_ID:
             draw_guide(self, game)
@@ -2032,6 +2053,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                 elif not practice:
                     if game.level.paint_plates and not (view.entry_camera or game.failed or game.state.cleared):
                         view.blueprint_status(game)
+                    if view.entry_camera:
+                        feedback.entered_at = view.entry_camera.started
                     feedback.draw(view, game, index, len(levels))
             else:
                 front_end.draw(view)

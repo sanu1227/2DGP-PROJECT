@@ -87,19 +87,26 @@ class DeviceOutlines:
                 p.SDL_FreeSurface(source)
         return self.alpha[path]
 
-    def draw(self, path, clip, rect, angle, opacity, color=OUTLINE_COLOR, *, glow=0):
+    def draw(self, path, clip, rect, angle, opacity, color=OUTLINE_COLOR, *, glow=0, scalable=False):
         if rect.w < 1 or rect.h < 1:
             return
+        sample = (rect.w, rect.h)
+        if scalable:
+            # 줌 중에는 같은 윤곽 텍스처를 크기만 바꿔 쓴다.
+            width, height = clip[2:]
+            scale = 96 / max(width, height)
+            sample = max(1, round(width * scale)), max(1, round(height * scale))
         if round(255 * glow):
-            self.draw_layer(path, clip, rect, angle, glow, color, GLOW_RADIUS, glow_pixels)
-        self.draw_layer(path, clip, rect, angle, opacity, color, RADIUS, outline_pixels)
+            self.draw_layer(path, clip, rect, angle, glow, color, GLOW_RADIUS, glow_pixels, sample)
+        self.draw_layer(path, clip, rect, angle, opacity, color, RADIUS, outline_pixels, sample)
 
-    def draw_layer(self, path, clip, rect, angle, opacity, color, padding, make_pixels):
-        key = path, clip, rect.w, rect.h, padding
-        width, height = rect.w + 2 * padding, rect.h + 2 * padding
+    def draw_layer(self, path, clip, rect, angle, opacity, color, padding, make_pixels, sample):
+        sample_w, sample_h = sample
+        key = path, clip, sample_w, sample_h, padding
+        width, height = sample_w + 2 * padding, sample_h + 2 * padding
         if key not in self.textures:
             atlas_width, alpha = self.atlas_alpha(path)
-            pixels = make_pixels(alpha, atlas_width, clip, rect.w, rect.h)
+            pixels = make_pixels(alpha, atlas_width, clip, sample_w, sample_h)
             surface = p.SDL_CreateRGBSurfaceWithFormatFrom(pixels, width, height, 32, width * 4,
                                                          p.SDL_PIXELFORMAT_RGBA32)
             if not surface:
@@ -111,11 +118,12 @@ class DeviceOutlines:
                 self.textures[key] = texture
             finally:
                 p.SDL_FreeSurface(surface)
-        frame = p.SDL_Rect(rect.x - padding, rect.y - padding, width, height)
+        edge_x, edge_y = padding * rect.w / sample_w, padding * rect.h / sample_h
+        frame = p.SDL_FRect(rect.x - edge_x, rect.y - edge_y, rect.w + 2 * edge_x, rect.h + 2 * edge_y)
         texture = self.textures[key]
         p.SDL_SetTextureColorMod(texture, *color)
         p.SDL_SetTextureAlphaMod(texture, round(255 * opacity))
-        p.SDL_RenderCopyEx(p.renderer, texture, None, frame, degrees(-angle), None, p.SDL_FLIP_NONE)
+        p.SDL_RenderCopyExF(p.renderer, texture, None, frame, degrees(-angle), None, p.SDL_FLIP_NONE)
 
     def close(self):
         for texture in self.textures.values():
