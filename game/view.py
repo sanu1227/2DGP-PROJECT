@@ -1396,8 +1396,10 @@ class View:
             elapsed = self.now() - camera.started
             if elapsed < camera.duration:
                 board = camera.board(elapsed)
-                self._draw_board(game, self.now(), preview=board, preview_section=camera.section)
-                camera.draw_accents(self.topdown_art, board, game.level.start, elapsed)
+                self._draw_board(game, self.now(), preview=board)
+                if game.level.paint_plates:
+                    self.draw_circuits(game, board)
+                camera.draw_arrival(board, game.level.start, elapsed)
                 return
             self.entry_camera = None
         self.board(game)

@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pico2d.pico2d as p
 
-from game import view
+from game import topdown, view
 from game.blueprint_rooms import blueprint_rooms
 from game.levels import DIRECTIONS, load_levels
 
@@ -30,13 +30,17 @@ def exercise(levels, *, skip):
             assert game.level == level and camera is not None
             start = game.state.player
             visited = set(game.visited_cells)
+            assert terrain.call_args.kwargs["section"] is None
             now += .62
             yield None
+            assert terrain.call_args.kwargs["section"] is None
             assert game.state.moves == 0 and game.visited_cells == visited
             if not skip:
                 now += camera.duration
                 yield None
                 assert display.entry_camera is None and game.state.player == start
+                assert terrain.call_args.kwargs["section"] == display.work_section(game)
+                assert game.visited_cells == visited
                 assert camera.board(camera.duration).origin == display.play_projection(game).origin
                 continue
             for direction, (dx, dy) in DIRECTIONS.items():
@@ -48,6 +52,7 @@ def exercise(levels, *, skip):
             yield getattr(p, "SDLK_" + keys[direction])
             assert display.entry_camera is None and game.state.moves == 1
             assert game.state.player == dest
+            assert terrain.call_args.kwargs["section"] == display.work_section(game)
         yield p.SDLK_ESCAPE
         yield p.SDLK_DOWN
         yield p.SDLK_RETURN
@@ -72,6 +77,7 @@ def exercise(levels, *, skip):
         return get_events()
 
     with ExitStack() as stack:
+        terrain = stack.enter_context(patch.object(topdown, "draw_terrain", wraps=topdown.draw_terrain))
         stack.enter_context(patch.object(p, "get_events", events))
         stack.enter_context(patch.object(view.View, "draw", observe))
         stack.enter_context(patch.object(view, "perf_counter", lambda: now))
