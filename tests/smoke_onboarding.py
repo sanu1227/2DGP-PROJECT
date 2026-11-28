@@ -460,14 +460,14 @@ def main():
         current = None
         skip_logos()
         steps.extend([
-            ([p.SDLK_8], "title", 0, None),
-            ([p.SDLK_RETURN], "playing", 0, None, "stage_02"),
-            ([p.SDLK_1], "playing", 0, None, "stage_02"),
-            (["close"], "playing", 0, None, "stage_02"),
+            ([p.SDLK_8], "playing", 0, None, "stage_08"),
+            ([p.SDLK_1], "playing", 0, None, "stage_01"),
+            (["close"], "playing", 0, None, "stage_01"),
         ])
+        saved = progress.path.read_bytes()
         view.run(levels, progress=progress)
         assert not steps
-        assert displays[-1].entry_camera is None
+        assert progress.path.read_bytes() == saved
         for index, level in enumerate(levels):
             current = None
             skip_logos()
@@ -476,7 +476,7 @@ def main():
                 ([p.SDLK_1 + index, p.SDLK_d, p.SDLK_SPACE], "playing", 0, None, level.id),
                 (["close"], "playing", 0, None, level.id),
             ])
-            view.run(levels, developer_mode=True)
+            view.run(levels)
             assert not steps
             assert games[-1].state == Game(level).state and not games[-1].history
         # A shortcut for a room absent from the supplied level list must be ignored.

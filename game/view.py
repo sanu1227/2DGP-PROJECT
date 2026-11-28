@@ -1692,8 +1692,6 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
             p.SDLK_1: 0, p.SDLK_2: 1, p.SDLK_3: 2,
             p.SDLK_4: 3, p.SDLK_5: 4, p.SDLK_6: 5, p.SDLK_7: 6, p.SDLK_8: 7,
         }
-        if not developer_mode:
-            stage_keys.clear()
         play_keys = actions.keys() | stage_keys.keys() | {p.SDLK_b, p.SDLK_F2, p.SDLK_z}
         entry_skip_keys = play_keys | {p.SDLK_f}
         restart_pressed_at = None
