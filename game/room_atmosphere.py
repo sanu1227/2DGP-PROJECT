@@ -7,8 +7,9 @@ import pico2d.pico2d as p
 from game.play_effects import alpha_blend
 
 LIGHT_PROPS = frozenset({"lantern", "candle_sconce", "candles", "brazier", "crystal_sconce"})
+BANNER_PROPS = frozenset({"treasure_banner", "crypt_banner", "archive_banner"})
 SCENERY_PROPS = LIGHT_PROPS | {
-    "sarcophagus", "books", "tool_rack", "air_vent", "wall_pipes", "elbow_pipe", "treasure", "throne",
+    "sarcophagus", "books", "tool_rack", "crest", "air_vent", "wall_pipes", "elbow_pipe", "treasure",
 }
 
 
@@ -18,14 +19,15 @@ class RoomAtmosphere:
         self.began = now
         self.art = art
 
-    def banner(self, now, gust=0):
-        return .056 * sin((now - self.began) * 1.9) + .23 * gust
+    def banner(self, now, cell, gust=0):
+        x, y = cell
+        return .085 * sin((now - self.began) * 2.1 + x * .76 + y * .48) + .23 * gust
 
-    def draw(self, kind, x, y, size, now, *, gust=0):
+    def draw(self, kind, x, y, size, now, cell, *, gust=0):
         if kind not in SCENERY_PROPS:
             return
         age = max(0, now - self.began)
-        phase = (x * .016 + y * .023) % (2 * pi)
+        phase = (cell[0] * .89 + cell[1] * 1.37) % (2 * pi)
         moment = (age + phase) % 4.6
         rare = moment / 1.55
         with alpha_blend():
@@ -39,10 +41,22 @@ class RoomAtmosphere:
                 lift = sin(pi * rare / .56)
                 p.draw_line(x - size * .16, y, x + size * .11,
                             y + size * .19 * lift, 211, 191, 149, round(155 * lift))
-            elif kind == "tool_rack" and self.stage == "stage_01" and rare < .66:
-                shift = sin(rare * 17) * (1 - rare / .66) * size * .13
-                p.draw_line(x + size * .11, y, x + size * .11 + shift,
-                            y - size * .19, 197, 182, 148, round(124 * (1 - rare / .66)))
+            elif kind == "tool_rack":
+                pivot_x = x + size * .21
+                pivot_y = y + size * .032
+                shift = sin(age * 2.8 + phase) * size * .08
+                tip_x, tip_y = pivot_x + shift, pivot_y - size * .28
+                p.draw_line(pivot_x, pivot_y, tip_x, tip_y, 37, 31, 32, 235)
+                p.draw_line(pivot_x - 1, pivot_y, tip_x - 1, tip_y, 174, 164, 130, 217)
+                p.draw_circle(tip_x, tip_y, max(2, round(size * .038)), 190, 180, 152, 210)
+            elif kind == "crest" and self.stage == "stage_04":
+                for side in (-1, 1):
+                    base_x = x + side * size * .16
+                    for link in range(5):
+                        t = (link + 1) / 5
+                        sway = sin(age * 2.25 + phase + side * .6) * t * size * .07
+                        p.draw_circle(base_x + sway, y - size * (.16 + t * .25),
+                                      max(2, round(size * .034)), 120, 121, 126, 179)
             elif self.stage == "stage_04" and kind == "air_vent" and rare < 1:
                 self.drip(x + size * .14, y - size * .25, size, rare)
             elif self.stage == "stage_05" and kind in ("wall_pipes", "elbow_pipe"):
@@ -52,12 +66,17 @@ class RoomAtmosphere:
                             round(85 * sin(pi * flow)))
                 if rare < 1:
                     self.drip(x + size * .14, y - size * .26, size, rare)
+                if kind == "wall_pipes":
+                    drop = (age * .83 + phase) % 1
+                    self.drip(x + size * .24, y - size * .61, size, drop)
             elif self.stage == "stage_06" and kind == "air_vent":
                 radius = size * .16
                 for i in range(3):
                     angle = age * 4 + i * 2 * pi / 3
                     p.draw_line(x, y, x + cos(angle) * radius, y + sin(angle) * radius,
-                                154, 166, 162, 99)
+                                172, 189, 187, 181)
+                    p.draw_line(x, y, x + cos(angle + .28) * radius, y + sin(angle + .28) * radius,
+                                135, 155, 153, 125)
             elif self.stage == "stage_06" and kind == "elbow_pipe" and rare < 1:
                 self.steam(x + size * .12, y, size, rare)
             elif self.stage == "stage_07" and kind == "treasure" and rare < .55:
@@ -81,6 +100,13 @@ class RoomAtmosphere:
         if kind == "crystal_sconce":
             p.draw_circle(x, y, max(2, round(size * .095)), 139, 198, 236,
                           round(63 * flicker), filled=True)
+            if self.stage == "stage_03":
+                for i in range(3):
+                    rise = (age * .58 + phase + i / 3) % 1
+                    px = x + size * .21 * sin(rise * 3.6 + i * 2)
+                    py = y + size * (.08 + rise * .47)
+                    p.draw_circle(px, py, max(1, round(size * .035)), 169, 218, 251,
+                                  round(193 * sin(pi * rise)), filled=True)
             return
         if self.stage == "stage_02" and kind in ("candle_sconce", "candles") and rare < .65:
             flicker *= .55 + .45 * cos(pi * rare / .65) ** 2

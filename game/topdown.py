@@ -16,6 +16,7 @@ from game.levels import DIRECTIONS
 from game.magic import mirror_output
 from game.mechanics import mirror_cells
 from game.play_effects import alpha_blend, beam_contacts, trap_motion
+from game.room_atmosphere import BANNER_PROPS
 from game.scenery import draw_mirror_mounts, draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
 from game.topdown_terrain import Light, doorway_shadow, draw_room_reveals, draw_shadows, draw_terrain, materials_for
@@ -38,6 +39,7 @@ DECOR = {
     "treasury_treasure_banner": "treasure_banner", "boss_throne": "throne", "boss_brazier": "brazier",
     "forge_mount_lamp": "lantern", "forge_mount_tools": "tool_rack", "forge_mount_vent": "air_vent",
     "crypt_mount_sconce": "candle_sconce", "crypt_mount_banner": "crypt_banner", "crypt_mount_crest": "crest",
+    "crypt_mount_candles": "candles", "treasury_mount_banner": "treasure_banner",
     "archive_mount_sconce": "crystal_sconce", "archive_mount_banner": "archive_banner",
     "sewer_mount_lamp": "lantern", "sewer_mount_pipes": "wall_pipes",
 }
@@ -279,7 +281,7 @@ def room_props(scene, *, visible_floor=None):
             if not mounted:
                 recesses[(x, y)] = (dx, dy)
             offset = .41 if mounted else .05
-            props.append((sprite, (x + dx * offset, y + dy * offset), .38 if mounted else entry["scale"]))
+            props.append((sprite, (x + dx * offset, y + dy * offset), entry.get("scale", .38)))
             if sprite in PROP_LIGHTS:
                 lights.append(Light((x + dx * .73, y + dy * .73), *PROP_LIGHTS[sprite]))
     return props, lights, recesses
@@ -415,9 +417,9 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             art.draw(plinth, x, y, size * (.83 if workshop else .85))
             y += size * .06
         gust = view.device_reactions.gust(pos, now)
-        sway = view.room_atmosphere.banner(now, gust) if sprite == "treasure_banner" else 0
+        sway = view.room_atmosphere.banner(now, pos, gust) if sprite in BANNER_PROPS else 0
         art.draw(sprites.get(sprite, sprite), x + prop_size * .45 * sin(sway), y, prop_size, angle=sway)
-        view.room_atmosphere.draw(sprite, x, y, prop_size, now, gust=gust)
+        view.room_atmosphere.draw(sprite, x, y, prop_size, now, pos, gust=gust)
 
     visible = section.floor if section else None
     view.room_debris.draw(board, now, visible=visible)
