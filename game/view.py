@@ -12,6 +12,7 @@ import pico2d.pico2d as p
 from game.model import DIRECTIONS, INTERACTION_HELP, PUSH_ACTIONS, Game
 from game.navigation import TopDownBoard, find_path
 from game.room_sections import RoomCamera, explored_room, room_section
+from game.entry_camera import EntryCamera
 from game.inspection_controls import CONDUIT_RIM_SECONDS, RoomLook
 from game.inspection_view import (
     LOOK_ENTER, RETURN_BUTTON, TURN_BUTTONS,
@@ -41,7 +42,7 @@ from game.play_audio import PlayAudio
 from game.room_debris import RoomDebris
 from game.room_atmosphere import RoomAtmosphere
 from game.play_effects import ChuteFeedback, DEPLOY_MOTION_SECONDS, WorkFeedback, WORK_SECONDS, dust, push_scrape, ring
-from game.topdown import ITEMS as TOPDOWN_ITEMS, TopDownArt, draw_board as draw_topdown_board
+from game.topdown import ITEMS as TOPDOWN_ITEMS, TopDownArt, draw_board as draw_topdown_board, room_props
 from game.worker_view import (
     BRACE_SECONDS, STRIDE_SECONDS, EchoMotion, draw_direction_arrow, draw_recording_progress,
     draw_worker_status,
@@ -239,6 +240,7 @@ class View:
 
     def reset_player(self):
         self.room_camera = RoomCamera()
+        self.entry_camera = None
         self.audio.reset()
         self.receiver_feedback.reset()
         self.bump_at = None
@@ -1389,6 +1391,15 @@ class View:
     def draw(self, game, index, total):
         self.update_tutorial(game)
         self.draw_room_backdrop(game)
+        if self.entry_camera:
+            camera = self.entry_camera
+            elapsed = self.now() - camera.started
+            if elapsed < camera.duration:
+                board = camera.board(elapsed)
+                self._draw_board(game, self.now(), preview=board, preview_section=camera.section)
+                camera.draw_accents(self.topdown_art, board, game.level.start, elapsed)
+                return
+            self.entry_camera = None
         self.board(game)
         if game.level.id == PRACTICE_ID:
             draw_guide(self, game)
@@ -1429,6 +1440,22 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
         game = Game(levels[index], keep_history=False)
         track_progress = False
         saved_clear = None
+        session_visits = set()
+
+        def begin_entry(*, resume=False, save_visit=False):
+            room = game.level.id
+            now = view.now()
+            visited = room in session_visits or (progress is not None and room in progress.visited_rooms)
+            if not visited and not resume and not game.state.cleared:
+                section = view.work_section(game)
+                board = section.board if section else view.projection(game.level)
+                props, _, _ = room_props(scene_for(game.level))
+                camera = EntryCamera(game, board, section, props, now)
+                view.entry_camera = camera
+            feedback.enter(game, now, duration=view.entry_camera.duration if view.entry_camera else 0)
+            session_visits.add(room)
+            if save_visit and progress:
+                progress.visit(room)
 
         def enter_game(next_game):
             nonlocal game, inspection_look, workbench, trap_work
@@ -1441,14 +1468,15 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
             view.mouse_position = None
             view.inspected = None
 
-        def select_room(new_index):
+        def select_room(new_index, *, resume=False, save_visit=False):
             nonlocal index
             index = new_index
             enter_game(Game(levels[index], keep_history=False))
+            begin_entry(resume=resume, save_visit=save_visit)
 
         def next_room():
             if game.level.id == PRACTICE_ID:
-                select_room(0)
+                select_room(0, save_visit=track_progress)
                 return
             if index + 1 == len(levels):
                 front_end.ending_return = "rooms" if feedback.replay else "title"
@@ -1462,7 +1490,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
             if game.level.id == "stage_04":
                 front_end.activate("midpoint")
                 return
-            select_room(index + 1)
+            select_room(index + 1, save_visit=track_progress)
 
         def restart_room():
             nonlocal inspection_look, workbench, trap_work
@@ -1470,7 +1498,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
             workbench = None
             trap_work = None
             game.restart()
-            feedback.enter(game, view.now())
+            feedback.enter(game, view.now(), duration=0)
             view.tutorial_phase = None
             view.reset_player()
             view.reset_gates()
@@ -1602,8 +1630,11 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
         if not developer_mode:
             stage_keys.clear()
         play_keys = actions.keys() | stage_keys.keys() | {p.SDLK_b, p.SDLK_F2, p.SDLK_z}
+        entry_skip_keys = play_keys | {p.SDLK_f}
         restart_pressed_at = None
         running, frames = True, 0
+        if not show_title:
+            begin_entry()
         while running:
             if blueprint_editor is not None and (result := blueprint_editor.closing_result()) is not None:
                 previous = game.state
@@ -1633,6 +1664,14 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
             if trap_work is not None and trap_work.advance(view.now()):
                 confirm_trap_work()
             for event in events:
+                if (view.entry_camera and not screen_changed and not play_menu.active
+                        and front_end.screen == "playing"
+                        and ((event.type == p.SDL_KEYDOWN and event.key in entry_skip_keys)
+                             or event.type == p.SDL_MOUSEBUTTONDOWN)):
+                    view.entry_camera = None
+                    feedback.entry_duration = 0
+                    if event.type == p.SDL_MOUSEBUTTONDOWN:
+                        continue
                 if (not screen_changed and inspection_look is not None
                         and inspection_look.conduit_marked_at is not None
                         and event.type == p.SDL_KEYDOWN and event.key in play_keys
@@ -1668,16 +1707,16 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                         track_progress = progress is not None
                         feedback.replay = False
                     elif result == "continue":
-                        select_room(progress.checkpoint)
+                        select_room(progress.checkpoint, resume=True, save_visit=True)
                         if progress.suspended is not None:
                             progress.suspended.restore(game)
                             view.facing = progress.suspended.facing
                         track_progress = True
                         feedback.replay = False
                     elif result == "midpoint_continue":
-                        select_room(index + 1)
+                        select_room(index + 1, save_visit=track_progress)
                     elif result and result.startswith("room:"):
-                        select_room(int(result.split(":")[1]))
+                        select_room(int(result.split(":")[1]), resume=True)
                         track_progress = False
                         feedback.replay = True
                     if result is not None:
@@ -1950,7 +1989,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                                   if target == 1 and now >= began + duration}
                     game.confirm_gate_open(open_gates)
                 elif not practice:
-                    if game.level.paint_plates and not (game.failed or game.state.cleared):
+                    if game.level.paint_plates and not (view.entry_camera or game.failed or game.state.cleared):
                         view.blueprint_status(game)
                     feedback.draw(view, game, index, len(levels))
             else:

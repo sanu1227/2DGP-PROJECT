@@ -29,12 +29,14 @@ class StageFeedback:
     def __init__(self):
         self.game = None
         self.entered_at = 0.0
+        self.entry_duration = ENTRY_SECONDS
         self.completed_at = None
         self.replay = False
 
-    def enter(self, game, now):
+    def enter(self, game, now, *, duration=ENTRY_SECONDS):
         self.game = game
         self.entered_at = now
+        self.entry_duration = duration
         self.completed_at = None
 
     def update(self, game, now):
@@ -53,7 +55,7 @@ class StageFeedback:
         return Button("next", label, (600, 240, 1000, 304))
 
     def entry_visible(self, now):
-        return 0 <= now - self.entered_at < ENTRY_SECONDS
+        return 0 <= now - self.entered_at < self.entry_duration
 
     def draw(self, view, game, index, total):
         now = view.now()
@@ -79,15 +81,16 @@ class StageFeedback:
                 elapsed = age - duration
             self.draw_result(view, game, index, total, elapsed)
         elif self.entry_visible(now):
-            self.draw_entry(view, game, now - self.entered_at)
+            self.draw_entry(view, game, self.entered_at + self.entry_duration - now)
 
     @staticmethod
-    def draw_entry(view, game, elapsed):
-        opacity = min(1, (ENTRY_SECONDS - elapsed) / ENTRY_FADE_SECONDS)
+    def draw_entry(view, game, remaining):
+        opacity = min(1, remaining / ENTRY_FADE_SECONDS)
         alpha = round(255 * opacity)
         title = game.level.title
         size = 32
-        x, y = WIDTH // 2, HEIGHT // 2
+        x = WIDTH // 2
+        y = round(HEIGHT * .78) if view.entry_camera else HEIGHT // 2
         shadow_width = view.text_width(title, size) / 2 + 126
         with alpha_blend():
             radial_layer(x, y + 4, shadow_width, 82, (6, 9, 12), round(235 * opacity))
@@ -100,6 +103,8 @@ class StageFeedback:
                 p.draw_line(x - span, ornament_y + offset, x + span, ornament_y + offset, *GOLD, alpha)
         view.centered(x, y - 2, title, size, (8, 11, 13, alpha))
         view.centered(x, y, title, size, (*INK, alpha))
+        if view.entry_camera:
+            view.centered(x, 56, "WASD / 방향키로 바로 이동", 16, (*MUTED, alpha))
 
     def draw_result(self, view, game, index, total, elapsed):
         fade_to_black(.64)

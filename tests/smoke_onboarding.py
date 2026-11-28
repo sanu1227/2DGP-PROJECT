@@ -428,6 +428,7 @@ def main():
         view.run(levels, progress=progress, developer_mode=True)
         assert not steps
         assert progress.records == {"stage_01": len(first_route)}
+        assert Progress(progress.path, levels).visited_rooms == {"stage_01", "stage_02"}
         # 타이틀 종료 버튼과 키보드 시작, 전환 직후 창 닫기도 실제 루프로 검사한다.
         for scenario in (
             [([p.SDLK_DOWN, p.SDLK_RETURN], "title", 0, None)],
@@ -466,6 +467,7 @@ def main():
         ])
         view.run(levels, progress=progress)
         assert not steps
+        assert displays[-1].entry_camera is None
         for index, level in enumerate(levels):
             current = None
             skip_logos()

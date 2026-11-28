@@ -1,7 +1,7 @@
 """퍼즐 격자 위에 방별 벽 단차와 국소 조명을 그린다."""
 
 from ctypes import byref, c_int
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from math import ceil, cos, hypot, pi, sin
 
@@ -583,7 +583,9 @@ def draw_terrain(art, board, level, materials, lights, background, now, recesses
             else:
                 doorway_floor(art, board, level, pos, materials)
         spill = .18 if section else EXTERIOR_LIGHT_STRENGTH
-        reference = section.board if board.camera_pose is not None else board
+        reference = board
+        if board.camera_pose is not None:
+            reference = section.board if section else replace(board, camera_pose=None)
         mesh, triangles, animated = lighting_mesh(reference, floors, lights, background, spill, doorways)
         if reference is not board:
             mesh = position_lighting(mesh, reference, board)
