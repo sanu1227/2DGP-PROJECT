@@ -12,6 +12,7 @@ from game.blueprint_rooms import blueprint_rooms
 from game.entry_camera import EntryFog, FOG_SECONDS, SKIP_FOG_SECONDS, ZOOM_HALF_SECONDS
 from game.layout import HEIGHT, WIDTH
 from game.levels import DIRECTIONS, load_levels
+from game.room_atmosphere import RoomAtmosphere
 from tests.smoke_play_menu import pixels
 
 
@@ -21,7 +22,13 @@ def exercise(levels, *, skip):
     draw = view.View.draw
     get_events = p.get_events
     draw_fog = EntryFog.draw
+    draw_prop = RoomAtmosphere.draw
     opacities = []
+    prop_focus = {}
+
+    def check_prop(atmosphere, kind, x, y, size, time, cell, *, gust=0, focus=0):
+        prop_focus[kind, cell] = focus
+        draw_prop(atmosphere, kind, x, y, size, time, cell, gust=gust, focus=focus)
 
     def check_fog(layer, opacity, draw_explored):
         opacities.append(opacity)
@@ -45,6 +52,7 @@ def exercise(levels, *, skip):
     def observe(self, room, index, total):
         nonlocal display, game
         display, game = self, room
+        prop_focus.clear()
         draw(self, room, index, total)
 
     def steps():
@@ -59,9 +67,10 @@ def exercise(levels, *, skip):
             assert terrain.call_args.kwargs["section"] is None
             opening = terrain.call_args.args[1]
             left, top, right, bottom = opening.bounds
-            for corner in ((left, top), (right, bottom)):
+            for corner in ((left - .5, top - .5), (right + .5, bottom + .5)):
                 x, y = opening.screen(corner)
                 assert 0 < x < WIDTH and 0 < y < HEIGHT
+            assert not any(prop_focus.values())
             now += .62
             yield None
             assert terrain.call_args.kwargs["section"] is None
@@ -80,22 +89,27 @@ def exercise(levels, *, skip):
                     with patch.object(camera, "zooms", ()):
                         normal_sizes = [camera.board(t).cell_size for t in samples]
                     zoom = [close / normal for close, normal in zip(zoomed_sizes, normal_sizes)]
-                    expected = 1.13 if level.id == "stage_08" and landmark == 1 else 1.09
+                    expected = 1.33 if level.id == "stage_08" and landmark == 1 else 1.26
                     assert abs(zoom[2] - expected) < 1e-6
                     assert zoom[0] == zoom[4] == 1
                     assert 1 < zoom[1] < zoom[2] and 1 < zoom[3] < zoom[2]
                     # 감속 중에도 경유점 양쪽에서 카메라 속도가 부드럽게 이어진다.
-                    before = camera.board(stop - .01).origin
-                    after = camera.board(stop + .01).origin
-                    assert dist(before, board.origin) > .1
-                    assert dist(after, tuple(2 * pos - prev for pos, prev in zip(board.origin, before))) < .4
+                    before = camera.board(stop - .004).origin
+                    after = camera.board(stop + .004).origin
+                    assert dist(before, board.origin) > .02
+                    assert dist(after, tuple(2 * pos - prev for pos, prev in zip(board.origin, before))) < .15
                     with patch.object(camera, "speeds", (1.,) * len(camera.times)):
-                        regular_travel = dist(camera.board(stop - .01).origin, camera.board(stop + .01).origin)
+                        regular_travel = dist(camera.board(stop - .004).origin, camera.board(stop + .004).origin)
                     relative_speed = dist(before, after) / regular_travel
                     if level.id == "stage_08" and landmark == 1:
                         assert .40 < relative_speed < .50
                     else:
                         assert .55 < relative_speed < .70
+                    if level.id == "stage_01" and landmark == 0:
+                        assert prop_focus["tool_rack", (4, 2.41)] > .95
+                    if level.id == "stage_08" and landmark == 1:
+                        assert prop_focus["crypt_banner", (8, 5.41)] > .95
+                        assert prop_focus["crypt_banner", (10, 5.41)] > .95
                 assert all(dist(first, second) > 90 for first, second in zip(poses, poses[1:]))
             opacities.clear()
             if camera.section and (not skip or index % 2 and level.id != "stage_08"):
@@ -127,6 +141,7 @@ def exercise(levels, *, skip):
             assert display.entry_camera is None and game.state.moves == 1
             assert game.state.player == dest
             assert terrain.call_args.kwargs["section"] == display.work_section(game)
+            assert not any(prop_focus.values())
             if camera.section:
                 remaining = display.skip_fog_until - display.now()
                 assert 0 < remaining <= SKIP_FOG_SECONDS + 1e-8
@@ -162,6 +177,7 @@ def exercise(levels, *, skip):
 
     with ExitStack() as stack:
         stack.enter_context(patch.object(EntryFog, "draw", check_fog))
+        stack.enter_context(patch.object(RoomAtmosphere, "draw", check_prop))
         terrain = stack.enter_context(patch.object(topdown, "draw_terrain", wraps=topdown.draw_terrain))
         stack.enter_context(patch.object(p, "get_events", events))
         stack.enter_context(patch.object(view.View, "draw", observe))

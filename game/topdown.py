@@ -11,7 +11,7 @@ from game.device_outline import DeviceOutlines, OUTLINE_COLOR
 from game.gate_art import PRESSURE_GATE, gate_art, gate_axis, uses_stone_gateways
 from game.hinged_gate import draw_hinged_gate
 from game.stage_feedback import palace_pulse
-from game.layout import HEIGHT
+from game.layout import BOARD_BOTTOM, BOARD_TOP, HEIGHT, WIDTH
 from game.levels import DIRECTIONS
 from game.magic import mirror_output
 from game.mechanics import mirror_cells
@@ -20,7 +20,7 @@ from game.room_atmosphere import BANNER_PROPS
 from game.scenery import draw_mirror_mounts, draw_rubble_track, texture_tint
 from game.themes import room_background, scene_for
 from game.topdown_terrain import Light, doorway_shadow, draw_room_reveals, draw_shadows, draw_terrain, materials_for
-from game.worker_animation import blueprint_pose
+from game.worker_animation import blueprint_pose, smooth
 from game.worker_view import ECHO_COLOR, draw_echo_trail, draw_echo_turn, draw_skeleton_worker, pressed_worker_seals
 
 
@@ -326,7 +326,7 @@ def draw_beams(board, segments, doorways=()):
 
 def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror_positions,
                gate_statuses, gate_openings, rubble_contacts, *, preview=False, blueprint_gesture=None, section=None,
-               reveals=()):
+               reveals=(), scenery_focus=0.):
     level, state = game.level, game.state
     art = view.topdown_art
     size, half = board.cell_size, board.half_width
@@ -416,10 +416,14 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         if plinth:
             art.draw(plinth, x, y, size * (.83 if workshop else .85))
             y += size * .06
+        distance = hypot(x - WIDTH / 2, y - (BOARD_BOTTOM + BOARD_TOP) / 2) / size
+        focus = scenery_focus * smooth((4 - distance) / 2.5)
         gust = view.device_reactions.gust(pos, now)
-        sway = view.room_atmosphere.banner(now, pos, gust) if sprite in BANNER_PROPS else 0
-        art.draw(sprites.get(sprite, sprite), x + prop_size * .45 * sin(sway), y, prop_size, angle=sway)
-        view.room_atmosphere.draw(sprite, x, y, prop_size, now, pos, gust=gust)
+        sway = view.room_atmosphere.banner(now, pos, gust, focus=focus) if sprite in BANNER_PROPS else 0
+        pivot = prop_size * .45
+        art.draw(sprites.get(sprite, sprite), x + pivot * sin(sway), y + pivot * (1 - cos(sway)),
+                 prop_size, angle=sway)
+        view.room_atmosphere.draw(sprite, x, y, prop_size, now, pos, gust=gust, focus=focus)
 
     visible = section.floor if section else None
     view.room_debris.draw(board, now, visible=visible)

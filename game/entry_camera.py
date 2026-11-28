@@ -24,9 +24,9 @@ TOUR_ROUTES = {
 OVERVIEW_HOLD = .30
 LANDMARK_SPEED = .62
 THRONE_SPEED = .45
-LANDMARK_ZOOM = .09
-THRONE_ZOOM = .13
-ZOOM_HALF_SECONDS = .52
+LANDMARK_ZOOM = .26
+THRONE_ZOOM = .33
+ZOOM_HALF_SECONDS = .58
 FOG_SECONDS = 1.65
 SKIP_FOG_SECONDS = .65
 
@@ -78,8 +78,8 @@ class EntryCamera:
             route = (route[0], throne, route[2])
         stops = (1.60, 2.85, self.duration - FOG_SECONDS) if section else (1.25, 2.45)
         self.times = (OVERVIEW_HOLD, *stops[:len(route)], self.duration)
-        scales = (1.27, 1.43, 1.32) if section else (1.18, 1.27)
-        self.poses = (frame(center, wide.cell_size * .94),
+        scales = (1.31, 1.46, 1.36) if section else (1.22, 1.31)
+        self.poses = (frame(center, wide.cell_size * 1.10),
                       *(frame(cell, wide.cell_size * scale) for cell, scale in zip(route, scales)),
                       (*gameplay.origin, gameplay.cell_size))
         self.velocities = keyframe_velocities(self.times, self.poses)
@@ -91,6 +91,15 @@ class EntryCamera:
         self.speeds = (1., *landmark_speeds, 1.)
         self.zooms = tuple(zip(self.times[1:-1], landmark_zooms))
 
+    def landmark_focus(self, elapsed):
+        """근접 연출 강도와 확대량을 같은 곡선으로 계산한다."""
+        for stop, amount in self.zooms:
+            distance = abs(elapsed - stop) / ZOOM_HALF_SECONDS
+            if distance < 1:
+                focus = .5 + .5 * cos(pi * distance)
+                return focus, amount * focus
+        return 0., 0.
+
     def board(self, elapsed):
         pose = self.poses[-1]
         for index, (start, end) in enumerate(zip(self.times, self.times[1:])):
@@ -100,15 +109,11 @@ class EntryCamera:
                 pose = interpolate_pose(progress, span,
                                         *self.poses[index:index + 2], *self.velocities[index:index + 2])
                 break
-        for stop, amount in self.zooms:
-            distance = abs(elapsed - stop) / ZOOM_HALF_SECONDS
-            if distance < 1:
-                # 감속 중심에서 가장 가까워진 뒤 0의 기울기로 원래 프레임에 합류한다.
-                scale = 1 + amount * (.5 + .5 * cos(pi * distance))
-                x, y, size = pose
-                center_x, center_y = WIDTH / 2, (BOARD_BOTTOM + BOARD_TOP) / 2
-                pose = (center_x + (x - center_x) * scale, center_y + (y - center_y) * scale, size * scale)
-                break
+        _, zoom = self.landmark_focus(elapsed)
+        if zoom:
+            x, y, size = pose
+            center_x, center_y = WIDTH / 2, (BOARD_BOTTOM + BOARD_TOP) / 2
+            pose = (x + (x - center_x) * zoom, y + (y - center_y) * zoom, size * (1 + zoom))
         return replace(self.full_board, camera_pose=pose)
 
     def fog_progress(self, elapsed):

@@ -19,11 +19,11 @@ class RoomAtmosphere:
         self.began = now
         self.art = art
 
-    def banner(self, now, cell, gust=0):
+    def banner(self, now, cell, gust=0, *, focus=0.):
         x, y = cell
-        return .085 * sin((now - self.began) * 2.1 + x * .76 + y * .48) + .23 * gust
+        return (.085 + .13 * focus) * sin((now - self.began) * 2.1 + x * .76 + y * .48) + .23 * gust
 
-    def draw(self, kind, x, y, size, now, cell, *, gust=0):
+    def draw(self, kind, x, y, size, now, cell, *, gust=0, focus=0.):
         if kind not in SCENERY_PROPS:
             return
         age = max(0, now - self.began)
@@ -44,17 +44,18 @@ class RoomAtmosphere:
             elif kind == "tool_rack":
                 pivot_x = x + size * .21
                 pivot_y = y + size * .032
-                shift = sin(age * 2.8 + phase) * size * .08
-                tip_x, tip_y = pivot_x + shift, pivot_y - size * .28
-                p.draw_line(pivot_x, pivot_y, tip_x, tip_y, 37, 31, 32, 235)
-                p.draw_line(pivot_x - 1, pivot_y, tip_x - 1, tip_y, 174, 164, 130, 217)
-                p.draw_circle(tip_x, tip_y, max(2, round(size * .038)), 190, 180, 152, 210)
+                swing = (.28 + .33 * focus) * sin(age * 2.8 + phase)
+                tip_x = pivot_x + size * .30 * sin(swing)
+                tip_y = pivot_y - size * .30 * cos(swing)
+                p.draw_line(pivot_x + 1, pivot_y, tip_x + 1, tip_y, 36, 30, 30, 234)
+                p.draw_line(pivot_x, pivot_y, tip_x, tip_y, 189, 177, 143, 229)
+                p.draw_circle(tip_x, tip_y, max(2, round(size * .043)), 200, 188, 155, 225)
             elif kind == "crest" and self.stage == "stage_04":
                 for side in (-1, 1):
                     base_x = x + side * size * .16
                     for link in range(5):
                         t = (link + 1) / 5
-                        sway = sin(age * 2.25 + phase + side * .6) * t * size * .07
+                        sway = sin(age * 2.25 + phase + side * .6) * t * size * (.07 + .045 * focus)
                         p.draw_circle(base_x + sway, y - size * (.16 + t * .25),
                                       max(2, round(size * .034)), 120, 121, 126, 179)
             elif self.stage == "stage_04" and kind == "air_vent" and rare < 1:

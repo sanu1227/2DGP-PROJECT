@@ -1043,7 +1043,7 @@ class View:
         self._draw_board(game, self.now(), preview=board, preview_section=section)
 
     def _draw_board(self, game, now, *, preview=None, preview_section=None, blueprint_gesture=None,
-                    fog_progress=None):
+                    fog_progress=None, scenery_focus=0.):
         level, state = game.level, game.state
         if self.mirror_game is not game:
             self.mirror_game, self.mirror_motions = game, {}
@@ -1101,7 +1101,7 @@ class View:
                 self, game, projection, now, beam_segments, powered_receivers,
                 mirror_rotations, mirror_positions, gate_statuses, gate_openings, rubble_contacts,
                 preview=is_preview, blueprint_gesture=blueprint_gesture, section=region,
-                reveals=reveals if region else ())
+                reveals=reveals if region else (), scenery_focus=scenery_focus)
             if is_preview and fog_progress is not None and level.paint_plates:
                 visible = (region.floor | (region.walls & game.known_conduits)) if region else None
                 self.draw_circuits(game, projection, visible=visible)
@@ -1434,8 +1434,9 @@ class View:
             elapsed = self.now() - camera.started
             if elapsed < camera.duration:
                 board = camera.board(elapsed)
+                focus, _ = camera.landmark_focus(elapsed)
                 self._draw_board(game, self.now(), preview=board, preview_section=camera.section,
-                                 fog_progress=camera.fog_progress(elapsed))
+                                 fog_progress=camera.fog_progress(elapsed), scenery_focus=focus)
                 camera.draw_arrival(board, game.level.start, elapsed)
                 return
             self.entry_camera = None
