@@ -463,7 +463,7 @@ def inspection_beam_faces(camera, segments):
                         yield face
 
 
-def world_faces(camera, game, *, roaming=False, working_lever=None):
+def world_faces(camera, game, *, roaming=False, working_lever=None, rotations=None):
     level, state = game.level, game.state
     for y in range(level.height):
         for x in range(level.width):
@@ -486,9 +486,11 @@ def world_faces(camera, game, *, roaming=False, working_lever=None):
             if lever != working_lever:
                 yield from wall_lever_faces(camera, lever, wall, force=float(state.active), active=state.active)
         if level.inspection_mirrors:
+            if rotations is None:
+                rotations = state.mirror_rotations
             for mirror in level.inspection_mirrors:
-                yield from inspection_mirror_faces(camera, mirror, state.mirror_rotations.get(mirror, 0))
-            segments, _ = trace_display_magic(level, state, state.mirror_rotations)
+                yield from inspection_mirror_faces(camera, mirror, rotations.get(mirror, 0))
+            segments, _ = trace_display_magic(level, state, rotations)
             yield from inspection_beam_faces(camera, segments)
         for x, y in level.traps:
             furniture.append(((x - .38, y - .36, x + .38, y + .36), .035,
@@ -538,7 +540,7 @@ def texture_regions(view, stage, *, gate_sprites=()):
     return regions
 
 
-def draw_surfaces(camera, view, game, *, roaming=False, working_lever=None):
+def draw_surfaces(camera, view, game, *, roaming=False, working_lever=None, rotations=None):
     designs = dict.fromkeys(gate_art(game.level, pos) for pos in game.level.gates)
     sprites = [sprite for design in designs for sprite in inspection_gate_sprites(game.level, design)]
     regions = texture_regions(view, game.level.id, gate_sprites=sprites)
@@ -547,7 +549,7 @@ def draw_surfaces(camera, view, game, *, roaming=False, working_lever=None):
             stack.enter_context(alpha_blend())
         for texture in {id(region[0]): region[0] for region in regions.values()}.values():
             stack.enter_context(texture_tint(texture, (255, 255, 255)))
-        for face in sorted(world_faces(camera, game, roaming=roaming, working_lever=working_lever),
+        for face in sorted(world_faces(camera, game, roaming=roaming, working_lever=working_lever, rotations=rotations),
                            key=lambda item: -item.depth):
             fog = max(.42, 1 - face.depth * .089)
             if face.material:
@@ -594,22 +596,25 @@ class InspectionBackdrop:
     def draw(self, camera, view, game, *, roaming=False, working_lever=None):
         if not self.initialized:
             self.initialize()
+        now = view.now()
+        rotations = ({pos: view.mirror_rotation(game, pos, now) for pos in game.level.inspection_mirrors}
+                     if roaming else {})
         if not self.texture:
-            self.paint(camera, view, game, roaming=roaming, working_lever=working_lever)
+            self.paint(camera, view, game, roaming=roaming, working_lever=working_lever, rotations=rotations)
             return
         pose = (game.level.id, camera.position, round(camera.yaw, 4), round(camera.pitch, 4),
-                camera.focal, roaming, working_lever)
+                camera.focal, roaming, working_lever, tuple(rotations.items()))
         if self.state is not game.state or self.pose != pose:
             previous = p.SDL_GetRenderTarget(p.renderer)
             sx, sy = c_float(), c_float()
             p.SDL_RenderGetScale(p.renderer, byref(sx), byref(sy))
             if p.SDL_SetRenderTarget(p.renderer, self.texture) < 0:
                 self.close()
-                self.paint(camera, view, game, roaming=roaming, working_lever=working_lever)
+                self.paint(camera, view, game, roaming=roaming, working_lever=working_lever, rotations=rotations)
                 return
             try:
                 p.SDL_RenderSetScale(p.renderer, self.scale, self.scale)
-                self.paint(camera, view, game, roaming=roaming, working_lever=working_lever)
+                self.paint(camera, view, game, roaming=roaming, working_lever=working_lever, rotations=rotations)
             finally:
                 p.SDL_SetRenderTarget(p.renderer, previous)
                 p.SDL_RenderSetScale(p.renderer, sx.value, sy.value)
@@ -627,11 +632,11 @@ class InspectionBackdrop:
             p.SDL_SetTextureScaleMode(self.texture, p.SDL_ScaleModeLinear)
 
     @staticmethod
-    def paint(camera, view, game, *, roaming=False, working_lever=None):
+    def paint(camera, view, game, *, roaming=False, working_lever=None, rotations=None):
         stone = STONE[game.level.id]
         p.draw_rectangle(0, 0, WIDTH - 1, HEIGHT - 1, 18, 27, 31, filled=True)
         p.draw_rectangle(0, 0, WIDTH - 1, HORIZON, *tint(stone, .32), filled=True)
-        draw_surfaces(camera, view, game, roaming=roaming, working_lever=working_lever)
+        draw_surfaces(camera, view, game, roaming=roaming, working_lever=working_lever, rotations=rotations)
         light_scene(game.level.id)
 
 
