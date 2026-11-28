@@ -1507,10 +1507,14 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
             view.mouse_position = None
             view.inspected = None
 
-        def select_room(new_index, *, resume=False, save_visit=False):
+        def select_room(new_index, *, resume=False, save_visit=False, snapshot=None):
             nonlocal index
             index = new_index
-            enter_game(Game(levels[index], keep_history=False))
+            level = snapshot.saved_layout(levels[index]) if snapshot else levels[index]
+            enter_game(Game(level, keep_history=False))
+            if snapshot:
+                snapshot.restore(game)
+                view.facing = snapshot.facing
             begin_entry(resume=resume, save_visit=save_visit)
 
         def next_room():
@@ -1746,10 +1750,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                         track_progress = progress is not None
                         feedback.replay = False
                     elif result == "continue":
-                        select_room(progress.checkpoint, resume=True, save_visit=True)
-                        if progress.suspended is not None:
-                            progress.suspended.restore(game)
-                            view.facing = progress.suspended.facing
+                        select_room(progress.checkpoint, resume=True, save_visit=True, snapshot=progress.suspended)
                         track_progress = True
                         feedback.replay = False
                     elif result == "midpoint_continue":

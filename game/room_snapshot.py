@@ -16,10 +16,19 @@ class RoomSnapshot:
     visited: set[Pos]
     draft: WiringDraft | None
     facing: str
+    layout_revision: int = 1
 
     @classmethod
     def capture(cls, game, facing):
-        return cls(game.level.id, deepcopy(game.state), game.visited_cells.copy(), game.wiring_draft, facing)
+        return cls(game.level.id, deepcopy(game.state), game.visited_cells.copy(), game.wiring_draft,
+                   facing, game.level.layout_revision)
+
+    def saved_layout(self, level):
+        while level and self.layout_revision != level.layout_revision:
+            level = level.previous_layout
+        if level is None:
+            raise ValueError("현재 게임에서 지원하지 않는 방 배치")
+        return level
 
     def restore(self, game):
         game.state = deepcopy(self.state)
@@ -69,7 +78,8 @@ def read_snapshot(data, levels):
     # 초기 버전 3 저장에는 직전 배선 항목이 없다.
     if isinstance(data.get("state"), dict):
         data["state"].setdefault("previous_wires", None)
-    snapshot = decode(RoomSnapshot, data, level)
+    snapshot = decode(RoomSnapshot, {"layout_revision": 1, **data}, level)
+    level = snapshot.saved_layout(level)
     state = snapshot.state
     if (snapshot.facing not in DIRECTIONS or state.moves < 0 or state.cleared
             or state.player in level.walls or state.player not in snapshot.visited

@@ -50,6 +50,30 @@ class ProgressTests(TestCase):
         self.assertFalse(restored.completed)
         self.assertEqual(restored.checkpoint, 0)
 
+    def test_palace_continues_on_the_layout_where_it_was_saved(self):
+        import json
+        from game.blueprint_rooms import blueprint_rooms
+        from game.model import Game
+
+        levels = blueprint_rooms(self.levels)
+        palace = levels[-1]
+        for layout in (palace.previous_layout, palace):
+            with self.subTest(revision=layout.layout_revision):
+                original = Game(layout)
+                self.assertTrue(original.act("up"))
+                progress = Progress(self.path, levels)
+                self.assertTrue(progress.suspend(original, "up"))
+                if layout is palace.previous_layout:
+                    payload = json.loads(self.path.read_bytes())
+                    del payload["suspended"]["layout_revision"]
+                    self.path.write_text(json.dumps(payload), encoding="utf-8")
+                snapshot = Progress(self.path, levels).suspended
+                resumed = Game(snapshot.saved_layout(palace))
+                snapshot.restore(resumed)
+                self.assertIs(resumed.level, layout)
+                self.assertEqual(resumed.state, original.state)
+                self.assertTrue(resumed.act("right"))
+
     def test_legacy_clear_retains_unlock_and_later_keeps_best_score(self):
         self.path.write_text('{"version": 1, "completed": ["stage_01"]}', encoding="utf-8")
         progress = self.load()

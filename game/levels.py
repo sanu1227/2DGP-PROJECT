@@ -85,6 +85,8 @@ class Level:
     wall_levers: dict[Pos, Pos] = field(default_factory=dict)
     inspection_mirrors: frozenset[Pos] = frozenset()
     drop_blocks: frozenset[Pos] = frozenset()  # 좁은 통로에 물건을 놓거나 밀어 넣지 못한다.
+    layout_revision: int = 1
+    previous_layout: "Level | None" = field(default=None, repr=False, compare=False)
 
     @property
     def paint_gates(self) -> frozenset[Pos]:

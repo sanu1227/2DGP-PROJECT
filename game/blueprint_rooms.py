@@ -78,6 +78,24 @@ def add_trap_station(level, trap, part, lever):
                    initial_items=level.initial_items | {part: "part"})
 
 
+def palace_weight_puzzle(previous):
+    level = open_workspaces(previous, (12, 12), (), {
+        (8, 7): (4, 7), (10, 8): (1, 8), (8, 8): (1, 6),
+    })
+    level = fit_blueprint(level, plates=((7, 8), (3, 6)), doors=((6, 7), (3, 9)), budget=5,
+                          walls=((3, 7),), blocks=((2, 7), (4, 7)),
+                          ports=(((3, 6), (3, 7)), ((3, 8), (3, 7))),
+                          hint="인부가 문양을 지난 뒤 어디에 멈출지 살펴보세요. 부품을 회수할 때도 회랑문은 열려 있어야 합니다.")
+    # 기록문을 건너는 마지막 박자에 인부가 옆 발판을 눌러 안쪽 문을 유지한다.
+    plate, gate = (8, 3), (7, 6)
+    rows = [list(row) for row in level.rows]
+    rows[plate[1]][plate[0]], rows[gate[1]][gate[0]] = "F", "G"
+    return replace(level, rows=tuple("".join(row) for row in rows), plates=level.plates | {plate},
+                   gates=level.gates | {gate: plate}, device_labels=level.device_labels | {plate: "P2", gate: "P2"},
+                   wall_conduits=frozenset(level.conduit_ports.values()),
+                   layout_revision=2, previous_layout=previous)
+
+
 def blueprint_rooms(levels: list[Level]) -> list[Level]:
     workspaces = {
         # 위쪽 정비실과 아래쪽 가동실을 분리한다.
@@ -194,5 +212,7 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
             level = replace(level, wire_slots=2, wire_limit=12,
                             wall_conduits=frozenset({(6, 7)}),
                             hint="발판을 문과 연결해 무기고에 있는 뼈를 가져오세요.")
+        if level.id == "stage_08":
+            level = palace_weight_puzzle(level)
         campaign.append(level)
     return campaign

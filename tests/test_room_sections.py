@@ -33,7 +33,7 @@ class RoomSectionTests(TestCase):
             (5, {(7, 4), (5, 4), (3, 6), (6, 7)}),
             (4, {(7, 2), (8, 7), (2, 8)}),
             (4, {(4, 3), (3, 6), (8, 5)}),
-            (3, {(6, 3), (7, 5)}),
+            (4, {(6, 3), (7, 5), (6, 7)}),
         )
         for level, (count, thresholds) in zip(self.levels[3:], expected):
             with self.subTest(stage=level.id):
@@ -56,8 +56,9 @@ class RoomSectionTests(TestCase):
                    | self.palace.plates | self.palace.levers | set(self.palace.replay_workers.values()))
         expected = {
             "광로 전실": {(4, 3), (3, 4)},
-            "인부 기록실": {(7, 1), (8, 2)},
-            "왕좌 수리실": {(7, 8), (8, 8), (10, 8)},
+            "인부 기록실": {(7, 1), (8, 2), (8, 3)},
+            "왕좌 수리실": {(7, 8)},
+            "복귀 회랑": {(3, 6), (1, 6), (1, 8)},
         }
         for name, visible in expected.items():
             room = rooms[name]
