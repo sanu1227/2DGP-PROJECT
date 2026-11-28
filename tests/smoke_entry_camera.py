@@ -8,7 +8,9 @@ import pico2d.pico2d as p
 
 from game import topdown, view
 from game.blueprint_rooms import blueprint_rooms
+from game.entry_camera import EntryFog, FOG_SECONDS, SKIP_FOG_SECONDS
 from game.levels import DIRECTIONS, load_levels
+from tests.smoke_play_menu import pixels
 
 
 def exercise(levels, *, skip):
@@ -16,6 +18,27 @@ def exercise(levels, *, skip):
     game = display = None
     draw = view.View.draw
     get_events = p.get_events
+    draw_fog = EntryFog.draw
+    opacities = []
+
+    def check_fog(layer, opacity, draw_explored):
+        opacities.append(opacity)
+        if not .05 < opacity < .95:
+            return draw_fog(layer, opacity, draw_explored)
+        full = pixels()
+        explored = None
+
+        def capture_explored():
+            nonlocal explored
+            draw_explored()
+            explored = pixels()
+
+        draw_fog(layer, opacity, capture_explored)
+        blended = pixels()
+        # 실제로 어두워지는 픽셀에서 중간 프레임이 두 시야를 같은 비율로 섞는지 확인한다.
+        samples = [i for i in range(0, len(full), 4 * 313) if full[i] - explored[i] > 30]
+        assert samples
+        assert all(abs(blended[i] - (full[i] * (1 - opacity) + explored[i] * opacity)) < 4 for i in samples)
 
     def observe(self, room, index, total):
         nonlocal display, game
@@ -28,6 +51,7 @@ def exercise(levels, *, skip):
             yield p.SDLK_1 + index if index else None
             camera = display.entry_camera
             assert game.level == level and camera is not None
+            assert camera.duration == (5.8 if camera.section else 3.8)
             start = game.state.player
             visited = set(game.visited_cells)
             assert terrain.call_args.kwargs["section"] is None
@@ -35,8 +59,14 @@ def exercise(levels, *, skip):
             yield None
             assert terrain.call_args.kwargs["section"] is None
             assert game.state.moves == 0 and game.visited_cells == visited
+            opacities.clear()
+            if camera.section and (not skip or index % 2):
+                for fraction in (.25, .50, .75):
+                    now = camera.started + camera.duration - FOG_SECONDS * (1 - fraction)
+                    yield None
+                assert 0 < opacities[-3] < opacities[-2] < opacities[-1] < 1
             if not skip:
-                now += camera.duration
+                now = camera.started + camera.duration + .001
                 yield None
                 assert display.entry_camera is None and game.state.player == start
                 assert terrain.call_args.kwargs["section"] == display.work_section(game)
@@ -53,6 +83,16 @@ def exercise(levels, *, skip):
             assert display.entry_camera is None and game.state.moves == 1
             assert game.state.player == dest
             assert terrain.call_args.kwargs["section"] == display.work_section(game)
+            if camera.section:
+                remaining = display.skip_fog_until - display.now()
+                assert 0 < remaining <= SKIP_FOG_SECONDS + 1e-8
+                initial = opacities[-1]
+                now += remaining / 2
+                yield None
+                assert initial < opacities[-1] < 1
+                now += remaining
+                yield None
+                assert display.skip_fog_until is None
         yield p.SDLK_ESCAPE
         yield p.SDLK_DOWN
         yield p.SDLK_RETURN
@@ -77,6 +117,7 @@ def exercise(levels, *, skip):
         return get_events()
 
     with ExitStack() as stack:
+        stack.enter_context(patch.object(EntryFog, "draw", check_fog))
         terrain = stack.enter_context(patch.object(topdown, "draw_terrain", wraps=topdown.draw_terrain))
         stack.enter_context(patch.object(p, "get_events", events))
         stack.enter_context(patch.object(view.View, "draw", observe))

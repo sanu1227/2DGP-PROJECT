@@ -12,7 +12,7 @@ import pico2d.pico2d as p
 from game.model import DIRECTIONS, INTERACTION_HELP, PUSH_ACTIONS, Game
 from game.navigation import TopDownBoard, find_path
 from game.room_sections import RoomCamera, explored_room, room_section
-from game.entry_camera import EntryCamera
+from game.entry_camera import EntryCamera, EntryFog, SKIP_FOG_SECONDS
 from game.inspection_controls import CONDUIT_RIM_SECONDS, RoomLook
 from game.inspection_view import (
     LOOK_ENTER, RETURN_BUTTON, TURN_BUTTONS,
@@ -134,6 +134,7 @@ class View:
         self.fonts = {}
         self.field_art = FieldArt()
         self.topdown_art = None
+        self.entry_fog = EntryFog()
         self.inspection_backdrop = InspectionBackdrop()
         self.mouse_position = None
         self.inspected = None
@@ -190,6 +191,7 @@ class View:
         self.audio.resume()
 
     def close(self):
+        self.entry_fog.close()
         self.audio.close()
         self.field_art.close()
         self.inspection_backdrop.close()
@@ -241,6 +243,7 @@ class View:
     def reset_player(self):
         self.room_camera = RoomCamera()
         self.entry_camera = None
+        self.skip_fog_until = None
         self.audio.reset()
         self.receiver_feedback.reset()
         self.bump_at = None
@@ -1012,7 +1015,22 @@ class View:
                 self.interaction_hint = targets[hovered]
 
     def board(self, game):
-        self._draw_board(game, self.now())
+        now = self.now()
+        progress = None
+        if self.skip_fog_until is not None:
+            if now < self.skip_fog_until:
+                progress = 1 - (self.skip_fog_until - now) / SKIP_FOG_SECONDS
+            else:
+                self.skip_fog_until = None
+        self._draw_board(game, now, fog_progress=progress)
+
+    def skip_entry(self):
+        camera = self.entry_camera
+        now = self.now()
+        if camera.section:
+            remaining = 1 - camera.fog_progress(now - camera.started)
+            self.skip_fog_until = now + remaining * SKIP_FOG_SECONDS
+        self.entry_camera = None
 
     def draw_blueprint_opening(self, game, gesture):
         self.draw_room_backdrop(game)
@@ -1024,7 +1042,8 @@ class View:
         section = self.work_section(game)
         self._draw_board(game, self.now(), preview=board, preview_section=section)
 
-    def _draw_board(self, game, now, *, preview=None, preview_section=None, blueprint_gesture=None):
+    def _draw_board(self, game, now, *, preview=None, preview_section=None, blueprint_gesture=None,
+                    fog_progress=None):
         level, state = game.level, game.state
         if self.mirror_game is not game:
             self.mirror_game, self.mirror_motions = game, {}
@@ -1077,10 +1096,29 @@ class View:
             board, reveals = self.room_camera.update(game, section, now, footfall=footfall)
         else:
             board = self.projection(level)
-        return draw_topdown_board(
-            self, game, board, now, beam_segments, powered_receivers,
-            mirror_rotations, mirror_positions, gate_statuses, gate_openings, rubble_contacts,
-            preview=preview is not None, blueprint_gesture=blueprint_gesture, section=section, reveals=reveals)
+        def paint(projection, region, is_preview):
+            paper = draw_topdown_board(
+                self, game, projection, now, beam_segments, powered_receivers,
+                mirror_rotations, mirror_positions, gate_statuses, gate_openings, rubble_contacts,
+                preview=is_preview, blueprint_gesture=blueprint_gesture, section=region,
+                reveals=reveals if region else ())
+            if is_preview and fog_progress is not None and level.paint_plates:
+                visible = (region.floor | (region.walls & game.known_conduits)) if region else None
+                self.draw_circuits(game, projection, visible=visible)
+            return paper
+
+        if fog_progress is None or not section or fog_progress >= 1:
+            return paint(board, section, preview is not None)
+        full = TopDownBoard.fit(level.width, level.height, level.walls)
+        paint(replace(full, camera_pose=(*board.origin, board.cell_size)), None, True)
+        if fog_progress <= 0 and preview is not None:
+            return
+
+        def draw_explored():
+            self.draw_room_backdrop(game)
+            paint(board, section, preview is not None)
+
+        self.entry_fog.draw(smooth(fog_progress), draw_explored)
 
     def coordinate_overlay(self, level, projection, *, visible=None):
         """벽과 물체 위에도 데이터의 (열, 행) 좌표를 표시한다."""
@@ -1396,9 +1434,8 @@ class View:
             elapsed = self.now() - camera.started
             if elapsed < camera.duration:
                 board = camera.board(elapsed)
-                self._draw_board(game, self.now(), preview=board)
-                if game.level.paint_plates:
-                    self.draw_circuits(game, board)
+                self._draw_board(game, self.now(), preview=board, preview_section=camera.section,
+                                 fog_progress=camera.fog_progress(elapsed))
                 camera.draw_arrival(board, game.level.start, elapsed)
                 return
             self.entry_camera = None
@@ -1670,7 +1707,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                         and front_end.screen == "playing"
                         and ((event.type == p.SDL_KEYDOWN and event.key in entry_skip_keys)
                              or event.type == p.SDL_MOUSEBUTTONDOWN)):
-                    view.entry_camera = None
+                    view.skip_entry()
                     feedback.entry_duration = 0
                     if event.type == p.SDL_MOUSEBUTTONDOWN:
                         continue
