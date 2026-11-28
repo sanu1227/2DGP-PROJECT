@@ -94,7 +94,7 @@ def exercise(levels, *, skip):
                     board = terrain.call_args.args[1]
                     poses.append(board.origin)
                     assert isclose(board.cell_size, close_size)
-                    # 감속 중에도 경유점 양쪽에서 카메라 속도가 부드럽게 이어진다.
+                    # 경유점에서 별도 감속 없이 앞뒤 구간의 이동이 이어진다.
                     before = camera.board(stop - .004).origin
                     after = camera.board(stop + .004).origin
                     assert dist(before, board.origin) > .02
@@ -102,11 +102,7 @@ def exercise(levels, *, skip):
                     left, right = landmark, landmark + 2
                     regular_travel = (dist(camera.centers[left], camera.centers[right]) * close_size
                                       * .008 / (camera.times[right] - camera.times[left]))
-                    relative_speed = dist(before, after) / regular_travel
-                    if level.id == "stage_08" and landmark == 1:
-                        assert .40 < relative_speed < .50
-                    else:
-                        assert .55 < relative_speed < .70
+                    assert isclose(dist(before, after), regular_travel, rel_tol=.02)
                     step = .0005
                     earlier, near_before, near_after, later = (
                         camera.board(stop + offset * step).origin for offset in (-2, -1, 1, 2))

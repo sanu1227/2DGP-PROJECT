@@ -23,8 +23,6 @@ TOUR_ROUTES = {
     "stage_08": ((8.3, 2.2), (9, 5), (5.1, 7.5)),
 }
 OVERVIEW_HOLD = .30
-LANDMARK_SPEED = .62
-THRONE_SPEED = .45
 TOUR_SCALE = 2.25
 FOCUS_HALF_SECONDS = .58
 FRAME_CENTER = (WIDTH / 2, (BOARD_BOTTOM + BOARD_TOP) / 2)
@@ -38,10 +36,10 @@ def ease_camera(progress):
     return t ** 3 * (10 + t * (-15 + 6 * t))
 
 
-def camera_axis(times, positions, speeds):
+def camera_axis(times, positions):
     """각 경유점에서 앞뒤 구간이 속도와 가속도를 공유하는 이동 곡선."""
     spans = [end - start for start, end in zip(times, times[1:])]
-    velocities = [0., *((positions[i + 1] - positions[i - 1]) * speeds[i] / (times[i + 1] - times[i - 1])
+    velocities = [0., *((positions[i + 1] - positions[i - 1]) / (times[i + 1] - times[i - 1])
                        for i in range(1, len(positions) - 1)), 0.]
     arrivals, departures = [], []
     for i, span in enumerate(spans):
@@ -96,11 +94,7 @@ class EntryCamera:
         self.overview_size = wide.cell_size * 1.10
         self.tour_size = wide.cell_size * TOUR_SCALE if route else size
         self.return_at = self.times[-2] + .1 if route else self.duration
-        landmark_speeds = [LANDMARK_SPEED] * (len(self.centers) - 2)
-        if level.id == "stage_08":
-            landmark_speeds[1] = THRONE_SPEED
-        speeds = (1., *landmark_speeds, 1.)
-        self.segments = tuple(zip(*(camera_axis(self.times, axis, speeds) for axis in zip(*self.centers))))
+        self.segments = tuple(zip(*(camera_axis(self.times, axis) for axis in zip(*self.centers))))
 
     def landmark_focus(self, elapsed):
         """장식을 지날 때에만 움직임을 강조한다."""
