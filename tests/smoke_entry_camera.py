@@ -68,20 +68,27 @@ def exercise(levels, *, skip):
             assert game.state.moves == 0 and game.visited_cells == visited
             if not skip:
                 poses = []
-                for stop in camera.times[1:-1]:
+                for landmark, stop in enumerate(camera.times[1:-1]):
                     now = camera.started + stop
                     yield None
                     board = terrain.call_args.args[1]
                     poses.append(board.origin)
                     assert board.cell_size > opening.cell_size
-                    # 경유점 양쪽의 이동량을 비교해 감속/정지 없이 이어지는지 확인한다.
+                    # 감속 중에도 경유점 양쪽에서 카메라 속도가 부드럽게 이어진다.
                     before = camera.board(stop - .01).origin
                     after = camera.board(stop + .01).origin
                     assert dist(before, board.origin) > .1
                     assert dist(after, tuple(2 * pos - prev for pos, prev in zip(board.origin, before))) < .4
+                    with patch.object(camera, "speeds", (1.,) * len(camera.times)):
+                        regular_travel = dist(camera.board(stop - .01).origin, camera.board(stop + .01).origin)
+                    relative_speed = dist(before, after) / regular_travel
+                    if level.id == "stage_08" and landmark == 1:
+                        assert .40 < relative_speed < .50
+                    else:
+                        assert .55 < relative_speed < .70
                 assert all(dist(first, second) > 90 for first, second in zip(poses, poses[1:]))
             opacities.clear()
-            if camera.section and (not skip or index % 2):
+            if camera.section and (not skip or index % 2 and level.id != "stage_08"):
                 for fraction in (.25, .50, .75):
                     now = camera.started + camera.duration - FOG_SECONDS * (1 - fraction)
                     yield None
@@ -94,6 +101,10 @@ def exercise(levels, *, skip):
                 assert game.visited_cells == visited
                 assert camera.board(camera.duration).origin == display.play_projection(game).origin
                 continue
+            if not opacities:
+                stop = 2 if level.id == "stage_08" else 1
+                now = camera.started + camera.times[stop]
+                yield None
             for direction, (dx, dy) in DIRECTIONS.items():
                 dest = start[0] + dx, start[1] + dy
                 if game.walkable(dest):

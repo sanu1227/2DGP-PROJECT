@@ -22,6 +22,8 @@ TOUR_ROUTES = {
     "stage_08": ((8.3, 2.2), (9, 5), (5.1, 7.5)),
 }
 OVERVIEW_HOLD = .30
+LANDMARK_SPEED = .62
+THRONE_SPEED = .45
 FOG_SECONDS = 1.65
 SKIP_FOG_SECONDS = .65
 
@@ -44,6 +46,12 @@ def interpolate_pose(progress, span, start, end, incoming, outgoing):
         + (3 * t2 - 2 * t3) * second + (t3 - t2) * span * second_speed
         for first, second, first_speed, second_speed in zip(start, end, incoming, outgoing)
     )
+
+
+def tour_progress(progress, start_speed, end_speed):
+    """경유점 앞뒤의 진행 속도만 바꾸고 카메라 동선은 유지한다."""
+    t = max(0., min(1., progress))
+    return t + t * (1 - t) * ((start_speed - 1) * (1 - t) + (1 - end_speed) * t)
 
 
 class EntryCamera:
@@ -72,12 +80,18 @@ class EntryCamera:
                       *(frame(cell, wide.cell_size * scale) for cell, scale in zip(route, scales)),
                       (*gameplay.origin, gameplay.cell_size))
         self.velocities = keyframe_velocities(self.times, self.poses)
+        landmark_speeds = [LANDMARK_SPEED] * (len(self.poses) - 2)
+        if level.id == "stage_08":
+            landmark_speeds[1] = THRONE_SPEED
+        self.speeds = (1., *landmark_speeds, 1.)
 
     def board(self, elapsed):
         pose = self.poses[-1]
         for index, (start, end) in enumerate(zip(self.times, self.times[1:])):
             if elapsed <= end:
-                pose = interpolate_pose((elapsed - start) / (end - start), end - start,
+                span = end - start
+                progress = tour_progress((elapsed - start) / span, *self.speeds[index:index + 2])
+                pose = interpolate_pose(progress, span,
                                         *self.poses[index:index + 2], *self.velocities[index:index + 2])
                 break
         return replace(self.full_board, camera_pose=pose)
