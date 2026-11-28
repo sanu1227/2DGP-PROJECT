@@ -39,10 +39,22 @@ class ProgressTests(TestCase):
         self.assertTrue(progress.read_only)
         self.assertEqual(self.path.read_text(encoding="utf-8"), future)
 
+    def test_first_visit_survives_reload_without_unlocking_room(self):
+        progress = self.load()
+        progress.visit("stage_01")
+        saved = self.path.read_bytes()
+        progress.visit("stage_01")
+        self.assertEqual(self.path.read_bytes(), saved)
+        restored = self.load()
+        self.assertEqual(restored.visited_rooms, {"stage_01"})
+        self.assertFalse(restored.completed)
+        self.assertEqual(restored.checkpoint, 0)
+
     def test_legacy_clear_retains_unlock_and_later_keeps_best_score(self):
         self.path.write_text('{"version": 1, "completed": ["stage_01"]}', encoding="utf-8")
         progress = self.load()
         self.assertIsNone(progress.records["stage_01"])
+        self.assertIn("stage_01", progress.visited_rooms)
         self.assertEqual(progress.checkpoint, 1)
         progress.complete("stage_01", 20)
         progress.complete("stage_01", 17)

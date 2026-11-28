@@ -36,6 +36,7 @@ class Progress:
         self.levels = {level.id: level for level in levels}
         self.ids = tuple(self.levels)
         self.records = {}
+        self.visited_rooms = set()
         self.notice = ""
         self.read_only = False
         self.saved_bytes = None
@@ -61,12 +62,19 @@ class Progress:
                              for count in rooms.values())):
                     raise ValueError
                 suspended = read_snapshot(data.get("suspended"), self.levels) if version == 3 else None
+                visited = data.get("visited_rooms", [])
+                if not isinstance(visited, list) or any(not isinstance(room, str) for room in visited):
+                    raise ValueError
             except FileNotFoundError:
                 continue
             except (OSError, ValueError, KeyError, TypeError):
                 self.notice = "진행 기록을 읽을 수 없습니다."
                 continue
             self.records = rooms
+            self.visited_rooms.update(visited)
+            self.visited_rooms.update(rooms)
+            if suspended is not None:
+                self.visited_rooms.add(suspended.room)
             self.saved_bytes = raw
             self.suspended = suspended
             if candidate == self.backup:
@@ -90,6 +98,11 @@ class Progress:
         self.suspended = snapshot
         return True
 
+    def visit(self, room):
+        if room not in self.visited_rooms:
+            self.visited_rooms.add(room)
+            self.write(self.suspended)
+
     def complete(self, room, moves, *, replay=False):
         best = self.records.get(room)
         self.records[room] = moves if best is None else min(best, moves)
@@ -100,7 +113,8 @@ class Progress:
     def write(self, suspended):
         if self.read_only:
             return False
-        data = {"version": 3, "completed": self.records, "suspended": encode(suspended)}
+        data = {"version": 3, "completed": self.records, "suspended": encode(suspended),
+                "visited_rooms": sorted(self.visited_rooms)}
         payload = json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8")
         if payload != self.saved_bytes:
             try:
