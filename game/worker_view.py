@@ -210,7 +210,7 @@ class EchoMotion:
         return position, self.direction
 
 
-def draw_skeleton_worker(art, game, origin, motion, x, y, size, now, *, sprite="skeleton_worker_down_1"):
+def draw_skeleton_worker(art, game, origin, motion, x, y, size, now, *, sprite="skeleton_worker_down_1", salute=0):
     """기록 전에는 웅크리고, 녹화 중에는 받은 발걸음을 인부 주변에 표시한다."""
     state = game.state
     recording = state.recording
@@ -233,7 +233,7 @@ def draw_skeleton_worker(art, game, origin, motion, x, y, size, now, *, sprite="
     playing = echo and echo.origin == origin
     stride = motion.stride_progress(now) if playing else 1
     weight_shift = .043 * sin(pi * stride)
-    height = .84 + .16 * awake + weight_shift - .09 * pressure - recording_dip
+    height = .84 + .16 * awake + weight_shift - .09 * pressure - recording_dip - .15 * salute
     tilt = -.13 if motion.direction == "right" else .13 if motion.direction == "left" else 0
     if contact is not None:
         ring(x, y - size * .33, size * (.20 + .24 * smooth(contact)), SEAL_COLOR, 125 * (1 - contact))

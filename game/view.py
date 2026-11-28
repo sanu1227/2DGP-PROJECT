@@ -35,7 +35,7 @@ from game.play_menu import PlayClock, PlayMenu
 from game.practice_room import (
     BOARD_VIEWPORT, GUIDE_BOUNDS, PRACTICE_ID, START_BUTTON, PracticeGame, PracticeStep, draw_guide,
 )
-from game.stage_feedback import StageFeedback
+from game.stage_feedback import PALACE_BEAT_SECONDS, StageFeedback, palace_pulse
 from game.receiver_feedback import ReceiverFeedback
 from game.play_audio import PlayAudio
 from game.room_debris import RoomDebris
@@ -242,6 +242,7 @@ class View:
         self.audio.reset()
         self.receiver_feedback.reset()
         self.bump_at = None
+        self.exit_landed_at = None
         self.practice_key_motions = {}
         self.practice_bone_fall = None
         self.mirror_game = None
@@ -571,6 +572,14 @@ class View:
                            key="push", priority=2)
         seconds = PUSH_SECONDS if brace is not None else WALK_SECONDS
         self.move_player(previous.player, game.state.player, action, seconds, push_brace=brace)
+        if game.state.cleared and game.level.id != PRACTICE_ID:
+            self.exit_landed_at = self.motion[2] + seconds
+            if game.level.id == "stage_08":
+                for kind, cells, beat in (("trap", game.state.installed, 0),
+                                          ("seal", game.state.replay_workers.values(), 1),
+                                          ("gate", game.level.paint_gates, 2)):
+                    for cell in cells:
+                        self.device_reactions.start(kind, cell, self.exit_landed_at + beat * PALACE_BEAT_SECONDS)
         if self.foot_contact:
             self.audio.play_step(self.foot_contact[2], game.state.carrying)
 
@@ -1047,6 +1056,10 @@ class View:
                 opening = self.plate_delays[control][1]
             seconds = TIMED_GATE_SECONDS if control in level.timed_echoes else GATE_SECONDS
             gate_openings[pos] = self.gate_opening(pos, opening, now, seconds=seconds)
+        if game.level.id == "stage_08" and state.cleared and self.exit_landed_at is not None:
+            pulse = palace_pulse(now - self.exit_landed_at, 2)
+            for pos in level.paint_gates:
+                gate_openings[pos] += (.82 - gate_openings[pos]) * pulse
         if self.topdown_art is None:
             self.topdown_art = TopDownArt()
         section = self.work_section(game) if preview is None else preview_section

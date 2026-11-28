@@ -16,6 +16,13 @@ GOLD = (231, 190, 108)
 TEAL = (112, 216, 190)
 ENTRY_SECONDS = 2.4
 ENTRY_FADE_SECONDS = .55
+EXIT_GLOW_SECONDS = .34
+PALACE_BEAT_SECONDS = .42
+
+
+def palace_pulse(age, beat):
+    phase = (age - beat * PALACE_BEAT_SECONDS) / PALACE_BEAT_SECONDS
+    return sin(pi * phase) ** 2 if 0 < phase < 1 else 0.
 
 
 class StageFeedback:
@@ -51,7 +58,26 @@ class StageFeedback:
     def draw(self, view, game, index, total):
         now = view.now()
         if game.state.cleared:
-            self.draw_result(view, game, index, total, max(0, now - self.completed_at))
+            elapsed = max(0, now - self.completed_at)
+            if view.exit_landed_at is not None:
+                age = now - view.exit_landed_at
+                palace = game.level.id == "stage_08"
+                duration = 3 * PALACE_BEAT_SECONDS if palace else EXIT_GLOW_SECONDS
+                if age < duration:
+                    if age >= 0:
+                        board = view.play_projection(game)
+                        x, y = board.screen(game.level.exit)
+                        radius = board.cell_size * .66
+                        glow = sin(pi * min(1, age / EXIT_GLOW_SECONDS))
+                        with alpha_blend():
+                            radial_layer(x, y, radius, radius * .8, TEAL, round(165 * glow))
+                            p.draw_circle(x, y, round(radius * (.48 + .42 * min(1, age / EXIT_GLOW_SECONDS))),
+                                          *GOLD, round(220 * glow))
+                        if palace:
+                            view.centered(WIDTH / 2, 86, "E / Space  건너뛰기", 16, MUTED)
+                    return
+                elapsed = age - duration
+            self.draw_result(view, game, index, total, elapsed)
         elif self.entry_visible(now):
             self.draw_entry(view, game, now - self.entered_at)
 

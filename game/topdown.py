@@ -10,6 +10,7 @@ from game.device_links import device_links, device_lighting, draw_device_links
 from game.device_outline import DeviceOutlines, OUTLINE_COLOR
 from game.gate_art import PRESSURE_GATE, gate_art, gate_axis, uses_stone_gateways
 from game.hinged_gate import draw_hinged_gate
+from game.stage_feedback import palace_pulse
 from game.layout import HEIGHT
 from game.levels import DIRECTIONS
 from game.magic import mirror_output
@@ -328,6 +329,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
     art = view.topdown_art
     size, half = board.cell_size, board.half_width
     stage = STAGE_THEMES.get(level.id, 1)
+    finale_age = (now - view.exit_landed_at if stage == 8 and state.cleared
+                  and view.exit_landed_at is not None else -1)
     stone_gateways = uses_stone_gateways(level)
     scene = scene_for(level)
     ready = game.ready_to_exit
@@ -483,6 +486,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
                 asset = sprites["trap_broken"]
             elif sprite == "trap_active" and not view.work_feedback.contacted(pos, "trap", now):
                 asset = sprites["trap_installed"]
+            if sprite == "trap_active" and finale_age >= 0:
+                style["height_scale"] = 1 + .30 * palace_pulse(finale_age, 0)
             art.draw(asset, sx, sy, device_size, **style)
             if pos in level.benches and state.bench_bones.get(pos) == 2 and view.bench_shows_bones(game, pos, now):
                 art.draw(sprites["bone"], sx + device_size * .16, sy + device_size * .05,
@@ -497,7 +502,8 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             continue
         if state.echo is None or state.echo.origin != origin:
             sx, sy = board.screen(pos)
-            draw_skeleton_worker(art, game, origin, view.echo_motion, sx, sy + size * .04, size * .75, now)
+            draw_skeleton_worker(art, game, origin, view.echo_motion, sx, sy + size * .04, size * .75, now,
+                                 salute=palace_pulse(finale_age, 1))
 
     echo_pose = view.echo_motion.pose(game, now)
     if echo_pose and (not section or state.echo.position in section.floor):
@@ -506,7 +512,7 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         p.draw_circle(sx, sy, round(size * .33), *ECHO_COLOR)
         if state.echo.origin in state.replay_workers:
             draw_skeleton_worker(art, game, state.echo.origin, view.echo_motion, sx, sy + size * .04, size * .75, now,
-                                 sprite=view.echo_motion.skeleton_sprite(now))
+                                 sprite=view.echo_motion.skeleton_sprite(now), salute=palace_pulse(finale_age, 1))
         else:
             art.draw(f"worker_{direction}_idle", sx, sy, size * .75, opacity=.67)
 
