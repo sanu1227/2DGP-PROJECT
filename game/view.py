@@ -241,6 +241,7 @@ class View:
         self.room_camera = RoomCamera()
         self.audio.reset()
         self.receiver_feedback.reset()
+        self.bump_at = None
         self.practice_key_motions = {}
         self.practice_bone_fall = None
         self.mirror_game = None
@@ -592,13 +593,16 @@ class View:
         previous = game.state
         changed = game.act(action)
         if changed:
+            self.bump_at = None
             if direction in DIRECTIONS:
                 self.animate_move(game, previous, direction, continuing_push=continuing_push)
             self.animate_devices(game, previous)
         elif action == "interact":
             self.chute_feedback.blocked(game, self.now())
             self.audio.play_ui("ui_error", cooldown=.25)
-        elif not game.state.cleared and not game.failed:
+        elif direction in DIRECTIONS and not game.state.cleared and not game.failed:
+            self.facing = direction
+            self.bump_at = self.now()
             self.audio.play_ui("bump", cooldown=.24)
         return changed
 
@@ -671,6 +675,16 @@ class View:
         pose = sample_pose(self.facing, body_size, self.worker_height(tired, now),
                            walk, game.state.carrying, action, now, push=push,
                            push_brace=self.push_brace or 0., stride=stride, idle_age=idle_age)
+        if self.bump_at is not None:
+            age = (now - self.bump_at) / .18
+            if age >= 1:
+                self.bump_at = None
+            elif age >= 0:
+                dx, dy = DIRECTIONS[self.facing]
+                lean = body_size * .075 * sin(pi * age)
+                offset = (dx * lean, -dy * lean)
+                return replace(pose, shift=tuple(a + b for a, b in zip(pose.shift, offset)),
+                               grip=tuple(a + b for a, b in zip(pose.grip, offset)), split_layers=True)
         if push is not None and action is None:
             target = self.push_target
             mirror = target in game.state.movable_mirrors
