@@ -1,0 +1,32 @@
+Built-in image_gen with transparency enabled.
+Style reference: the existing in-game wall props in the stage detail capture.
+
+Each object used this shared prefix, its own subject, and the shared constraints below.
+
+Use case: stylized-concept. Asset type: one isolated decorative environment sprite for a top-down PC dungeon puzzle game. Use the provided screenshot collage as STYLE REFERENCE ONLY for material, dark grounded palette, and the elevated game camera. New object:
+
+forge_hammer_crate
+A compact open wooden repair crate on the floor with a hammer, wrench and neatly wound tan cord, chunky angular silhouette, worn elm and dull steel.
+
+crypt_urn
+A stout dark-blue funerary urn with an aged bronze collar and a thin ivory band, on a shallow square slate plinth. Broad vase silhouette and closed lid, no fire.
+
+archive_lectern
+A walnut book lectern with a large open ivory folio tilted upward and one trailing burgundy bookmark. Narrow low base, visible pages from above, no writing or glows.
+
+prison_shackles
+A wall-mounted horizontal dark iron rail with two short hanging handcuffs and three or four rusty chain links. Strong open ring silhouettes. No wall art behind it, bracket part of object.
+
+sewer_filter
+A floor-standing low rectangular mossy stone cistern filter, inset coarse bronze mesh and a visible dark teal shallow water trough. Compact basin exterior, irregular side patina, no pipes protruding into neighboring space.
+
+relay_flywheel
+A wall-mounted mechanical relay flywheel with one prominent solid brass wheel with six thick spokes, muted blue-black iron backplate and side bearing, no switches, no LEDs, no text.
+
+treasury_regalia
+A ceremonial silver ewer beside two low folded dark emerald and ochre royal textiles and a small pearl clasp, all sitting on one flat aged timber tray. Strong curved ewer silhouette.
+
+palace_dragon_bust
+A squat carved basalt dragon head bust on a simple square black-stone pedestal with narrow tarnished copper accents, angled very slightly toward camera. Small red cabochon in worn collar, no glows and no weapons.
+
+Orthographic elevated front three-quarter view at about 62 degrees down from horizontal, top and a short front face visible; upright (screen top is back), avoid diamond isometric angle. Center the complete prop, with at least 10% clear padding on all sides, on genuine transparent background. Hand-painted painterly game sprite matching the existing dark stone fantasy environment. Crisp readable silhouette when reduced to 40 pixels, broad material tones, muted colors, light from upper left, soft highlights; no hard black outline, no heavy ambient halo, no background tile, wall, floor, grid, extra objects outside the prop, ambient particles, ground shadow outside silhouette, UI, lettering or watermark. Single prop.

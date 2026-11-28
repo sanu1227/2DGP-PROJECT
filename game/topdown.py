@@ -45,6 +45,10 @@ DECOR = {
     "crypt_mount_sconce": "candle_sconce", "crypt_mount_banner": "crypt_banner", "crypt_mount_crest": "crest",
     "crypt_mount_candles": "candles", "treasury_mount_banner": "treasure_banner",
     "boss_mount_brazier": "brazier",
+    "forge_hammer_crate": "forge_hammer_crate", "crypt_urn": "crypt_urn",
+    "archive_lectern": "archive_lectern", "prison_mount_shackles": "prison_shackles",
+    "sewer_filter": "sewer_filter", "relay_mount_flywheel": "relay_flywheel",
+    "treasury_regalia": "treasury_regalia", "palace_dragon_bust": "palace_dragon_bust",
     "forge_mount_anvil": "anvil", "forge_mount_barrel": "water_barrel", "crypt_mount_sarcophagus": "sarcophagus",
     "archive_mount_books": "books", "sewer_mount_barrel": "water_barrel",
     "treasury_mount_coffer": "treasure",
@@ -71,7 +75,10 @@ PROP_LIGHTS = {
     "brazier": (2.56, 2.20, (253, 128, 73), 143, .27),
     "crystal_sconce": (2.26, 1.92, (115, 192, 247), 120, .20),
 }
-GROUNDED_PROPS = frozenset({"anvil", "books", "sarcophagus", "water_barrel", "hand_pump", "treasure", "brazier"})
+GROUNDED_PROPS = frozenset({
+    "anvil", "books", "sarcophagus", "water_barrel", "hand_pump", "treasure", "brazier",
+    "forge_hammer_crate", "crypt_urn", "archive_lectern", "sewer_filter", "treasury_regalia", "palace_dragon_bust",
+})
 BANNER_ROWS = 9
 _BANNER_INDICES = tuple(index for row in range(BANNER_ROWS) for index in
                         (2 * row, 2 * row + 1, 2 * row + 2, 2 * row + 1, 2 * row + 3, 2 * row + 2))
@@ -109,8 +116,9 @@ class TopDownArt:
         self.tour_terrain = TourTerrain()
         manifest = json.loads((ASSET_ROOT / "manifest.json").read_text(encoding="utf-8"))
         gates = json.loads((ASSET_ROOT / "stone_gates.json").read_text(encoding="utf-8"))
-        self.sprites = manifest["sprites"] | gates["sprites"]
-        self.files = manifest["atlases"] | gates["atlases"]
+        scenery = json.loads((ASSET_ROOT / "room_scenery.json").read_text(encoding="utf-8"))
+        self.sprites = manifest["sprites"] | gates["sprites"] | scenery["sprites"]
+        self.files = manifest["atlases"] | gates["atlases"] | scenery["atlases"]
 
     def close(self):
         self.outlines.close()
@@ -516,8 +524,9 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
         asset = sprites.get(sprite, sprite)
         with clip_scenery(x, y, margin, protected):
             if sprite in GROUNDED_PROPS:
-                radial_layer(x + prop_size * .035, y - prop_size * .29,
-                             prop_size * .47, prop_size * .17, (15, 12, 16), 97)
+                with alpha_blend():
+                    radial_layer(x + prop_size * .035, y - prop_size * .29,
+                                 prop_size * .47, prop_size * .17, (15, 12, 16), 97)
             if sprite == "throne":
                 view.room_atmosphere.throne_shadow(x, y, prop_size, now)
             plinth = {"anvil": "workshop_plinth", "throne": "room_08_plinth"}.get(sprite)

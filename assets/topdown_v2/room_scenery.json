@@ -1,0 +1,63 @@
+{
+  "atlases": {
+    "room_scenery": "atlases/room_scenery.png"
+  },
+  "sprites": {
+    "forge_hammer_crate": [
+      "room_scenery",
+      18,
+      9,
+      188,
+      206
+    ],
+    "crypt_urn": [
+      "room_scenery",
+      272,
+      9,
+      128,
+      206
+    ],
+    "archive_lectern": [
+      "room_scenery",
+      457,
+      27,
+      206,
+      169
+    ],
+    "prison_shackles": [
+      "room_scenery",
+      681,
+      53,
+      206,
+      117
+    ],
+    "sewer_filter": [
+      "room_scenery",
+      9,
+      272,
+      206,
+      128
+    ],
+    "relay_flywheel": [
+      "room_scenery",
+      233,
+      241,
+      206,
+      189
+    ],
+    "treasury_regalia": [
+      "room_scenery",
+      457,
+      236,
+      206,
+      200
+    ],
+    "palace_dragon_bust": [
+      "room_scenery",
+      730,
+      233,
+      108,
+      206
+    ]
+  }
+}

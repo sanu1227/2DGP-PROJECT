@@ -10,9 +10,15 @@ from game.topdown_terrain import radial_layer
 
 LIGHT_PROPS = frozenset({"lantern", "candle_sconce", "candles", "brazier", "crystal_sconce"})
 BANNER_PROPS = frozenset({"treasure_banner", "crypt_banner", "archive_banner"})
-SCENERY_PROPS = LIGHT_PROPS | {
+REFLECTIVE_PROPS = {
+    "forge_hammer_crate": (-.11, .14, .49, (222, 207, 170)),
+    "prison_shackles": (0, -.13, .82, (195, 174, 140)),
+    "treasury_regalia": (-.16, .17, .40, (221, 227, 212)),
+    "palace_dragon_bust": (.08, -.15, .46, (235, 144, 92)),
+}
+SCENERY_PROPS = LIGHT_PROPS | REFLECTIVE_PROPS.keys() | {
     "anvil", "sarcophagus", "books", "tool_rack", "crest", "air_vent", "wall_pipes", "elbow_pipe", "treasure",
-    "water_barrel",
+    "water_barrel", "crypt_urn", "archive_lectern", "sewer_filter", "relay_flywheel",
 }
 RIPPLE_LOOP = tuple((cos(i * pi / 6), sin(i * pi / 6)) for i in range(13))
 _PAGE_TRIANGLES = (c_int * 6)(0, 1, 2, 0, 2, 3)
@@ -39,19 +45,36 @@ class RoomAtmosphere:
         with alpha_blend():
             if kind in LIGHT_PROPS:
                 self.light(kind, x, y, size, age, phase, rare, gust, focus)
+            elif kind in REFLECTIVE_PROPS:
+                dx, dy, sweep, color = REFLECTIVE_PROPS[kind]
+                self.metal_sweep(x + dx * size, y + dy * size, size * sweep, (age * .78 + phase) % 1,
+                                 color, focus)
             elif kind == "anvil":
                 self.metal_sweep(x, y + size * .23, size, (age * .82 + phase) % 1,
                                  (233, 215, 162), focus)
             elif kind == "sarcophagus" and self.stage == "stage_02":
                 self.steam(x, y + size * .05, size * (.90 + .38 * focus), (age * .51 + phase) % 1,
                            color=(181, 190, 213), focus=focus)
+            elif kind == "crypt_urn":
+                self.steam(x, y + size * .32, size * (.55 + .20 * focus), (age * .54 + phase) % 1,
+                           color=(167, 176, 216), focus=focus)
             elif kind == "books" and self.stage == "stage_03":
                 self.turn_pages(x, y, size, age, phase, focus)
+            elif kind == "archive_lectern":
+                self.turn_pages(x + size * .13, y + size * .03, size * .71, age, phase, focus)
             elif kind == "water_barrel":
                 t = (age * .79 + phase) % 1
                 self.barrel_ripple(x, y + size * .22, size, t, focus)
                 if focus:
                     self.barrel_ripple(x, y + size * .22, size, (t + .49) % 1, focus * .58, opacity=focus)
+            elif kind == "sewer_filter":
+                t = (age * .95 + phase) % 1
+                self.barrel_ripple(x, y + size * .055, size * 1.25, t, focus)
+            elif kind == "relay_flywheel":
+                angle = age * 4.1 + phase
+                wave = (.5 + .5 * sin(angle + .8)) * (.46 + .54 * focus)
+                self.glint(x + size * .23 * cos(angle), y + size * (.17 * sin(angle) - .09),
+                           size * (.04 + .057 * wave), (225, 197, 132), round(231 * wave))
             elif kind == "tool_rack":
                 self.swing_tools(x, y, size, age, phase, focus)
             elif kind == "crest" and self.stage == "stage_04":
