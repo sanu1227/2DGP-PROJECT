@@ -1,7 +1,7 @@
 """첫 입장 때 방의 주요 구역을 훑고 수리공에게 돌아오는 카메라."""
 
 from dataclasses import replace
-from math import pi, sin
+from math import cos, pi, sin
 
 import pico2d.pico2d as p
 
@@ -12,18 +12,21 @@ from game.play_effects import ring
 
 # 각 방의 장치와 작업장을 둘러볼 화면 중심 좌표.
 TOUR_ROUTES = {
-    "stage_01": ((5, 3), (5, 5)),
-    "stage_02": ((7.5, 2.5), (4.6, 5.5)),
-    "stage_03": ((7.1, 2.2), (6.5, 5.8)),
+    "stage_01": ((4.7, 2.8), (5, 5)),
+    "stage_02": ((7.4, 1.9), (4.6, 5.5)),
+    "stage_03": ((7.1, 2.2), (6.2, 5.4)),
     "stage_04": ((5.6, 2.5), (9.7, 5.5), (3.5, 8)),
-    "stage_05": ((9.6, 2.2), (9, 7), (3, 8)),
+    "stage_05": ((9.6, 2.2), (9, 7), (4.1, 8)),
     "stage_06": ((8.9, 2.2), (9.5, 6.7), (4.1, 5.4)),
-    "stage_07": ((7, 2.5), (9.5, 7.7), (3.4, 7.5)),
+    "stage_07": ((7, 2.1), (9.5, 7.7), (3.4, 7.5)),
     "stage_08": ((8.3, 2.2), (9, 5), (5.1, 7.5)),
 }
 OVERVIEW_HOLD = .30
 LANDMARK_SPEED = .62
 THRONE_SPEED = .45
+LANDMARK_ZOOM = .09
+THRONE_ZOOM = .13
+ZOOM_HALF_SECONDS = .52
 FOG_SECONDS = 1.65
 SKIP_FOG_SECONDS = .65
 
@@ -81,9 +84,12 @@ class EntryCamera:
                       (*gameplay.origin, gameplay.cell_size))
         self.velocities = keyframe_velocities(self.times, self.poses)
         landmark_speeds = [LANDMARK_SPEED] * (len(self.poses) - 2)
+        landmark_zooms = [LANDMARK_ZOOM] * len(landmark_speeds)
         if level.id == "stage_08":
             landmark_speeds[1] = THRONE_SPEED
+            landmark_zooms[1] = THRONE_ZOOM
         self.speeds = (1., *landmark_speeds, 1.)
+        self.zooms = tuple(zip(self.times[1:-1], landmark_zooms))
 
     def board(self, elapsed):
         pose = self.poses[-1]
@@ -93,6 +99,15 @@ class EntryCamera:
                 progress = tour_progress((elapsed - start) / span, *self.speeds[index:index + 2])
                 pose = interpolate_pose(progress, span,
                                         *self.poses[index:index + 2], *self.velocities[index:index + 2])
+                break
+        for stop, amount in self.zooms:
+            distance = abs(elapsed - stop) / ZOOM_HALF_SECONDS
+            if distance < 1:
+                # 감속 중심에서 가장 가까워진 뒤 0의 기울기로 원래 프레임에 합류한다.
+                scale = 1 + amount * (.5 + .5 * cos(pi * distance))
+                x, y, size = pose
+                center_x, center_y = WIDTH / 2, (BOARD_BOTTOM + BOARD_TOP) / 2
+                pose = (center_x + (x - center_x) * scale, center_y + (y - center_y) * scale, size * scale)
                 break
         return replace(self.full_board, camera_pose=pose)
 

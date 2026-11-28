@@ -9,7 +9,7 @@ import pico2d.pico2d as p
 
 from game import topdown, view
 from game.blueprint_rooms import blueprint_rooms
-from game.entry_camera import EntryFog, FOG_SECONDS, SKIP_FOG_SECONDS
+from game.entry_camera import EntryFog, FOG_SECONDS, SKIP_FOG_SECONDS, ZOOM_HALF_SECONDS
 from game.layout import HEIGHT, WIDTH
 from game.levels import DIRECTIONS, load_levels
 from tests.smoke_play_menu import pixels
@@ -74,6 +74,16 @@ def exercise(levels, *, skip):
                     board = terrain.call_args.args[1]
                     poses.append(board.origin)
                     assert board.cell_size > opening.cell_size
+                    samples = (stop - ZOOM_HALF_SECONDS, stop - ZOOM_HALF_SECONDS / 2,
+                               stop, stop + ZOOM_HALF_SECONDS / 2, stop + ZOOM_HALF_SECONDS)
+                    zoomed_sizes = [camera.board(t).cell_size for t in samples]
+                    with patch.object(camera, "zooms", ()):
+                        normal_sizes = [camera.board(t).cell_size for t in samples]
+                    zoom = [close / normal for close, normal in zip(zoomed_sizes, normal_sizes)]
+                    expected = 1.13 if level.id == "stage_08" and landmark == 1 else 1.09
+                    assert abs(zoom[2] - expected) < 1e-6
+                    assert zoom[0] == zoom[4] == 1
+                    assert 1 < zoom[1] < zoom[2] and 1 < zoom[3] < zoom[2]
                     # 감속 중에도 경유점 양쪽에서 카메라 속도가 부드럽게 이어진다.
                     before = camera.board(stop - .01).origin
                     after = camera.board(stop + .01).origin
@@ -99,7 +109,9 @@ def exercise(levels, *, skip):
                 assert display.entry_camera is None and game.state.player == start
                 assert terrain.call_args.kwargs["section"] == display.work_section(game)
                 assert game.visited_cells == visited
-                assert camera.board(camera.duration).origin == display.play_projection(game).origin
+                final = camera.board(camera.duration)
+                gameplay = display.play_projection(game)
+                assert (final.origin, final.cell_size) == (gameplay.origin, gameplay.cell_size)
                 continue
             if not opacities:
                 stop = 2 if level.id == "stage_08" else 1
@@ -161,4 +173,4 @@ if __name__ == "__main__":
     campaign = blueprint_rooms(load_levels())
     exercise(campaign, skip=False)
     exercise(campaign, skip=True)
-    print("8 rooms: overview, continuous tour, fog, same-frame WASD/arrows, exploration and revisit OK")
+    print("8 rooms: continuous tour, landmark zoom, fog, same-frame WASD/arrows and revisit OK")
