@@ -2,6 +2,7 @@
 
 import ctypes
 from contextlib import ExitStack
+from math import dist
 from unittest.mock import patch
 
 import pico2d.pico2d as p
@@ -9,6 +10,7 @@ import pico2d.pico2d as p
 from game import topdown, view
 from game.blueprint_rooms import blueprint_rooms
 from game.entry_camera import EntryFog, FOG_SECONDS, SKIP_FOG_SECONDS
+from game.layout import HEIGHT, WIDTH
 from game.levels import DIRECTIONS, load_levels
 from tests.smoke_play_menu import pixels
 
@@ -55,10 +57,29 @@ def exercise(levels, *, skip):
             start = game.state.player
             visited = set(game.visited_cells)
             assert terrain.call_args.kwargs["section"] is None
+            opening = terrain.call_args.args[1]
+            left, top, right, bottom = opening.bounds
+            for corner in ((left, top), (right, bottom)):
+                x, y = opening.screen(corner)
+                assert 0 < x < WIDTH and 0 < y < HEIGHT
             now += .62
             yield None
             assert terrain.call_args.kwargs["section"] is None
             assert game.state.moves == 0 and game.visited_cells == visited
+            if not skip:
+                poses = []
+                for stop in camera.times[1:-1]:
+                    now = camera.started + stop
+                    yield None
+                    board = terrain.call_args.args[1]
+                    poses.append(board.origin)
+                    assert board.cell_size > opening.cell_size
+                    # 경유점 양쪽의 이동량을 비교해 감속/정지 없이 이어지는지 확인한다.
+                    before = camera.board(stop - .01).origin
+                    after = camera.board(stop + .01).origin
+                    assert dist(before, board.origin) > .1
+                    assert dist(after, tuple(2 * pos - prev for pos, prev in zip(board.origin, before))) < .4
+                assert all(dist(first, second) > 90 for first, second in zip(poses, poses[1:]))
             opacities.clear()
             if camera.section and (not skip or index % 2):
                 for fraction in (.25, .50, .75):
@@ -129,4 +150,4 @@ if __name__ == "__main__":
     campaign = blueprint_rooms(load_levels())
     exercise(campaign, skip=False)
     exercise(campaign, skip=True)
-    print("8 rooms: tour completion, same-frame WASD/arrows, exploration, restart and revisit OK")
+    print("8 rooms: overview, continuous tour, fog, same-frame WASD/arrows, exploration and revisit OK")

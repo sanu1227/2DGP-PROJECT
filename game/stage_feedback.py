@@ -90,7 +90,7 @@ class StageFeedback:
         title = game.level.title
         size = 32
         x = WIDTH // 2
-        y = round(HEIGHT * .78) if view.entry_camera else HEIGHT // 2
+        y = HEIGHT - 74 if view.entry_camera else HEIGHT // 2
         shadow_width = view.text_width(title, size) / 2 + 126
         with alpha_blend():
             radial_layer(x, y + 4, shadow_width, 82, (6, 9, 12), round(235 * opacity))

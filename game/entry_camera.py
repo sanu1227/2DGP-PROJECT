@@ -1,4 +1,4 @@
-"""첫 근무 때만 전체 구도에서 입구로 돌아오는 탑다운 카메라."""
+"""첫 입장 때 방의 주요 구역을 훑고 수리공에게 돌아오는 카메라."""
 
 from dataclasses import replace
 from math import pi, sin
@@ -8,19 +8,42 @@ import pico2d.pico2d as p
 from game.layout import WIDTH, HEIGHT, BOARD_BOTTOM, BOARD_TOP
 from game.navigation import TopDownBoard
 from game.play_effects import ring
-from game.worker_animation import smooth
 
 
-# 전경에서 입구로 돌아오는 길에 짚어 줄 장치 위치.
-LANDMARKS = {"stage_04": (4, 3), "stage_05": (6, 3), "stage_06": (4, 4),
-             "stage_07": (3, 2), "stage_08": (1, 2)}
+# 각 방의 장치와 작업장을 둘러볼 화면 중심 좌표.
+TOUR_ROUTES = {
+    "stage_01": ((5, 3), (5, 5)),
+    "stage_02": ((7.5, 2.5), (4.6, 5.5)),
+    "stage_03": ((7.1, 2.2), (6.5, 5.8)),
+    "stage_04": ((5.6, 2.5), (9.7, 5.5), (3.5, 8)),
+    "stage_05": ((9.6, 2.2), (9, 7), (3, 8)),
+    "stage_06": ((8.9, 2.2), (9.5, 6.7), (4.1, 5.4)),
+    "stage_07": ((7, 2.5), (9.5, 7.7), (3.4, 7.5)),
+    "stage_08": ((8.3, 2.2), (9, 5), (5.1, 7.5)),
+}
+OVERVIEW_HOLD = .30
 FOG_SECONDS = 1.65
 SKIP_FOG_SECONDS = .65
 
 
-def blend(start, end, progress):
-    weight = smooth(progress)
-    return tuple(a + (b - a) * weight for a, b in zip(start, end))
+def keyframe_velocities(times, poses):
+    # 양 끝에서 서서히 출발하고 멈춘다. 중간 구도는 앞뒤 구도를 잇는 속도로 통과한다.
+    velocities = [
+        tuple((end - start) / (end_at - start_at) for start, end in zip(before, after))
+        for start_at, end_at, before, after in zip(times, times[2:], poses, poses[2:])
+    ]
+    return [(0., 0., 0.), *velocities, (0., 0., 0.)]
+
+
+def interpolate_pose(progress, span, start, end, incoming, outgoing):
+    t = max(0., min(1., progress))
+    t2 = t * t
+    t3 = t2 * t
+    return tuple(
+        (2 * t3 - 3 * t2 + 1) * first + (t3 - 2 * t2 + t) * span * first_speed
+        + (3 * t2 - 2 * t3) * second + (t3 - t2) * span * second_speed
+        for first, second, first_speed, second_speed in zip(start, end, incoming, outgoing)
+    )
 
 
 class EntryCamera:
@@ -31,38 +54,32 @@ class EntryCamera:
         self.full_board = wide
         self.section = section
         self.duration = 5.8 if section else 3.8
-        self.end = (*gameplay.origin, gameplay.cell_size)
         left, top, right, bottom = wide.bounds
         center = ((left + right) / 2, (top + bottom) / 2)
+        screen_center_y = (BOARD_BOTTOM + BOARD_TOP) / 2
 
         def frame(cell, size):
-            return WIDTH / 2 - cell[0] * size, (BOARD_BOTTOM + BOARD_TOP) / 2 + cell[1] * size, size
+            return WIDTH / 2 - cell[0] * size, screen_center_y + cell[1] * size, size
 
-        self.wide = frame(center, wide.cell_size * (.92 if section else .80))
-        # 첫 세 방은 반대편에서 넓게 출발해 수리공 쪽으로 구도를 당긴다.
-        if not section:
-            sweep_from = tuple(mid + (mid - start) * .35 for mid, start in zip(center, level.start))
-            self.wide = frame(sweep_from, wide.cell_size * .80)
-        self.opening = self.wide
-        self.focus = self.wide
-        if section:
-            landmark = LANDMARKS[level.id]
-            self.focus = frame(landmark, gameplay.cell_size * .97)
-            if level.id == "stage_08":
-                throne = next((cell for sprite, cell, _ in props if sprite == "throne"), None)
-                if throne is not None:
-                    self.opening = frame(throne, gameplay.cell_size * 1.10)
+        route = TOUR_ROUTES.get(level.id, ())
+        if level.id == "stage_08":
+            throne = next((cell for sprite, cell, _ in props if sprite == "throne"), route[1])
+            route = (route[0], throne, route[2])
+        stops = (1.60, 2.85, self.duration - FOG_SECONDS) if section else (1.25, 2.45)
+        self.times = (OVERVIEW_HOLD, *stops[:len(route)], self.duration)
+        scales = (1.27, 1.43, 1.32) if section else (1.18, 1.27)
+        self.poses = (frame(center, wide.cell_size * .94),
+                      *(frame(cell, wide.cell_size * scale) for cell, scale in zip(route, scales)),
+                      (*gameplay.origin, gameplay.cell_size))
+        self.velocities = keyframe_velocities(self.times, self.poses)
 
     def board(self, elapsed):
-        if not self.section:
-            pose = blend(self.wide, self.end, (elapsed - 1.85) / (self.duration - 1.85))
-        elif elapsed < 1.05:
-            pose = blend(self.opening, self.wide, elapsed / 1.05)
-        elif elapsed < 3.75:
-            # 왕좌에서 물러난 뒤에도 방 전체를 읽을 시간을 준다.
-            pose = blend(self.wide, self.focus, (elapsed - 2.5) / 1.25)
-        else:
-            pose = blend(self.focus, self.end, self.fog_progress(elapsed))
+        pose = self.poses[-1]
+        for index, (start, end) in enumerate(zip(self.times, self.times[1:])):
+            if elapsed <= end:
+                pose = interpolate_pose((elapsed - start) / (end - start), end - start,
+                                        *self.poses[index:index + 2], *self.velocities[index:index + 2])
+                break
         return replace(self.full_board, camera_pose=pose)
 
     def fog_progress(self, elapsed):
