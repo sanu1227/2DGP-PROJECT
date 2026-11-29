@@ -6,6 +6,7 @@ from math import cos, pi, sin
 import pico2d.pico2d as p
 
 from game.play_effects import alpha_blend
+from game.scenery_motion import HANGING_LIGHTS
 from game.topdown_terrain import radial_layer
 
 MOUNTED_FLAMES = {
@@ -20,11 +21,11 @@ MOUNTED_FLAMES = {
 LIGHT_PROPS = MOUNTED_FLAMES.keys() | {"lantern", "candle_sconce", "candles", "brazier", "crystal_sconce"}
 BANNER_PROPS = {
     "treasure_banner": 1., "crypt_banner": 1., "archive_banner": 1.,
-    "forge_leather_apron": .28, "treasury_medal_rack": .25, "palace_silk_swag": .22,
+    "forge_leather_apron": .47, "palace_silk_swag": .38,
 }
 GLASS_GLOWS = {
-    "forge_amber_signal": (-.03, -.27, .15, (249, 178, 84)),
-    "archive_star_prism": (-.055, -.19, .14, (196, 176, 246)),
+    "forge_amber_signal": (*HANGING_LIGHTS["forge_amber_signal"], .15, (249, 178, 84)),
+    "archive_star_prism": (*HANGING_LIGHTS["archive_star_prism"], .14, (196, 176, 246)),
     "relay_glass_coil": (0., .00, .16, (155, 215, 230)),
 }
 REFLECTIVE_PROPS = {
@@ -37,29 +38,23 @@ REFLECTIVE_PROPS = {
     "treasury_balance": (0., .12, .62, (239, 191, 104)),
     "treasury_crown_display": (0., .06, .58, (248, 205, 118)),
     "palace_regal_plaque": (0., .09, .57, (225, 163, 94)),
-    "crypt_bone_reliquary": (0., .01, .64, (184, 208, 211)),
-    "archive_seal_collection": (0., .05, .65, (224, 161, 108)),
-    "prison_ration_dipper": (.02, -.14, .48, (204, 204, 185)),
-    "sewer_sample_rack": (0., .04, .66, (168, 208, 189)),
-    "relay_pressure_gauge": (0., .11, .42, (207, 221, 221)),
-    "treasury_silver_helm": (.03, .10, .54, (222, 229, 229)),
-    "palace_fanfare_horn": (.04, .10, .64, (247, 197, 120)),
+    "treasury_silver_helm": (.03, .10, .66, (228, 235, 240)),
 }
 PAPER_PROPS = {
     "archive_scroll_case": (.01, -.17, .54),
     "prison_notice_board": (.05, -.20, .44),
-    "archive_document_basket": (0., -.02, .50),
+    "archive_document_basket": (-.01, -.02, .74),
 }
 VAPOR_PROPS = {
     "crypt_censer": (-.12, -.19, .54, (175, 164, 180)),
     "relay_heat_sink": (0., .27, .43, (181, 209, 214)),
-    "prison_speaking_grille": (0., .04, .40, (127, 145, 148)),
 }
 SCENERY_PROPS = LIGHT_PROPS | GLASS_GLOWS.keys() | REFLECTIVE_PROPS.keys() | PAPER_PROPS.keys() | VAPOR_PROPS.keys() | {
     "anvil", "sarcophagus", "books", "tool_rack", "crest", "air_vent", "wall_pipes", "elbow_pipe", "treasure",
     "water_barrel", "crypt_urn", "archive_lectern", "sewer_filter", "relay_flywheel",
     "archive_armillary", "sewer_frog_spout", "sewer_reservoir",
     "crypt_mourning_wreath", "sewer_stone_runnel", "sewer_boot_scraper", "relay_oil_tray",
+    "crypt_bone_reliquary", "archive_seal_collection", "prison_speaking_grille",
 }
 RIPPLE_LOOP = tuple((cos(i * pi / 6), sin(i * pi / 6)) for i in range(13))
 _PAGE_TRIANGLES = (c_int * 6)(0, 1, 2, 0, 2, 3)
@@ -86,16 +81,13 @@ class RoomAtmosphere:
         with alpha_blend():
             if kind in MOUNTED_FLAMES:
                 dx, dy, flame = MOUNTED_FLAMES[kind]
-                self.light("lantern", x + dx * size, y + dy * size, size * flame / .44,
-                           age, phase, rare, gust, focus)
+                hot_x, hot_y = x + dx * size, y + dy * size
+                self.light("lantern", hot_x, hot_y, size * flame / .44, age, phase, rare, gust, focus)
+                self.embers(hot_x, hot_y, size * flame, age, phase, gust, focus)
             elif kind in LIGHT_PROPS:
                 self.light(kind, x, y, size, age, phase, rare, gust, focus)
             elif kind in GLASS_GLOWS:
-                dx, dy, radius, color = GLASS_GLOWS[kind]
-                pulse = .73 + .20 * sin(age * 5.2 + phase) + .07 * sin(age * 9.1 + phase)
-                extent = size * radius
-                radial_layer(x + dx * size, y + dy * size, extent, extent * .88,
-                             color, round((105 + 63 * focus) * pulse))
+                self.glass_light(kind, x, y, size, age, phase, focus)
             elif kind in PAPER_PROPS:
                 dx, dy, width = PAPER_PROPS[kind]
                 self.turn_pages(x + dx * size, y + dy * size, size * width, age, phase, focus)
@@ -111,14 +103,38 @@ class RoomAtmosphere:
             elif kind == "sewer_frog_spout":
                 self.pipe_water(x, y - size * .07, size * .52, age, phase, focus)
             elif kind == "sewer_stone_runnel":
-                self.pipe_water(x, y - size * .04, size * .46, age, phase, focus)
+                for i in range(3):
+                    t = (age * 1.27 + phase + i / 3) % 1
+                    self.falling_drop(x + size * (.06 * (i - 1)), y - size * .08,
+                                      size * .21, t, (141, 204, 208), focus)
+                self.barrel_ripple(x, y - size * .28, size * .58, (age * 1.27 + phase) % 1, focus)
             elif kind == "sewer_boot_scraper":
-                self.barrel_ripple(x, y - size * .12, size * .60, (age * .65 + phase) % 1, focus, opacity=.67)
+                t = (age * .75 + phase) % 1
+                for i in range(4):
+                    self.falling_drop(x + size * (.14 * i - .21), y + size * .01,
+                                      size * .16, (t + i * .21) % 1, (141, 204, 208), focus)
+                self.barrel_ripple(x, y - size * .15, size * .65, t, focus, opacity=.68)
             elif kind == "relay_oil_tray":
                 progress = (age * .77 + phase) % 1
                 self.barrel_ripple(x, y, size * .69, progress, focus, opacity=.58, color=(188, 149, 91))
+                self.falling_drop(x, y + size * .28, size * .27, (progress + .79) % 1, (206, 158, 86), focus)
             elif kind == "crypt_mourning_wreath":
-                self.drifting_dust(x, y - size * .25, size * .58, age, phase, (194, 181, 154), focus)
+                for i in range(3):
+                    t = (age * .43 + phase + i / 3) % 1
+                    px = x + size * (.15 * (i - 1) + .10 * sin(t * 5 + i))
+                    py = y + size * (.02 - .48 * t)
+                    p.draw_line(px, py, px + size * .037, py - size * .022, 201, 178, 121,
+                                round((137 + 74 * focus) * sin(pi * t)))
+            elif kind == "crypt_bone_reliquary":
+                self.reliquary_reflection(x, y, size, (age * .59 + phase) % 1, focus)
+            elif kind == "archive_seal_collection":
+                for i, (dx, dy) in enumerate(((-.20, .20), (.17, .20), (-.20, -.16), (.17, -.16))):
+                    t = (age * .68 + phase - i / 4) % 1
+                    shine = sin(pi * t) ** 6
+                    self.glint(x + dx * size, y + dy * size, size * (.09 + .05 * focus) * shine,
+                               (247, 178, 113), round((172 + 66 * focus) * shine))
+            elif kind == "prison_speaking_grille":
+                self.grille_draft(x, y, size, age, phase, focus)
             elif kind == "sewer_reservoir":
                 for i in range(3):
                     t = (age * .72 + phase + i / 3) % 1
@@ -202,6 +218,54 @@ class RoomAtmosphere:
                     if focus:
                         p.draw_line(px - size * .16, py - size * .035, px, py,
                                     244, 186, 89, round(162 * focus * light))
+
+    @staticmethod
+    def embers(x, y, size, age, phase, gust, focus):
+        for i in range(4):
+            t = (age * .95 + phase + i / 4) % 1
+            px = x + size * (sin(t * 4 + i * 2) * t * .28 + gust * t * .37)
+            py = y + size * (.28 + t * (.76 + .32 * focus))
+            glow = sin(pi * t)
+            radius = max(1, round(size * (.035 + (.035 + .025 * focus) * glow)))
+            p.draw_circle(px, py, radius, 255, 169, 77, round(230 * glow), filled=True)
+
+    def glass_light(self, kind, x, y, size, age, phase, focus):
+        dx, dy, radius, color = GLASS_GLOWS[kind]
+        pulse = .68 + .24 * sin(age * 5.2 + phase) + .08 * sin(age * 9.1 + phase)
+        extent = size * radius * (.84 + .23 * pulse)
+        radial_layer(x + dx * size, y + dy * size, extent, extent * .88,
+                     color, round((125 + 70 * focus) * pulse))
+        if kind == "relay_glass_coil":
+            for i in range(2):
+                t = (age * .80 + phase + i / 2) % 1
+                px = x + size * (.45 * t - .225)
+                py = y + size * (-.058 + .069 * sin(t * 7 * pi))
+                self.glint(px, py, size * (.037 + .032 * focus), (172, 231, 237), round(210 * sin(pi * t)))
+
+    @staticmethod
+    def falling_drop(x, y, distance, progress, color, focus):
+        py = y - distance * progress ** 2
+        trail = distance * (.15 + .39 * progress + .16 * focus)
+        p.draw_line(x, py, x, min(y, py + trail), *color, round(232 * sin(pi * progress)))
+
+    @staticmethod
+    def reliquary_reflection(x, y, size, progress, focus):
+        x = x + size * (.56 * progress - .28)
+        shine = sin(pi * progress)
+        for i in range(3):
+            px = x + i * size * .017
+            p.draw_line(px - size * .035, y - size * .079, px + size * .040, y + size * .103,
+                        188, 218, 225, round((60 + 44 * focus) * shine * (1 - i * .21)))
+
+    @staticmethod
+    def grille_draft(x, y, size, age, phase, focus):
+        for i in range(4):
+            t = (age * .69 + phase + i / 4) % 1
+            px = x + size * (.12 * (i - 1.5) + .10 * t)
+            py = y - size * (.04 + t * .42)
+            reach = size * (.09 + .08 * focus) * t
+            p.draw_line(px, py, px - reach * .57, py + reach, 153, 180, 191,
+                        round((148 + 64 * focus) * sin(pi * t)))
 
     def metal_sweep(self, x, y, size, progress, color, focus):
         light = sin(pi * progress)

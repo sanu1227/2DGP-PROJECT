@@ -18,6 +18,18 @@ SHACKLE_PENDULUMS = (
 URN_SEAM = 65
 KEY_RAIL_SEAM = 54
 KEY_PENDULUMS = ((26, 74, 47), (76, 132, 102), (135, 185, 159))
+# 잘라 내는 높이, 주기, 최대 각도, 매달린 부분의 가로 범위와 회전축.
+HANGING_PROPS = {
+    "forge_amber_signal": (61, 2.6, .22, ((0, 101, 42, 55),)),
+    "crypt_mourning_wreath": (30, 1.9, .16, ((0, 119, 59, 24),)),
+    "archive_star_prism": (65, 2.35, .25, ((0, 96, 36, 59),)),
+    "prison_ration_dipper": (42, 2.8, .25, ((0, 67, 42, 40), (69, 138, 100, 42))),
+    "sewer_sample_rack": (61, 3.05, .17, ((8, 61, 35, 56), (61, 111, 86, 56), (111, 164, 134, 56))),
+    "treasury_medal_rack": (30, 2.9, .22, ((15, 62, 40, 28), (63, 108, 85, 28), (109, 155, 131, 28))),
+    "palace_fanfare_horn": (139, 3.2, .32, ((48, 92, 69, 136),)),
+}
+# 움직이는 등불의 발광점은 본체와 같은 회전축을 따른다.
+HANGING_LIGHTS = {"forge_amber_signal": (-.03, -.27), "archive_star_prism": (-.055, -.19)}
 WHEEL_CENTER = (102.5, 110.5)
 WHEEL_RADII = (71.5, 72)
 WHEEL_SEGMENTS = 48
@@ -59,12 +71,21 @@ def draw_shackles(art, asset, x, y, size, age, focus):
 
 
 def draw_flywheel(art, asset, x, y, size, age, focus):
+    draw_rotating_inset(art, asset, x, y, size, WHEEL_CENTER, WHEEL_RADII, age * 1.85)
+
+
+def draw_pressure_gauge(art, asset, x, y, size, age, focus):
+    # 눈금 없는 둥근 문자판 안에서만 바늘이 움직인다.
+    angle = (.46 + .19 * focus) * sin(age * 1.95) + .095 * sin(age * 12)
+    draw_rotating_inset(art, asset, x, y, size, (46., 74.), (28., 26.5), angle)
+
+
+def draw_rotating_inset(art, asset, x, y, size, center, radii, angle):
     art.draw(asset, x, y, size)
     atlas, region, (left, top, scale) = sprite_frame(art, asset, x, y, size)
     src_left, src_top = region[:2]
-    cx, cy = WHEEL_CENTER
-    rx, ry = WHEEL_RADII
-    angle = age * 1.85
+    cx, cy = center
+    rx, ry = radii
     sine, cosine = sin(angle), cos(angle)
     mesh = (p.SDL_Vertex * (WHEEL_SEGMENTS + 1))()
     white = p.SDL_Color(255, 255, 255, 255)
@@ -95,9 +116,41 @@ def draw_jailer_keys(art, asset, x, y, size, age, focus):
     draw_piece(atlas, region, frame, (0, 0, width, KEY_RAIL_SEAM + 1))
 
 
+def draw_hanging_prop(art, asset, x, y, size, age, focus):
+    atlas, region, frame = sprite_frame(art, asset, x, y, size)
+    width, height = region[2:]
+    seam, speed, maximum, pieces = HANGING_PROPS[asset]
+    strength = maximum * (.68 + .32 * focus)
+    fixed_left = 0
+    for index, (left, right, px, py) in enumerate(pieces):
+        if fixed_left < left:
+            draw_piece(atlas, region, frame, (fixed_left, seam, left, height))
+        angle = strength * sin(age * speed + index * 1.67)
+        draw_piece(atlas, region, frame, (left, seam, right, height), angle=angle, pivot=(px, py))
+        fixed_left = right
+    if fixed_left < width:
+        draw_piece(atlas, region, frame, (fixed_left, seam, width, height))
+    draw_piece(atlas, region, frame, (0, 0, width, seam + 1))
+
+    if asset in HANGING_LIGHTS:
+        dx, dy = HANGING_LIGHTS[asset]
+        _, _, px, py = pieces[0]
+        scale = frame[2]
+        local_x = (width / 2 - px) * scale + size * dx
+        local_y = (height / 2 - py) * scale - size * dy
+        angle = strength * sin(age * speed)
+        return (
+            x + local_x * (cos(angle) - 1) - local_y * sin(angle),
+            y - local_x * sin(angle) - local_y * (cos(angle) - 1),
+        )
+    return x, y
+
+
 MOVING_SCENERY = {
     "prison_shackles": draw_shackles,
     "relay_flywheel": draw_flywheel,
     "crypt_urn": draw_urn,
     "prison_jailer_keys": draw_jailer_keys,
+    "relay_pressure_gauge": draw_pressure_gauge,
+    **dict.fromkeys(HANGING_PROPS, draw_hanging_prop),
 }

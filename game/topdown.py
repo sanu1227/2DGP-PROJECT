@@ -548,14 +548,18 @@ def draw_board(view, game, board, now, beam_segments, powered, rotations, mirror
             if plinth:
                 art.draw(plinth, x, y, size * (.83 if workshop else .85))
                 y += size * .06
-            if sprite in BANNER_PROPS:
+            effect_x, effect_y = x, y
+            if render_motion := MOVING_SCENERY.get(sprite):
+                effect_position = render_motion(
+                    art, asset, x, y, prop_size, max(0., now - view.room_atmosphere.began), focus)
+                if effect_position is not None:
+                    effect_x, effect_y = effect_position
+            elif sprite in BANNER_PROPS:
                 phase, strength = view.room_atmosphere.banner(now, pos, gust, focus=focus)
                 art.draw_banner(asset, x, y, prop_size, phase, strength * BANNER_PROPS[sprite])
-            elif render_motion := MOVING_SCENERY.get(sprite):
-                render_motion(art, asset, x, y, prop_size, max(0., now - view.room_atmosphere.began), focus)
             else:
                 art.draw(asset, x, y, prop_size)
-            view.room_atmosphere.draw(sprite, x, y, prop_size, now, pos, gust=gust, focus=focus)
+            view.room_atmosphere.draw(sprite, effect_x, effect_y, prop_size, now, pos, gust=gust, focus=focus)
 
     visible = section.floor if section else None
     view.room_debris.draw(board, now, visible=visible)
