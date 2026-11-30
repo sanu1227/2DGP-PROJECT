@@ -145,8 +145,8 @@ class SettingsMenu:
         view.centered(800, 720, "설정", 48, (231, 190, 108))
         view.text(378, 660, "화면 크기", 22, (239, 237, 219))
         for label, percent, y in (("배경음", self.values.music, 502), ("효과음", self.values.effects, 422)):
-            view.text(378, y, label, 24, (239, 237, 219))
-            view.centered(998, y, f"{percent}%", 24, (239, 237, 219))
+            view.text(378, y, label, 22, (239, 237, 219))
+            view.centered(998, y, f"{percent}%", 22, (239, 237, 219))
         for index, button in enumerate(self.buttons):
             active = button.action == self.values.display
             bevel(button.bounds, (48, 92, 80) if active else (31, 46, 48),
