@@ -6,8 +6,8 @@ from unittest.mock import Mock, patch
 
 from game.device_links import device_links
 from game.levels import load_levels
-from game.model import Game
-from game.worker_view import draw_worker_status
+from game.model import Echo, Game
+from game.worker_view import EchoMotion, draw_worker_status
 from tests.solutions import SOLUTIONS
 
 
@@ -136,6 +136,30 @@ class LateRoomTests(unittest.TestCase):
         self.assertTrue(game.state.active)
         self.assertTrue(game.state.cleared)
 
+    def test_blocked_worker_step_stays_visible_through_next_step(self):
+        game = Game(load_levels()[6])
+        origin = (3, 2)
+        game.state.echo = Echo(origin, (1, 2), ("up", "up", "down"))
+        motion = EchoMotion()
+        for now in (1, 2, 2.3):
+            previous = deepcopy(game.state)
+            game._advance_echo(game.state)
+            motion.change(game, previous, now)
+        self.assertEqual(game.state.echo.position, (1, 2))
+        self.assertEqual(motion.blocked_at(game, 2.4), (1, "up"))
+        view = Mock(echo_motion=motion)
+        view.now.return_value = 2.4
+        with (patch("game.worker_view.p.draw_rectangle"), patch("game.worker_view.draw_link_mark"),
+              patch("game.worker_view.draw_direction_arrow") as arrow):
+            self.assertTrue(draw_worker_status(view, game, "", (0, 0, 0)))
+        self.assertEqual(arrow.call_args.args[2], "up")
+        self.assertEqual(view.wrapped.call_args.args[2], "두 번째 걸음 막힘")
+        self.assertIsNone(motion.blocked_at(game, 4))
+        previous = deepcopy(game.state)
+        game.state.echo = None
+        motion.change(game, previous, 2.5)
+        self.assertIsNone(motion.blocked_at(game, 2.5))
+
     def test_worker_status_shows_recording_order_and_open_doors(self):
         level = load_levels()[7]
         game = Game(level)
@@ -144,6 +168,7 @@ class LateRoomTests(unittest.TestCase):
 
         def hud():
             view = Mock()
+            view.echo_motion = EchoMotion()
             with (patch("game.worker_view.p.draw_rectangle"),
                   patch("game.worker_view.draw_direction_arrow") as arrow,
                   patch("game.worker_view.draw_link_mark") as marks):

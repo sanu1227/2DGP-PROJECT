@@ -20,6 +20,9 @@ BRACE_SECONDS = .19
 WAKE_SECONDS = .24
 RECORD_PULSE_SECONDS = .24
 RECORD_CONFIRM_SECONDS = .42
+BLOCKED_COLOR = (245, 158, 125)
+BLOCKED_SECONDS = 1.35
+STEP_NAMES = ("첫", "두 번째", "세 번째", "네 번째", "다섯 번째")
 RECORD_COLOR = (221, 162, 251)
 DORMANT_TINT = (119, 135, 158)
 GATE_STYLES = {
@@ -57,6 +60,7 @@ def draw_worker_status(view, game, context, context_color):
 
     origin = recording.origin if recording else echo.origin
     seals, total = level.echo_links[origin]
+    blocked = view.echo_motion.blocked_at(game, view.now()) if echo and not recording else None
     if recording:
         step = len(recording.inputs)
         slots = recording.inputs + (None,) * (total - step)
@@ -67,7 +71,7 @@ def draw_worker_status(view, game, context, context_color):
         title = "인부 재생" if origin in state.replay_workers else "분신 재생"
         if not echo.remaining and not crossing:
             previous = game.history[-1].echo if game.history else None
-            if not previous or previous.origin != origin or not previous.remaining:
+            if not blocked and (not previous or previous.origin != origin or not previous.remaining):
                 return False
             title = "재생 완료"
         slots = (None,) * step + echo.remaining
@@ -78,10 +82,14 @@ def draw_worker_status(view, game, context, context_color):
         x = 212 + 42 * index
         current = index == (step if recording else step - 1)
         border = ECHO_COLOR if current else (88, 103, 111)
+        arrow_color = ECHO_COLOR if recording else (210, 215, 222)
+        if blocked and index == blocked[0]:
+            action = blocked[1]
+            border = arrow_color = BLOCKED_COLOR
         p.draw_rectangle(x, STATUS_Y - 16, x + 34, STATUS_Y + 16, 42, 47, 57, filled=True)
         p.draw_rectangle(x, STATUS_Y - 16, x + 34, STATUS_Y + 16, *border, filled=False)
         if action is not None:
-            draw_direction_arrow(x + 17, STATUS_Y, action, ECHO_COLOR if recording else (210, 215, 222))
+            draw_direction_arrow(x + 17, STATUS_Y, action, arrow_color)
         elif not recording:
             view.centered(x + 17, STATUS_Y, str(index + 1), 16, border)
 
@@ -108,8 +116,13 @@ def draw_worker_status(view, game, context, context_color):
                 view.centered(x + 68, STATUS_Y, word, 16, color)
             else:
                 view.centered(x + 56, STATUS_Y, f"{level.device_labels[gate]} {word}", 16, color)
+        if blocked:
+            index = blocked[0]
+            ordinal = STEP_NAMES[index] if index < len(STEP_NAMES) else f"{index + 1}번째"
+            context, context_color = f"{ordinal} 걸음 막힘", BLOCKED_COLOR
         if context:
-            view.wrapped(750, STATUS_Y, context, width=WIDTH - 798, size=16, color=context_color)
+            left = max(750, 486 + 124 * len(gates))
+            view.wrapped(left, STATUS_Y, context, width=WIDTH - left - 48, size=16, color=context_color)
     return True
 
 
@@ -123,10 +136,17 @@ class EchoMotion:
         self.wake_at = None
         self.step_at = None
         self.confirmation = None
+        self.blocked_step = None
+
+    def blocked_at(self, game, now):
+        if self.game is game and self.blocked_step and now < self.blocked_step[2]:
+            return self.blocked_step[:2]
+        return None
 
     def change(self, game, previous, now):
         if game is not self.game:
             self.game, self.motion = game, None
+            self.blocked_step = None
             self.direction = "down"
             self.lead = 2
             self.braced_at = None
@@ -147,9 +167,17 @@ class EchoMotion:
         echo = game.state.echo
         old = previous.echo
         if not echo:
+            self.blocked_step = None
             self.motion = None
             return
         same_echo = old is not None and old.origin == echo.origin
+        if not same_echo or len(echo.remaining) > len(old.remaining):
+            self.blocked_step = None
+        elif (echo.origin in game.state.replay_workers and old.remaining and
+              old.remaining[1:] == echo.remaining and old.position == echo.position):
+            _, total = game.level.echo_links[echo.origin]
+            self.blocked_step = (total - len(old.remaining), old.remaining[0], now + BLOCKED_SECONDS)
+            self.motion = None
         origin = previous.replay_workers.get(echo.origin, echo.origin)
         previous_cell = old.position if same_echo else origin
         if not same_echo:
