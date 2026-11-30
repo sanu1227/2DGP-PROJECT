@@ -1393,7 +1393,8 @@ class View:
         bevel((left, BOARD_TOP + 8, right, BOARD_TOP + 42), HUD_FILL, HUD_EDGE)
         self.text(left + 18, BOARD_TOP + 25, label, 18, color)
 
-    def inspect_cell(self, game, target):
+    @staticmethod
+    def inspection_target(game, target):
         level, state = game.level, game.state
         selected = None
         if target in level.receivers:
@@ -1407,6 +1408,10 @@ class View:
                 if target == current or target == origin:
                     selected = ("worker", origin)
                     break
+        return selected
+
+    def inspect_cell(self, game, target):
+        selected = self.inspection_target(game, target)
         self.inspected = None if selected == self.inspected else selected
 
     def draw_inspection(self, game):
@@ -1418,8 +1423,11 @@ class View:
             if pos not in section.floor:
                 self.inspected = None
         if not self.inspected:
-            if level.receivers or state.replay_workers:
-                self.text(32, 27 if not self.show_coordinates else 108, "우클릭  장치 확인", 16, MUTED)
+            if self.mouse_position and (level.receivers or state.replay_workers):
+                target = self.inspection_target(game, self.pick_cell(game, *self.mouse_position))
+                if target:
+                    label = "연결된 문 확인" if target[0] == "receiver" else "인부 발걸음 확인"
+                    self.text(32, 27 if not self.show_coordinates else 108, f"우클릭 · {label}", 16, MUTED)
             return
         kind, origin = self.inspected
         if kind == "receiver":
