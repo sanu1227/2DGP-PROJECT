@@ -668,6 +668,40 @@ def room_inspection_target(game, look):
     return None
 
 
+def inspection_action_button(view, target):
+    width = view.text_width(target.hint, 18) + 34
+    return Button("inspect_action", target.hint, ((WIDTH - width) / 2, 49, (WIDTH + width) / 2, 99))
+
+
+def clicked_inspection_target(view, game, look, point):
+    target = room_inspection_target(game, look)
+    if target is None or look.turning:
+        return False
+    if inspection_action_button(view, target).contains(point):
+        return True
+    camera = room_camera(game, look)
+    cell = target.cell
+    if target.action == "conduit":
+        faces = conduit_faces(camera, game.state.player, cell)
+    elif target.action == "activate":
+        faces = wall_lever_faces(camera, cell, game.level.wall_levers[cell])
+    elif target.action == "mirror":
+        faces = inspection_mirror_faces(camera, cell, view.mirror_rotation(game, cell, view.now()))
+    else:
+        x, y = cell
+        faces = (surface(camera, rectangle(x - .38, y - .36, x + .38, y + .36, .035), PANEL),)
+    # 투영된 볼록 다각형의 모든 변에서 같은 쪽에 있는지 확인한다.
+    px, py = point
+    for face in faces:
+        if face is None:
+            continue
+        sides = [(bx - ax) * (py - ay) - (by - ay) * (px - ax)
+                 for (ax, ay), (bx, by) in zip(face.points, face.points[1:] + face.points[:1])]
+        if min(sides) >= 0 and max(sides) > 0 or max(sides) <= 0 and min(sides) < 0:
+            return True
+    return False
+
+
 def draw_room_view(view, game, look):
     camera = room_camera(game, look)
     view.inspection_backdrop.draw(camera, view, game, roaming=True)
@@ -691,11 +725,8 @@ def draw_room_view(view, game, look):
                 break
             last = pixel
     if target := room_inspection_target(game, look):
-        width = view.text_width(target.hint, 18) + 34
-        left = (WIDTH - width) / 2
-        bevel((left, 49, left + width, 99), PANEL, (98, 104, 95))
-        view.centered(WIDTH / 2, 73, target.hint, 18, TEAL if target.ready else INK)
-    controls = f"{LOOK_NAMES[look.direction]}쪽    ·    화살표 클릭  90°"
+        draw_button(view, inspection_action_button(view, target), look.pointer, active=target.ready)
+    controls = f"{LOOK_NAMES[look.direction]}쪽   ·   ← → 회전   ·   장치 클릭 / E"
     if game.state.carrying:
         controls += f"    ·    {ITEM_NAMES[game.state.carrying]} 운반 중"
     bevel((32, 28, 65 + view.text_width(controls, 18), 73), PANEL, (98, 104, 95))

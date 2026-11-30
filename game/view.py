@@ -17,7 +17,7 @@ from game.inspection_controls import CONDUIT_RIM_SECONDS, RoomLook
 from game.inspection_view import (
     LOOK_ENTER, RETURN_BUTTON, TURN_BUTTONS,
     InspectionBackdrop, draw_button as draw_inspection_button, draw_conduit_marks,
-    draw_room_view, room_inspection_target,
+    clicked_inspection_target, draw_room_view, room_inspection_target,
 )
 from game.themes import room_background, scene_for
 from game.layout import (
@@ -1931,12 +1931,17 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                                 if button.contains(point):
                                     inspection_look.turn(step, view.now())
                                     break
+                            else:
+                                if clicked_inspection_target(view, game, inspection_look, point):
+                                    screen_changed = confirm_room_inspection()
                     elif event.type == p.SDL_KEYDOWN:
                         if event.key in (p.SDLK_f, p.SDLK_ESCAPE):
                             leave_inspection()
                             screen_changed = True
                         elif event.key in (p.SDLK_e, p.SDLK_SPACE):
                             screen_changed = confirm_room_inspection()
+                        elif event.key in (p.SDLK_LEFT, p.SDLK_RIGHT):
+                            inspection_look.turn(-1 if event.key == p.SDLK_LEFT else 1, view.now())
                 elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_f:
                     screen_changed = enter_inspection()
                 elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_ESCAPE:
