@@ -243,7 +243,7 @@ def device_entries(game, gate_statuses, powered, exit_ready):
         entries[pos] = ("lever_on", "레버 · 가동", TEAL) if state.active else ("lever_off", "레버", GOLD)
     for pos in level.benches:
         count = state.bench_bones.get(pos, 0)
-        name = "조합대" if level.first_person_assembly else "작업대"
+        name = "조립대" if level.first_person_assembly else "작업대"
         entries[pos] = ("bench_bone" if count else "bench_empty"), f"{name} · 뼈 {count}/2", GOLD
     for pos in level.chutes.values():
         entries[pos] = "chute_outlet", "배출구", TEAL

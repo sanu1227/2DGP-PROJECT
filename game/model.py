@@ -159,7 +159,7 @@ class Game:
         return self._turn(action)
 
     def act_at_workbench(self, bench: Pos) -> bool:
-        """지금 선택할 수 있는 조합대에 뼈를 놓거나 병사를 조합한다."""
+        """지금 선택할 수 있는 조립대에 뼈를 놓거나 병사를 조립한다."""
         return self._turn("interact", fixture=("workbench", bench))
 
     def install_trap(self, trap: Pos) -> bool:
@@ -334,7 +334,7 @@ class Game:
         return target if operation else None
 
     def workbench_target(self) -> Pos | None:
-        """일반 상호작용에서 1인칭 조합대로 이어지는지 확인한다."""
+        """일반 상호작용에서 1인칭 조립대로 이어지는지 확인한다."""
         if not self.level.first_person_assembly or self.failed or self.state.cleared:
             return None
         operation, _, target = self._interaction(self.state)
@@ -413,11 +413,11 @@ class Game:
                 stored = state.bench_bones.get(target, 0)
                 if self.level.first_person_assembly:
                     if stored == 2 and state.carrying is None:
-                        return "workbench", "E: 1인칭으로 해골 병사 조합", target
+                        return "workbench", "E: 병사 조립", target
                     if state.carrying == "bone" and stored < 2:
                         label = "E: 해골 병사 조립 시작" if stored else "E: 첫 뼈 묶음 맡기기"
                         return "workbench", label, target
-                    nearby_hint = nearby_hint or f"조합대에 뼈를 모으세요. ({stored}/2)"
+                    nearby_hint = nearby_hint or f"조립대에 뼈를 모으세요. ({stored}/2)"
                 elif state.carrying == "bone":
                     return "deliver", "E: 뼈 납품·병사 조립" if stored else "E: 뼈 납품 (1/2)", target
                 else:
@@ -618,7 +618,7 @@ class Game:
         else:
             operation, message, pos = self._interaction(state)
         if fixture is not None and (operation, pos) != fixture:
-            device = {"workbench": "조합대", "install": "함정", "activate": "레버"}[fixture[0]]
+            device = {"workbench": "조립대", "install": "함정", "activate": "레버"}[fixture[0]]
             return False, f"현재 위치의 {device}에서 작업하세요."
         needs_work_view = operation == "workbench" or self._uses_trap_work(operation)
         if needs_work_view and fixture is None:
@@ -670,7 +670,7 @@ class Game:
                 state.bench_bones[pos] = stored + 1
                 state.carrying = None
                 if stored:
-                    return True, "뼈 두 묶음이 준비됐습니다. 해골 병사를 조합하세요."
+                    return True, "뼈 두 묶음이 준비됐습니다. 해골 병사를 조립하세요."
                 return True, "뼈를 납품했습니다. 한 묶음 더 필요합니다."
             del state.bench_bones[pos]
             state.fitted_parts.pop(pos, None)

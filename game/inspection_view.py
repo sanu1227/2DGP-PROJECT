@@ -54,8 +54,9 @@ LIGHT = {
     "stage_08": (233, 132, 89),
 }
 LOOK_NAMES = {"up": "북", "down": "남", "left": "서", "right": "동"}
-LOOK_ENTER = Button("inspect", "F  1인칭 탐색", (679, 5, 921, 45))
-RETURN_BUTTON = Button("return", "F  탑다운", (1350, 48, 1538, 99))
+LOOK_ENTER = Button("inspect", "F  벽 살펴보기", (679, 5, 921, 45))
+LOOK_MIRROR = Button("inspect", "F  거울 살펴보기", LOOK_ENTER.bounds)
+RETURN_BUTTON = Button("return", "F  방으로 돌아가기", (1350, 48, 1538, 99))
 TURN_BUTTONS = (
     (Button("turn_left", "왼쪽", (24, HEIGHT // 2 - 52, 100, HEIGHT // 2 + 52)), -1),
     (Button("turn_right", "오른쪽", (WIDTH - 100, HEIGHT // 2 - 52, WIDTH - 24, HEIGHT // 2 + 52)), 1),

@@ -15,7 +15,7 @@ from game.room_sections import RoomCamera, explored_room, room_section
 from game.entry_camera import EntryCamera, EntryFog, EntryTarget, SKIP_FOG_SECONDS
 from game.inspection_controls import CONDUIT_RIM_SECONDS, RoomLook
 from game.inspection_view import (
-    LOOK_ENTER, RETURN_BUTTON, TURN_BUTTONS,
+    LOOK_ENTER, LOOK_MIRROR, RETURN_BUTTON, TURN_BUTTONS,
     InspectionBackdrop, draw_button as draw_inspection_button, draw_conduit_marks,
     clicked_inspection_target, draw_room_view, room_inspection_target,
 )
@@ -1331,7 +1331,10 @@ class View:
             self.play_status_panel(78 + self.text_width(context, 18), color)
             self.text(58, STATUS_Y, context, 18, color)
         if not game.state.cleared and game.level.has_inspection_devices:
-            draw_inspection_button(self, LOOK_ENTER, self.mouse_position, active=not game.failed)
+            x, y = game.state.player
+            dx, dy = DIRECTIONS[self.facing]
+            button = LOOK_MIRROR if (x + dx, y + dy) in game.level.inspection_mirrors else LOOK_ENTER
+            draw_inspection_button(self, button, self.mouse_position, active=not game.failed)
         self.text(WIDTH - 32 - self.text_width("Esc  메뉴", 16), 27, "Esc  메뉴", 16, MUTED)
         if self.show_coordinates:
             self.text(32, 27, "F2 좌표 · x 오른쪽 / y 아래", 16, MUTED)

@@ -48,13 +48,13 @@ def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLess
         if level.floor_levers:
             lessons.append(DeviceLesson("trap", "가동 레버", lever_hint, min(level.floor_levers)))
     if level.benches and level.posts:
-        assembly_hint = ("뼈를 두 번 가져와 조합대 옆에서 각각 E를 눌러요.\n"
+        assembly_hint = ("뼈를 두 번 가져와 조립대 옆에서 각각 E를 눌러요.\n"
                          "두 번째에는 1인칭에서 바로 뼈 조각을 맞춰요."
                          if level.first_person_assembly else
                          "작업대 옆 칸에서 뼈를 한 묶음씩 넣어요.\n"
                          "같은 작업대에 두 묶음을 모으면 병사가 완성돼요.")
         lessons.extend((
-            DeviceLesson("assembly", "조합대" if level.first_person_assembly else "작업대",
+            DeviceLesson("assembly", "조립대" if level.first_person_assembly else "작업대",
                          assembly_hint, min(level.benches)),
             DeviceLesson("assembly", "초소", "병사를 배치하면 이 칸을 지나갈 수 없어요.", min(level.posts)),
         ))

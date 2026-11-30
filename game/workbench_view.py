@@ -20,7 +20,7 @@ from game.worker_animation import smooth
 
 
 ACTION_BOUNDS = (1095, 48, 1334, 99)
-ASSEMBLE_BUTTON = Button("assemble", "E  병사 조합", ACTION_BOUNDS)
+ASSEMBLE_BUTTON = Button("assemble", "E  마력 불어넣기", ACTION_BOUNDS)
 SOLDIER_ART = "workbench_v1/dread_guard.png"
 SWORD_ART = "workbench_v1/dread_blade.png"
 SHIELD_ART = "workbench_v1/round_shield.png"
@@ -677,13 +677,13 @@ def draw_workbench_view(view, game, session):
         draw_assembly(view, session, now)
 
     bevel((36, HEIGHT - 116, 363, HEIGHT - 30), PANEL, (124, 105, 75))
-    view.text(56, HEIGHT - 53, "1인칭 작업", 18, GOLD)
-    view.text(56, HEIGHT - 90, f"{design.title} 조립", 26, INK)
+    view.text(56, HEIGHT - 53, "병사 조립", 18, GOLD)
+    view.text(56, HEIGHT - 90, design.title, 26, INK)
     bevel((WIDTH - 220, HEIGHT - 111, WIDTH - 36, HEIGHT - 30), PANEL, (124, 105, 75))
     if joining:
         title, value = "해골 병사", "조립 중"
     elif elapsed is not None:
-        title, value = "조합 결과", "병사 완성"
+        title, value = "병사 조립", "완성"
     else:
         title, value = "부품 고정", f"{len(session.fitted)} / {len(design.parts)}"
     view.centered(WIDTH - 128, HEIGHT - 54, title, 18, MUTED)
@@ -693,9 +693,9 @@ def draw_workbench_view(view, game, session):
     if joining:
         hint = "장착한 뼈에 마력을 넣고 있어요."
     elif elapsed is not None:
-        hint = "해골 병사를 조합했어요. 초소까지 운반하세요."
+        hint = "병사가 일어섰어요. 초소까지 데려가세요."
     elif session.assembly_ready:
-        hint = "뼈를 모두 끼웠어요. 병사 조합 버튼으로 완성하세요."
+        hint = "뼈를 모두 끼웠어요. 이제 병사를 깨우세요."
     elif design.solid_silhouette:
         hint = ("뼈의 윤곽을 실루엣에 조금 더 정확히 겹쳐 보세요." if session.missed_slot else
                 "바닥의 뼈를 집어 실루엣에 맞춰 끼워 보세요.")
@@ -707,12 +707,10 @@ def draw_workbench_view(view, game, session):
         hint = f"'{part.label}' 윤곽이 초록색으로 빛나면 놓으세요."
     else:
         hint = "양옆의 뼈를 집어 모양이 맞는 윤곽 가까이 끌어다 놓으세요."
-    if session.assembly_ready:
-        controls = "조합 작업"
-    else:
+    if not session.assembly_ready:
         controls = "마우스 드래그" if design.bone_pile else "← / →  부품 선택    ·    E  끼우기"
-    view.text(56, 91, controls, 18, MUTED)
+        view.text(56, 91, controls, 18, MUTED)
     view.text(56, 53, hint, 22, TEAL)
-    if session.assembly_ready:
+    if session.assembly_ready and elapsed is None:
         draw_button(view, ASSEMBLE_BUTTON, session.pointer, active=session.can_confirm(game, now))
     draw_button(view, RETURN_BUTTON, session.pointer)

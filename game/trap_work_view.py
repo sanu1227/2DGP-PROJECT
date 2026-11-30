@@ -27,7 +27,7 @@ SAFE_FORCE = (.39, .67)
 BALANCE_SECONDS = .95
 BALANCE_DECAY = 1.5
 LATCH_ANIMATION_SECONDS = .24
-RETURN_TO_ROOM = Button("return", "F  탐색 복귀", RETURN_BUTTON.bounds)
+RETURN_TO_ROOM = Button("return", "F  둘러보기로", RETURN_BUTTON.bounds)
 
 
 @dataclass
