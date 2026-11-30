@@ -211,6 +211,7 @@ class PlayMenu:
                 ("줍기 / 설치 / 내려놓기", "같은 칸에서 E / Space"),
                 ("잔해와 이동 거울 밀기", "빈손으로 옆 칸에서 WASD / 방향키"),
                 ("기록 초기화 / 현재 방 다시 시작", "R 기록 초기화 / R 0.8초 방 재시작"),
+                ("한 수 되돌리기 / 배선 취소", "Backspace / Z"),
                 ("일시정지 / 계속하기", "Esc"),
             )
             for i, (label, keys) in enumerate(controls):

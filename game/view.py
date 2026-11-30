@@ -1498,7 +1498,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
         music = BackgroundMusic()
         play_menu = PlayMenu()
         feedback = StageFeedback()
-        game = Game(levels[index], keep_history=False)
+        game = Game(levels[index])
         track_progress = False
         saved_clear = None
         session_visits = set()
@@ -1533,7 +1533,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
             nonlocal index
             index = new_index
             level = snapshot.saved_layout(levels[index]) if snapshot else levels[index]
-            enter_game(Game(level, keep_history=False))
+            enter_game(Game(level))
             if snapshot:
                 snapshot.restore(game)
                 view.facing = snapshot.facing
@@ -1692,7 +1692,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
             p.SDLK_1: 0, p.SDLK_2: 1, p.SDLK_3: 2,
             p.SDLK_4: 3, p.SDLK_5: 4, p.SDLK_6: 5, p.SDLK_7: 6, p.SDLK_8: 7,
         }
-        play_keys = actions.keys() | stage_keys.keys() | {p.SDLK_b, p.SDLK_F2, p.SDLK_z}
+        play_keys = actions.keys() | stage_keys.keys() | {p.SDLK_b, p.SDLK_F2, p.SDLK_z, p.SDLK_BACKSPACE}
         entry_skip_keys = play_keys | {p.SDLK_f}
         restart_pressed_at = None
         running, frames = True, 0
@@ -1971,6 +1971,15 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                         track_progress = False
                         feedback.replay = False
                         screen_changed = True
+                    elif event.key == p.SDLK_BACKSPACE:
+                        if game.level.id != PRACTICE_ID and not game.state.cleared and game.undo():
+                            held_wasd.clear()
+                            facing = view.facing
+                            view.reset_player()
+                            view.facing = facing
+                            view.reset_gates()
+                            view.reset_plates()
+                            view.audio.play_ui("ui_back")
                     elif event.key == p.SDLK_z:
                         previous = game.state
                         if game.undo_wiring():

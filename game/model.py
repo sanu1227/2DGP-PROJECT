@@ -252,6 +252,11 @@ class Game:
             self.message = "되돌릴 행동이 없습니다."
             return False
         self.state = self.history.pop()
+        if self.wiring_draft:
+            try:
+                self.validate_wiring(self.wiring_draft.wires)
+            except ValueError:
+                self.wiring_draft = None
         self.message = "직전 행동을 되돌렸습니다."
         return True
 
