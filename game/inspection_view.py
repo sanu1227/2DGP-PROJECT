@@ -729,7 +729,7 @@ def draw_room_view(view, game, look, *, guidance=None):
             last = pixel
     if target := room_inspection_target(game, look):
         draw_button(view, inspection_action_button(view, target), look.pointer, active=target.ready)
-    controls = f"{LOOK_NAMES[look.direction]}쪽   ·   ← → 회전   ·   장치 클릭 / E"
+    controls = f"{LOOK_NAMES[look.direction]}쪽"
     if game.state.carrying:
         controls += f"    ·    {ITEM_NAMES[game.state.carrying]} 운반 중"
     controls = guidance or controls

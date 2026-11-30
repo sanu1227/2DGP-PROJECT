@@ -527,19 +527,15 @@ class BlueprintEditor:
                 x = 80 + view.text_width(trap_hint, 22)
                 box((x - 5, 99, x + 5, 109), TEAL, filled=False)
                 view.text(x + 14, 104, "벽 속 도선 통로", 22, TEAL)
-        if not self.notice:
-            view.text(42, 72, self.drawing_hint(game), 22, INK)
+        if not self.notice and (hint := self.drawing_hint(game)):
+            view.text(42, 72, hint, 22, INK)
         self.draw_buttons(view)
 
     def drawing_hint(self, game):
-        if self.stroke:
-            return "문까지 이어 그리세요."
-        if self.wires != game.state.wires:
-            return "Space로 적용하세요."
-        if self.wires:
-            return ("지울 선을 클릭하세요." if self.tool == "eraser" else
-                    "기존 선에서 이어 그리면 경로를 바꿀 수 있어요.")
-        return "발판에서 문까지 선을 그으세요."
+        if self.stroke or not self.wires or self.wires != game.state.wires:
+            return ""
+        return ("지울 선을 클릭하세요." if self.tool == "eraser" else
+                "기존 선에서 이어 그리면 경로를 바꿀 수 있어요.")
 
     def preview_wire_length(self, game):
         used = sum(wire.length for wire in self.wires)
@@ -607,6 +603,15 @@ class PracticeBlueprintEditor(BlueprintEditor):
     def __init__(self, game):
         super().__init__(game)
         self.room = TopDownBoard(game.level.width, game.level.height, viewport=self.room_viewport)
+
+    def drawing_hint(self, game):
+        if self.stroke:
+            return "문까지 이어 그리세요."
+        if self.wires != game.state.wires:
+            return "Space로 적용하세요."
+        if not self.wires:
+            return "발판에서 문까지 선을 그으세요."
+        return super().drawing_hint(game)
 
     def activate(self, action):
         if action == "apply" and not self.stroke and not self.wires:

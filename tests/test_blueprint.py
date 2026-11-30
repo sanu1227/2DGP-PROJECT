@@ -8,7 +8,7 @@ from dataclasses import replace
 from unittest.mock import Mock, patch
 
 import pico2d.pico2d as p
-from game.blueprint_editor import BUTTONS, BlueprintEditor, PAPER_BOUNDS, TAKE_OUT_SECONDS, TOOLS
+from game.blueprint_editor import BUTTONS, BlueprintEditor, PAPER_BOUNDS, PracticeBlueprintEditor, TAKE_OUT_SECONDS, TOOLS
 from game.blueprint_rooms import blueprint_rooms
 from game.circuit_art import CircuitFeedback
 from game.front_end import FrontEnd
@@ -211,6 +211,20 @@ class BlueprintTests(unittest.TestCase):
         game = Game(self.levels[4])
         game.visited_cells.update((SEWER_ENTRY[0], SEWER_SUPPLIES[0]))
         return game
+
+    def test_basic_wiring_prompts_belong_to_the_practice_editor(self):
+        game = self.explored_sewer()
+        campaign, practice = BlueprintEditor(game), PracticeBlueprintEditor(game)
+        for editor in (campaign, practice):
+            teaching = editor is practice
+            self.assertEqual(bool(editor.drawing_hint(game)), teaching)
+            editor.stroke.append(SEWER_SUPPLIES[0])
+            self.assertEqual(bool(editor.drawing_hint(game)), teaching)
+            editor.cancel_stroke()
+            editor.change((Wire(SEWER_SUPPLIES),))
+            self.assertEqual(bool(editor.drawing_hint(game)), teaching)
+        game.state.wires = campaign.wires
+        self.assertIn("경로", campaign.drawing_hint(game))
 
     def test_every_gate_type_keeps_its_frame_and_uses_its_own_panels(self):
         art = TopDownArt()

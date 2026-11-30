@@ -182,7 +182,7 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
         "stage_07": {(11, 9): (11, 10)},
     }
     inspection_mirrors = {
-        "stage_05": ((6, 3), "F로 고정 거울을 찾아 동쪽 문을 여세요. 뼈는 투입구로 보내고, 아래 발판은 배선하세요."),
+        "stage_05": (6, 3),
     }
     campaign = []
     for level in levels:
@@ -203,9 +203,8 @@ def blueprint_rooms(levels: list[Level]) -> list[Level]:
             level = replace(level, first_person_traps=True)
         if mounts := wall_levers.get(level.id):
             level = replace(level, wall_levers=mounts)
-        if optics := inspection_mirrors.get(level.id):
-            mirror, hint = optics
-            level = replace(level, inspection_mirrors=frozenset({mirror}), hint=hint)
+        if mirror := inspection_mirrors.get(level.id):
+            level = replace(level, inspection_mirrors=frozenset({mirror}))
         if level.id == "stage_01":
             level = replace(level, first_person_levers=True)
         if level.id == "stage_04":
