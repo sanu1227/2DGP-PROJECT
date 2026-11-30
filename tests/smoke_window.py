@@ -70,7 +70,7 @@ def main():
         assert game.state.moves == moves, (game.state.moves, moves)
         assert game.state.carrying == carrying
         assert game.state.cleared == cleared
-        assert not game.history
+        assert len(game.history) == moves
 
     # 두 이동 방식, 상호작용, 내려놓기, 제거한 입력과 재시작을 검사한다.
     steps = deque([
@@ -83,7 +83,8 @@ def main():
         (p.SDLK_q, lambda: expect(2, "part")),  # Removed key must not drop or consume a turn.
         (p.SDLK_b, lambda: expect(2, "part")),
         (p.SDLK_e, lambda: expect(3)),
-        (p.SDLK_BACKSPACE, lambda: expect(3)),
+        (p.SDLK_BACKSPACE, lambda: expect(2, "part")),
+        (p.SDLK_e, lambda: expect(3)),
         (p.SDLK_z, lambda: expect(3)),
         (p.SDLK_r, lambda: expect(3)),
         ("release-held-r", lambda: expect(0)),
@@ -155,7 +156,7 @@ def main():
         view.run(levels, show_title=False, developer_mode=True)
     assert not steps
     assert len(games) == 2 * len(levels) + 1
-    print(f"Native SDL smoke OK: {len(levels)} clears, coordinates/F2, room shortcuts, midpoint comic to room 5, ending, Z/Backspace ignored, restart, window close.")
+    print(f"Native SDL smoke OK: {len(levels)} clears, coordinates/F2, room shortcuts, midpoint comic to room 5, ending, one-turn undo, restart, window close.")
 
 
 if __name__ == "__main__":

@@ -346,7 +346,10 @@ def main():
         game = games[-1]
         assert game.state.moves == moves, (current[0], game.state.moves, moves)
         assert game.level.id == (room[0] if room else "stage_01")
-        assert not game.history
+        if game.level.id == PRACTICE_ID:
+            assert not game.history
+        else:
+            assert len(game.history) == moves
         if menu.progress:
             assert PRACTICE_ID not in menu.progress.completed
         if menu.screen == "playing":

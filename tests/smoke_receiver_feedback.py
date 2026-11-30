@@ -39,8 +39,9 @@ def input_checks(level):
         (11.2, p.SDLK_ESCAPE, True, False, 1),
         (11.31, None, True, True, 0), (12.02, None, True, True, 1),
         (12.1, p.SDLK_e, False, True, 1), (12.13, (p.SDLK_e,) * 3, True, True, 1),
-        (12.2, p.SDLK_z, True, False, 1), (12.3, p.SDLK_BACKSPACE, True, False, 1),
-        (12.7, None, True, True, 0), (12.7, p.SDLK_r, True, True, 0), (13.7, None, False, False, 1),
+        (12.2, p.SDLK_z, True, False, 1), (12.3, p.SDLK_BACKSPACE, False, False, 1),
+        (12.4, p.SDLK_e, True, False, 1),
+        (12.8, None, True, True, 0), (12.8, p.SDLK_r, True, True, 0), (13.7, None, False, False, 1),
         (13.8, p.SDLK_e, True, False, 1), (13.9, p.SDLK_1, False, False, 1),
     ]
     frame, now = -1, 0
@@ -139,5 +140,5 @@ if __name__ == '__main__':
     levels = load_levels()
     input_checks(levels[4])
     capture_rooms(levels)
-    print('Receiver feedback OK: input, stable power, cutoff and reconnection, pause/resume, ignored undo keys, '
+    print('Receiver feedback OK: input, stable power, cutoff and reconnection, pause/resume, mirror undo, '
           'restart, room change, blend restoration and rooms 5/6/8 clicks.')

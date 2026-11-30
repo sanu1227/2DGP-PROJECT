@@ -124,7 +124,7 @@ def main():
         game = games[-1]
         assert game.level.id == levels[stage].id
         assert game.state.moves == moves and game.failed == failed
-        assert not game.history
+        assert len(game.history) == moves
         if failed:
             assert game.state == snapshots["failed"]
 
@@ -136,7 +136,8 @@ def main():
         steps.append((key, lambda: expect(budget, True)))
     steps.extend([
         (p.SDLK_z, lambda: expect(budget, True)),
-        (p.SDLK_BACKSPACE, lambda: expect(budget, True)),
+        (p.SDLK_BACKSPACE, lambda: expect(budget - 1)),
+        (last_key, lambda: expect(budget, True)),
         (p.SDLK_r, lambda: expect(budget, True)),
         ("release-held-r", lambda: expect(0)),
         (p.SDLK_RIGHT, lambda: expect(1)),
@@ -179,7 +180,7 @@ def main():
     assert not steps and "failed" in snapshots
     checked = check_feedback(levels, args.capture)
     print(f"Action limit SDL smoke OK: real {budget}-action exhaustion, blocked inputs/click, "
-          f"Z/Backspace ignored, restart, room switch; {checked} feedback states across eight rooms.")
+          f"undo from exhaustion, restart, room switch; {checked} feedback states across eight rooms.")
 
 
 if __name__ == "__main__":
