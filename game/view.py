@@ -1153,8 +1153,6 @@ class View:
 
         now = self.now()
         phase = (game, hint.step, hint.title)
-        if hint.title == "잔해로 발판 누르기":
-            phase += (frozenset(game.state.rubble),)
         if self.tutorial_phase != phase:
             self.tutorial_phase = phase
             self.tutorial_started_at = now
@@ -1164,12 +1162,11 @@ class View:
         if not self.tutorial_visible:
             return
         hint = self.tutorial
-        if (hint.title == "잔해로 발판 누르기" and not game.state.carrying
-                and self.now() - self.tutorial_started_at < 8):
+        if hint.opening_dialogue and self.now() - self.tutorial_started_at < 8:
             bevel(TUTORIAL_PANEL, HUD_FILL, HUD_EDGE)
             self.text(52, 776, "수리공", 18, GOLD)
-            self.text(52, 732, "가시를 고쳐야 하는데…", 26, INK)
-            self.text(52, 688, "켜고 나면 돌아올 길이 막히겠네.", 22, INK)
+            for index, line_text in enumerate(hint.opening_dialogue):
+                self.text(52, 732 - index * 42, line_text, 22, INK)
             return
         if hint.target is not None:
             projection = self.projection(game.level)
@@ -1252,7 +1249,9 @@ class View:
         self.text(62, value_y, level.title, 26, INK)
 
         if level.id == "stage_01":
-            if not state.active:
+            if game.failed:
+                objective = "행동 소진"
+            elif not state.active:
                 objective = "레버로 가동" if level.traps <= state.installed else "가시 함정 수리"
             elif not game.ready_to_exit:
                 objective = "빈손으로 복귀 준비" if state.carrying else "출구 배선 복구"

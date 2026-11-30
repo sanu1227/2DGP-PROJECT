@@ -16,6 +16,7 @@ class TutorialHint:
     target_label: str = ""
     complete: bool = False
     persistent: bool = False
+    opening_dialogue: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -154,7 +155,11 @@ def first_room_hint(game: Game) -> TutorialHint | None:
         instruction = ("E로 부품을 내려놓고 잔해를 미세요." if state.carrying else
                        "잔해 왼쪽에서 D를 눌러\n발판 위까지 밀어 주세요.")
         step = 4 if state.installed == level.traps else 1
-        return TutorialHint(step, "잔해로 발판 누르기", instruction, None, persistent=True)
+        opening = ()
+        if not state.carrying and not state.installed and state.rubble == level.rubble:
+            opening = ("가시를 고쳐야 하는데…", "켜고 나면 돌아올 길이 막히겠네.")
+        return TutorialHint(step, "잔해로 발판 누르기", instruction, None, persistent=True,
+                            opening_dialogue=opening)
     if level.conduit_ports and not game.known_conduits:
         target = min(level.conduit_ports, key=lambda pos: (pos in level.gates, pos))
         at_port = state.player == target

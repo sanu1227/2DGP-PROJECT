@@ -362,6 +362,11 @@ def main():
                 assert game.ready_to_exit == (game.step is PracticeStep.EXIT)
                 if len(room) > 1:
                     expected = room[1]
+                    if expected is PracticeStep.MOVE:
+                        if current[0] == [p.SDLK_UP]:
+                            assert game.movement_keys == 0
+                        elif current[0] == [p.SDLK_w]:
+                            assert game.movement_keys == 1
                     if expected in ("editor", "wired"):
                         editor = editors[-1]
                         assert game.step is PracticeStep.WIRE

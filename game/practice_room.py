@@ -185,8 +185,9 @@ def draw_guide(view, game):
     bevel(GUIDE_BOUNDS, (19, 29, 33), (116, 137, 124))
     view.centered(center, 899, PRACTICE_ROOM.title, 26, GOLD)
     p.draw_line(center - 84, 880, center + 84, 880, 75, 93, 84)
-    view.text(WIDTH - 210, 904, "R 길게   다시 시작", 18, MUTED)
-    view.text(WIDTH - 178, 872, "Esc   메뉴", 18, MUTED)
+    if step is not PracticeStep.MOVE:
+        view.text(WIDTH - 210, 904, "R 길게   다시 시작", 18, MUTED)
+        view.text(WIDTH - 178, 872, "Esc   메뉴", 18, MUTED)
     if game.state.cleared:
         view.centered(center, 855, "E / Space 또는 버튼 클릭", 18, MUTED)
         hovered = view.mouse_position and START_BUTTON.contains(view.mouse_position)
