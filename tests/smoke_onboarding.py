@@ -134,8 +134,8 @@ def practice_sequence(*, capture_frames=False, apply_on_plate=False):
     def frame(inputs, moves, step, name=None):
         return inputs, "playing", moves, name if capture_frames else None, PRACTICE_ID, step
 
-    moving, pickup, drop, wiring, verifying, exit_step = PracticeStep
-    wire_moves = 12 if apply_on_plate else 9
+    moving, pickup, drop, inspect, wiring, verifying, exit_step = PracticeStep
+    wire_moves = 14 if apply_on_plate else 11
     approach_exit = [p.SDLK_w, p.SDLK_d, p.SDLK_w] if apply_on_plate else [p.SDLK_a, p.SDLK_w]
     approach_moves = wire_moves + (2 if apply_on_plate else 1)
     return [
@@ -148,7 +148,18 @@ def practice_sequence(*, capture_frames=False, apply_on_plate=False):
         frame([p.SDLK_e], 5, pickup),
         frame([], 5, pickup, "practice-pick-up"),
         frame([p.SDLK_UP, p.SDLK_e], 7, drop, "practice-drop"),
-        frame([p.SDLK_RIGHT, p.SDLK_SPACE], 9, wiring, "practice-b"),
+        frame([p.SDLK_RIGHT, p.SDLK_SPACE], 9, inspect),
+        frame([p.SDLK_b], 9, inspect),
+        frame([p.SDLK_RIGHT], 10, inspect),
+        frame([p.SDLK_f], 10, inspect),
+        frame([p.SDLK_e], 10, inspect),
+        frame([p.SDLK_ESCAPE], 10, inspect),
+        frame([("left", 800, 25)], 10, inspect),
+        frame([p.SDLK_LEFT], 10, inspect),
+        frame([], 10, inspect),
+        frame([p.SDLK_e], 10, inspect, "practice-mark-pipe"),
+        frame([p.SDLK_f], 10, wiring),
+        frame([p.SDLK_LEFT], 11, wiring, "practice-b"),
         *([frame([p.SDLK_a, p.SDLK_a, p.SDLK_s], wire_moves, wiring)] if apply_on_plate else []),
         frame([p.SDLK_b, p.SDLK_d], wire_moves, "editor", "practice-split"),
         frame([p.SDLK_SPACE, p.SDLK_TAB], wire_moves, "editor"),
@@ -370,6 +381,7 @@ def main():
                     if expected in ("editor", "wired"):
                         editor = editors[-1]
                         assert game.step is PracticeStep.WIRE
+                        assert (5, 1) in editor.conduits and (5, 1) in editor.visible
                         assert display.clock.frozen is not None
                         assert editor.room.screen(game.state.player)[0] < 800 < editor.paper.screen(game.state.player)[0]
                         assert not editor.viewing_room
@@ -390,7 +402,12 @@ def main():
                         assert display.practice_bone_lift(game.bone_spawn, display.now()) > 0
                 elif game.step is PracticeStep.DROP:
                     assert game.state.carrying == "bone" and not game.state.items
+                elif game.step is PracticeStep.INSPECT:
+                    assert not game.state.wires and game.blueprint_blocker()
+                    if filename == "practice-mark-pipe":
+                        assert game.known_conduits == {(5, 1)}
                 elif game.step is PracticeStep.WIRE:
+                    assert game.known_conduits == {(5, 1)}
                     assert game.state.items == {(4, 2): "bone"} and not game.state.wires
                 elif game.step is PracticeStep.VERIFY_WIRE:
                     wire, = game.state.wires
@@ -403,7 +420,7 @@ def main():
                     assert len(game.state.wires) == 1
                 if moves == 0:
                     assert game.state.player == PRACTICE_ROOM.start
-                elif current[0] == [p.SDLK_LEFT]:
+                elif game.step is PracticeStep.MOVE and current[0] == [p.SDLK_LEFT]:
                     assert game.state.player == (2, 4)
                 left, bottom, right, top = GUIDE_BOUNDS
                 assert display.pick_cell(game, (left + right) // 2, (bottom + top) // 2) is None
@@ -500,7 +517,7 @@ def main():
     check_tutorial_timing(load_levels())
     check_practice_keycaps(args.capture_dir)
     print("Native onboarding smoke OK: four comic panels, keyboard movement and bone pickup/drop, "
-          "split-screen wiring, gate verification, pause and restart, room entry and saved progress.")
+          "first-person inspection and return, split-screen wiring, gate verification, restart, room entry and saved progress.")
 
 
 if __name__ == "__main__":

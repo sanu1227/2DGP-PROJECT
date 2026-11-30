@@ -1503,6 +1503,8 @@ class View:
         self.board(game)
         if game.level.id == PRACTICE_ID:
             draw_guide(self, game)
+            if game.level.has_inspection_devices and not game.state.cleared:
+                draw_inspection_button(self, LOOK_ENTER, self.mouse_position)
             return
         if game.state.recording and game.state.replay_workers:
             section = self.work_section(game)
@@ -1700,6 +1702,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
         def leave_inspection(*, play_sound=True):
             nonlocal inspection_look
             view.facing = inspection_look.direction
+            if isinstance(game, PracticeGame):
+                game.finish_inspection()
             if inspection_look.conduit_marked_at is not None:
                 wall = game.level.conduit_ports[game.state.player]
                 view.conduit_glow = (wall, view.now())
@@ -2134,7 +2138,8 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
             elif workbench is not None:
                 draw_workbench_view(view, game, workbench)
             elif inspection_look is not None:
-                draw_room_view(view, game, inspection_look)
+                guidance = game.inspection_hint(inspection_look.direction) if isinstance(game, PracticeGame) else None
+                draw_room_view(view, game, inspection_look, guidance=guidance)
             elif front_end.screen == "playing":
                 practice = game.level.id == PRACTICE_ID
                 if (progress is not None and not practice and (track_progress or feedback.replay)

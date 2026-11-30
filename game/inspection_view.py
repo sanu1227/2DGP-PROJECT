@@ -34,6 +34,7 @@ TEAL = (128, 223, 185)
 MUTED = (164, 183, 173)
 PANEL = (23, 34, 37)
 STONE = {
+    "practice": (125, 104, 84),
     "stage_01": (125, 104, 84),
     "stage_02": (110, 96, 134),
     "stage_03": (82, 109, 129),
@@ -44,6 +45,7 @@ STONE = {
     "stage_08": (125, 86, 84),
 }
 LIGHT = {
+    "practice": (236, 165, 97),
     "stage_01": (236, 165, 97),
     "stage_02": (202, 157, 204),
     "stage_03": (121, 187, 222),
@@ -531,7 +533,7 @@ def draw_button(view, button, pointer, *, active=True):
 def texture_regions(view, stage, *, gate_sprites=()):
     if view.topdown_art is None:
         view.topdown_art = TopDownArt()
-    materials = materials_for(STAGE_THEMES[stage])
+    materials = materials_for(STAGE_THEMES.get(stage, 1))
     regions = {}
     for name, sprite in (("floor", materials.floor), ("wall", materials.face),
                          *((sprite, sprite) for sprite in gate_sprites)):
@@ -703,7 +705,7 @@ def clicked_inspection_target(view, game, look, point):
     return False
 
 
-def draw_room_view(view, game, look):
+def draw_room_view(view, game, look, *, guidance=None):
     camera = room_camera(game, look)
     view.inspection_backdrop.draw(camera, view, game, roaming=True)
     if look.conduit_marked_at is not None:
@@ -730,6 +732,7 @@ def draw_room_view(view, game, look):
     controls = f"{LOOK_NAMES[look.direction]}쪽   ·   ← → 회전   ·   장치 클릭 / E"
     if game.state.carrying:
         controls += f"    ·    {ITEM_NAMES[game.state.carrying]} 운반 중"
+    controls = guidance or controls
     bevel((32, 28, 65 + view.text_width(controls, 18), 73), PANEL, (98, 104, 95))
     view.text(47, 50, controls, 18, INK)
     draw_button(view, RETURN_BUTTON, look.pointer)

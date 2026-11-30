@@ -39,6 +39,7 @@ PRACTICE_ROOM = Level(
     initial_items={},
 )
 
+INSPECTION_TILE, INSPECTION_WALL = (5, 2), (5, 1)
 BOARD_VIEWPORT = (360, 125, WIDTH - 360, 726)
 GUIDE_BOUNDS = (448, 744, WIDTH - 448, 928)
 START_BUTTON = Button("next", "1번 방 입장", (664, 774, WIDTH - 664, 830))
@@ -53,9 +54,10 @@ class PracticeStep(IntEnum):
     MOVE = 1
     PICK_UP = 2
     DROP = 3
-    WIRE = 4
-    VERIFY_WIRE = 5
-    EXIT = 6
+    INSPECT = 4
+    WIRE = 5
+    VERIFY_WIRE = 6
+    EXIT = 7
 
 
 class PracticeGame(Game):
@@ -93,11 +95,32 @@ class PracticeGame(Game):
         elif self.step is PracticeStep.DROP and self.state.carrying is None:
             row = 3 if self.state.player[1] == 2 else 2
             self.level = fit_blueprint(PRACTICE_ROOM, ((2, row),), ((4, row),), 5,
+                                       ports=((INSPECTION_TILE, INSPECTION_WALL),),
                                        hint="연필로 발판에서 문까지 이으세요.")
-            self.step = PracticeStep.WIRE
+            self.step = PracticeStep.INSPECT
         elif self.step is PracticeStep.VERIFY_WIRE and action in DIRECTIONS:
             self.stepped_on_plate = self.state.player in self.level.paint_plates
         return True
+
+    def blueprint_blocker(self):
+        if self.step is PracticeStep.INSPECT:
+            return "먼저 표시된 칸에서 F로 벽을 살펴보세요."
+        return super().blueprint_blocker()
+
+    def finish_inspection(self):
+        if self.step is PracticeStep.INSPECT and INSPECTION_WALL in self.known_conduits:
+            self.step = PracticeStep.WIRE
+
+    def inspection_hint(self, direction):
+        if self.step is not PracticeStep.INSPECT:
+            return None
+        if INSPECTION_WALL in self.known_conduits:
+            return "황동관을 도면에 표시했어요. F로 방으로 돌아가세요."
+        if self.state.player != INSPECTION_TILE:
+            return "F로 돌아가 표시된 칸에 서세요."
+        if direction == self.conduit_at()[1]:
+            return "황동관을 찾았어요. E를 눌러 도면에 표시하세요."
+        return "좌우 방향키로 돌아서 북쪽 벽의 황동관을 찾으세요."
 
     def apply_wiring(self, wires):
         if not wires or not super().apply_wiring(wires):
@@ -197,6 +220,13 @@ def draw_guide(view, game):
 
     if step is PracticeStep.MOVE:
         draw_keyboard_step(view, game, now)
+    elif step is PracticeStep.INSPECT:
+        board = view.projection(game.level)
+        draw_link_corners(board, INSPECTION_TILE, GOLD)
+        view.centered(center, 833, "벽 살펴보기", 32, INK)
+        hint = ("F를 눌러 1인칭으로 벽을 살펴보세요." if game.state.player == INSPECTION_TILE
+                else "표시된 칸으로 이동하세요.")
+        view.centered(center, 789, hint, 22, INK)
     elif step is PracticeStep.VERIFY_WIRE:
         draw_wire_check(view, game)
     elif step is not PracticeStep.EXIT:
