@@ -1,11 +1,14 @@
 """실제 게임 그림과 짧은 작동 조건으로 읽는 장치 도감."""
 
 from dataclasses import dataclass
+from functools import lru_cache
+from math import pi
 import ctypes
 
 import pico2d.pico2d as p
 
 from game.front_end import Button, bevel
+from game.inspection_view import Camera, inspection_mirror_faces, polygon, wall_lever_faces
 from game.logo_mode import fade_to_black
 from game.topdown import ROOM_SPRITES, draw_mirror
 
@@ -56,10 +59,34 @@ PAGE_COUNT = (len(CARDS) + CARDS_PER_PAGE - 1) // CARDS_PER_PAGE
 
 def present_devices(level):
     return {kind for kind, exists in (
-        ("trap", level.traps), ("lever", level.floor_levers),
+        ("trap", level.traps), ("lever", level.levers),
         ("assembly", level.benches and level.posts), ("plate", level.plates),
-        ("chute", level.chutes), ("rubble", level.rubble), ("mirror", level.mirrors - level.inspection_mirrors),
+        ("chute", level.chutes), ("rubble", level.rubble), ("mirror", level.mirrors),
         ("helper", level.jobs)) if exists}
+
+
+WALL_LEVER = DeviceCard("lever", "벽 레버 가동", (("wall_lever", "대기"), ("wall_lever_on", "가동")),
+                        "함정을 모두 설치한 뒤 빈손으로 벽 레버 앞에서 F를 누르세요.",
+                        "벽을 향해 E로 손잡이를 잡고 Space로 힘을 조절하세요.")
+INSPECTION_MIRROR = DeviceCard("mirror", "고정 거울", (("inspection_mirror", "점검 거울"), ("mana_receiver", "수신기")),
+                               "빈손으로 거울 옆에서 F를 누르고 거울을 바라보세요.",
+                               "E로 거울을 돌려 수신기에 빛을 보내세요.")
+
+
+@lru_cache(maxsize=3)
+def inspection_picture(name):
+    camera = Camera((0, 0), pi / 2)
+    if name == "inspection_mirror":
+        faces = inspection_mirror_faces(camera, (1, 0), 0)
+    else:
+        active = name == "wall_lever_on"
+        faces = wall_lever_faces(camera, (1, 0), (2, 0), force=float(active), active=active)
+    faces = sorted(faces, key=lambda face: -face.depth)
+    xs, ys = zip(*(point for face in faces for point in face.points))
+    center = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    span = max(max(xs) - min(xs), max(ys) - min(ys))
+    return [(face.color, [((x - center[0]) / span, (y - center[1]) / span)
+                          for x, y in face.points]) for face in faces]
 
 
 def catalog_buttons():
@@ -70,6 +97,10 @@ def catalog_buttons():
 
 def picture(view, name, x, y, width=160, height=126, *, stage_id="stage_02"):
     size = min(width, height)
+    if name in ("wall_lever", "wall_lever_on", "inspection_mirror"):
+        for color, points in inspection_picture(name):
+            polygon([(x + u * size, y + v * size) for u, v in points], color)
+        return
     if name == "soldier_deployed":
         view.draw_deployed_guard(stage_id, x, y - size / 2, size)
         return
@@ -109,6 +140,10 @@ def draw_catalog(view, game, page):
     present = present_devices(game.level)
     cards = CARDS[page * CARDS_PER_PAGE:(page + 1) * CARDS_PER_PAGE]
     for index, card in enumerate(cards):
+        if card.kind == "lever" and game.level.wall_levers:
+            card = WALL_LEVER
+        elif card.kind == "mirror" and game.level.inspection_mirrors == game.level.mirrors and game.level.mirrors:
+            card = INSPECTION_MIRROR
         left, bottom, right, top = 94 + index * 476, 298, 530 + index * 476, 746
         in_room = card.kind in present
         bevel((left, bottom, right, top), (30, 48, 52), TEAL if in_room else (81, 99, 99))
