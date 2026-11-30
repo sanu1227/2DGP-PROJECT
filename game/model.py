@@ -465,7 +465,7 @@ class Game:
         if pos in state.items:
             if state.carrying is not None:
                 return None, "손이 찼습니다. 먼저 내려놓으세요."
-            return "pickup", f"E: {ITEM_NAMES[state.items[pos]]} 줍기"
+            return "pickup", f"{ITEM_NAMES[state.items[pos]]} 줍기"
         if pos in state.movable_mirrors:
             return (None, "거울은 빈손으로 돌리세요.") if state.carrying else ("rotate", "E / Space: 거울 90도 회전 · 화살표 방향으로 빛 방출")
         if pos in self.level.echo_links:
@@ -512,7 +512,7 @@ class Game:
         if pos in self.level.chutes.values() and pos in state.items:
             if state.carrying:
                 return None, "손이 찼습니다. 먼저 내려놓으세요."
-            return "pickup", f"E: {ITEM_NAMES[state.items[pos]]} 줍기"
+            return "pickup", f"{ITEM_NAMES[state.items[pos]]} 줍기"
         if pos in self.level.levers:
             if state.carrying is not None:
                 return None, "레버는 빈손으로 가동하세요."
@@ -536,7 +536,7 @@ class Game:
         devices = fixed_devices(self.level, state)
         if state.player in devices or state.player in self.level.drop_blocks or state.player in state.items:
             return None, "빈 일반 바닥에만 내려놓을 수 있습니다."
-        return "drop", f"E / Space: {ITEM_NAMES[state.carrying]} 내려놓기"
+        return "drop", f"{ITEM_NAMES[state.carrying]} 내려놓기"
 
     def _push_mirror(self, state: State, direction: str) -> tuple[bool, str]:
         dx, dy = DIRECTIONS[direction]

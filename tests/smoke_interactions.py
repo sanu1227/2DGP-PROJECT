@@ -82,9 +82,7 @@ def main():
         with patch.object(view, "text", wraps=view.text) as text:
             view.draw(game, 0, len(levels))
         expected_name = ITEM_NAMES[game.state.items[pos]]
-        expected_hover = (f"상호작용 대상: {expected_name} · 해당 칸에서 E"
-                          if level.id == "stage_01" else expected_name)
-        assert any(expected_hover == call.args[2] for call in text.call_args_list)
+        assert any(expected_name == call.args[2] for call in text.call_args_list)
         assert view.pick_cell(game, *view.mouse_position) == pos
         print(f"Interaction smoke OK: {checked} states across {len(levels)} rooms; marker clicks, "
               "E availability, pickup/install/activation, undo, cleared state and hover.")

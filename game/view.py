@@ -1015,7 +1015,7 @@ class View:
         if hovered in targets and hovered != state.player:
             if hovered in solid_devices:
                 self.interaction_hint = f"{targets[hovered]} · 옆 칸에서 E"
-            elif level.id == "stage_01":
+            elif level.id == "stage_01" and hovered not in state.items:
                 self.interaction_hint = f"상호작용 대상: {targets[hovered]} · 해당 칸에서 E"
             else:
                 self.interaction_hint = targets[hovered]
