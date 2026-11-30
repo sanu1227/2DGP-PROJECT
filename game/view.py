@@ -1741,6 +1741,15 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                         and event.key not in (p.SDLK_e, p.SDLK_SPACE)):
                     leave_inspection(play_sound=False)
                 if event.type == p.SDL_QUIT:
+                    if (track_progress and progress is not None and front_end.screen == "playing"
+                            and game.level.id != PRACTICE_ID and not game.state.cleared):
+                        if blueprint_editor is not None:
+                            game.wiring_draft = blueprint_editor.draft(game)
+                        facing = inspection_look.direction if inspection_look else view.facing
+                        if not progress.suspend(game, facing):
+                            p.SDL_ShowSimpleMessageBox(p.SDL_MESSAGEBOX_ERROR, "저장 실패".encode(),
+                                                       progress.notice.encode(), p.window)
+                            continue
                     running = False
                     break
                 elif event.type == p.SDL_KEYUP and event.key == p.SDLK_r:
