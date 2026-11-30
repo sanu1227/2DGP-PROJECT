@@ -21,6 +21,7 @@ class BackgroundMusic:
         self.tracks = {}
         self.current = None
         self.volume = None
+        self.percent = 100
         self.failed = set()
 
     def update(self, screen, *, quiet=False):
@@ -30,7 +31,7 @@ class BackgroundMusic:
         if target is None:
             self.stop()
             return
-        volume = VOLUMES[target]
+        volume = round(VOLUMES[target] * self.percent / 100)
         if target == "playing" and quiet:
             volume //= 2
         if target == self.current:

@@ -1500,6 +1500,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
         front_end.progress = progress
         front_end.levels = levels
         music = BackgroundMusic()
+        settings_menu.values.apply_audio(music, view.audio, front_end.audio)
         play_menu = PlayMenu()
         feedback = StageFeedback()
         game = Game(levels[index])
@@ -1765,7 +1766,11 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                 elif screen_changed:
                     continue
                 elif settings_open:
-                    if settings_menu.handle(event) == "back":
+                    setting = settings_menu.handle(event)
+                    if setting == "audio":
+                        settings_menu.values.apply_audio(music, view.audio, front_end.audio)
+                        view.audio.play_ui("ui_move")
+                    elif setting == "back":
                         settings_open = False
                         screen_changed = True
                 elif (front_end.screen == "title" and event.type == p.SDL_KEYDOWN

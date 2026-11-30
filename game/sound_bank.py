@@ -13,6 +13,7 @@ class SoundBank:
     def __init__(self, channels, volume):
         self.channels = tuple(channels)
         self.volume = volume
+        self.percent = 100
         self.sounds = {}
         self.active = {}
         self.unavailable = set()
@@ -21,11 +22,18 @@ class SoundBank:
     def active_channels(self):
         import pico2d.pico2d as p
 
-        for channel, (sound, _) in list(self.active.items()):
+        for channel, (sound, _, _) in list(self.active.items()):
             if (not p.Mix_Playing(channel)
                     or cast(p.Mix_GetChunk(channel), c_void_p).value != cast(sound.wav, c_void_p).value):
                 del self.active[channel]
         return tuple(self.active)
+
+    def set_percent(self, percent):
+        import pico2d.pico2d as p
+
+        self.percent = percent
+        for channel in self.active_channels():
+            p.Mix_Volume(channel, round(self.active[channel][2] * percent / 100))
 
     def play(self, name, *, gain=1., pan=0., priority=1, loop=False):
         import pico2d.pico2d as p
@@ -55,10 +63,11 @@ class SoundBank:
         if channel is None:
             return
         sound = self.sounds[name]
-        p.Mix_Volume(channel, min(128, max(0, round(self.volume * gain))))
+        base_volume = min(128, max(0, round(self.volume * gain)))
+        p.Mix_Volume(channel, round(base_volume * self.percent / 100))
         p.Mix_SetPanning(channel, round(255 * (1 - max(0., pan))), round(255 * (1 + min(0., pan))))
         if p.Mix_PlayChannel(channel, sound.wav, -1 if loop else 0) >= 0:
-            self.active[channel] = (sound, priority)
+            self.active[channel] = (sound, priority, base_volume)
 
     def pause(self):
         import pico2d.pico2d as p

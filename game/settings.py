@@ -18,6 +18,9 @@ DISPLAY_MODES = (("auto", "창 · 자동 맞춤"), ("small", "960 × 576"),
 @dataclass
 class Settings:
     display: str = "auto"
+    music: int = 100
+    effects: int = 100
+    muted: bool = False
 
     @classmethod
     def load(cls, path):
@@ -28,7 +31,18 @@ class Settings:
         if not isinstance(data, dict):
             return cls()
         mode = data.get("display")
-        return cls(mode if isinstance(mode, str) and mode in dict(DISPLAY_MODES) else "auto")
+        values = cls(mode if isinstance(mode, str) and mode in dict(DISPLAY_MODES) else "auto")
+        for field in ("music", "effects"):
+            value = data.get(field)
+            if type(value) is int and 0 <= value <= 100:
+                setattr(values, field, value)
+        values.muted = data.get("muted") is True
+        return values
+
+    def apply_audio(self, music, play_audio, story_audio):
+        music.percent = 0 if self.muted else self.music
+        for bank in (play_audio.world, play_audio.ui, play_audio.ambience, story_audio.backend):
+            bank.set_percent(0 if self.muted else self.effects)
 
     def save(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -73,6 +87,11 @@ class SettingsMenu:
         for index, (mode, label) in enumerate(DISPLAY_MODES):
             x = 378 + index * 214
             buttons.append(Button(mode, label, (x, 568, x + 200, 632)))
+        for field, y in (("music", 475), ("effects", 395)):
+            buttons.append(Button(field + "_less", "−", (840, y, 906, y + 54)))
+            buttons.append(Button(field + "_more", "+", (1090, y, 1156, y + 54)))
+        buttons.append(Button("mute", "전체 음소거  " + ("켜짐" if self.values.muted else "꺼짐"),
+                              (660, 314, 940, 366)))
         buttons.append(Button("back", "돌아가기", (650, 236, 950, 298)))
         return buttons
 
@@ -102,20 +121,32 @@ class SettingsMenu:
         if action == "back":
             return action
         try:
-            apply_display(action)
-            self.values.display = action
+            if action in dict(DISPLAY_MODES):
+                apply_display(action)
+                self.values.display = action
+            elif action == "mute":
+                self.values.muted = not self.values.muted
+            else:
+                field, change = action.split("_")
+                value = getattr(self.values, field) + (10 if change == "more" else -10)
+                setattr(self.values, field, max(0, min(100, value)))
             self.values.save(self.path)
             self.notice = ""
         except RuntimeError as error:
             self.notice = str(error)
         except OSError:
             self.notice = "설정을 파일에 저장할 수 없습니다."
+        if action not in dict(DISPLAY_MODES):
+            return "audio"
 
     def draw(self, view):
         p.clear_canvas()
         bevel((318, 170, 1282, 790), (23, 36, 40), (104, 139, 127))
         view.centered(800, 720, "설정", 48, (231, 190, 108))
         view.text(378, 660, "화면 크기", 22, (239, 237, 219))
+        for label, percent, y in (("배경음", self.values.music, 502), ("효과음", self.values.effects, 422)):
+            view.text(378, y, label, 24, (239, 237, 219))
+            view.centered(998, y, f"{percent}%", 24, (239, 237, 219))
         for index, button in enumerate(self.buttons):
             active = button.action == self.values.display
             bevel(button.bounds, (48, 92, 80) if active else (31, 46, 48),
