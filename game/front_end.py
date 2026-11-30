@@ -171,7 +171,7 @@ class FrontEnd:
                        (80, bottom, 340, bottom + 48)),
             ]
             if self.screen == "story":
-                buttons.append(Button("practice", "건너뛰기", (1370, 876, 1540, 924)))
+                buttons.append(Button("practice", "만화 건너뛰고 연습하기", (1220, 876, 1540, 924)))
             buttons.append(Button("story_play", "다시 보기" if comic.finished else
                                   "자동재생" if comic.paused else "일시정지", (680, bottom + 4, 920, bottom + 46)))
             return tuple(buttons)
@@ -272,6 +272,8 @@ class FrontEnd:
                         return self.activate("story_next")
         elif event.type == p.SDL_KEYDOWN:
             if event.key == p.SDLK_ESCAPE:
+                if self.screen == "story":
+                    return self.activate("practice")
                 if self.screen == "midpoint":
                     return self.activate("midpoint_continue")
                 if self.screen == "ending":
