@@ -43,6 +43,8 @@ class State:
     soldiers: set[Pos] = field(default_factory=set)
     bench_bones: dict[Pos, int] = field(default_factory=dict)
     fitted_parts: dict[Pos, set[int]] = field(default_factory=dict)
+    # 진단한 가시판마다 이미 꺼낸 돌의 줄을 보관한다.
+    cleared_spike_rows: dict[Pos, set[int]] = field(default_factory=dict)
     moves: int = 0
     cleared: bool = False
     mirror_rotations: dict[Pos, int] = field(default_factory=dict)

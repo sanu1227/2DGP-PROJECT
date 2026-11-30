@@ -55,7 +55,7 @@ from game.workbench_view import (
     draw_deployment_frame, draw_finished_guard, draw_workbench_view,
 )
 from game.settings import SettingsMenu, apply_display
-from game.spike_repair_view import draw_spike_repair_view, open_spike_repair
+from game.spike_repair_view import SpikeRepairView, draw_spike_repair_view, open_spike_repair
 from game.trap_work_view import RETURN_SECONDS as TRAP_RETURN_SECONDS, TrapLeverView, draw_trap_lever_view
 from game.music import BackgroundMusic
 
@@ -1607,19 +1607,28 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
 
         def enter_trap_work(operation, target):
             nonlocal trap_work
-            trap_work = TrapLeverView(target) if operation == "activate" else open_spike_repair(game.level, target)
+            if operation == "activate":
+                trap_work = TrapLeverView(target)
+            else:
+                trap_work = open_spike_repair(game.level, target, cleared_rows=game.state.cleared_spike_rows.get(target))
             view.mouse_position = None
             view.inspected = None
             view.audio.play_ui("ui_confirm")
             return True
 
+        def remember_spike_repair():
+            if isinstance(trap_work, SpikeRepairView) and trap_work.diagnosed:
+                game.state.cleared_spike_rows[trap_work.target] = trap_work.removed.copy()
+
         def leave_trap_work(*, play_sound=True):
             nonlocal trap_work
+            remember_spike_repair()
             trap_work = None
             if play_sound:
                 view.audio.play_ui("ui_back")
 
         def confirm_trap_work():
+            remember_spike_repair()
             previous = game.state
             complete = game.activate_traps if isinstance(trap_work, TrapLeverView) else game.install_trap
             if complete(trap_work.target):
@@ -1748,10 +1757,17 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                 if event.type == p.SDL_QUIT:
                     if (track_progress and progress is not None and front_end.screen == "playing"
                             and game.level.id != PRACTICE_ID and not game.state.cleared):
+                        remember_spike_repair()
                         if blueprint_editor is not None:
-                            game.wiring_draft = blueprint_editor.draft(game)
+                            if blueprint_editor.closing and blueprint_editor.closing.action == "apply":
+                                game.apply_wiring(blueprint_editor.wires)
+                                game.wiring_draft = None
+                                blueprint_editor = None
+                                view.resume()
+                            else:
+                                game.wiring_draft = blueprint_editor.draft(game)
                         facing = inspection_look.direction if inspection_look else view.facing
-                        if not progress.suspend(game, facing):
+                        if not game.state.cleared and not progress.suspend(game, facing):
                             p.SDL_ShowSimpleMessageBox(p.SDL_MESSAGEBOX_ERROR, "저장 실패".encode(),
                                                        progress.notice.encode(), p.window)
                             continue

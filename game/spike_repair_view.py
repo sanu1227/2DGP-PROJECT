@@ -76,10 +76,12 @@ STONE_LAYOUTS = {
 }
 
 
-def open_spike_repair(level, target):
+def open_spike_repair(level, target, *, cleared_rows=None):
     layouts = STONE_LAYOUTS.get(level.id, (LOCAL_STONE,))
     index = sorted(level.traps).index(target)
-    return SpikeRepairView(target, layouts[index % len(layouts)])
+    jams = layouts[index % len(layouts)]
+    removed = {jam.row for jam in jams if cleared_rows is not None and jam.row in cleared_rows}
+    return SpikeRepairView(target, jams, diagnosed=cleared_rows is not None, removed=removed)
 
 
 def project(x, z, height):

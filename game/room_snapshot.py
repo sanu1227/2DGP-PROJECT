@@ -78,6 +78,7 @@ def read_snapshot(data, levels):
     # 초기 버전 3 저장에는 직전 배선 항목이 없다.
     if isinstance(data.get("state"), dict):
         data["state"].setdefault("previous_wires", None)
+        data["state"].setdefault("cleared_spike_rows", [])
     snapshot = decode(RoomSnapshot, {"layout_revision": 1, **data}, level)
     level = snapshot.saved_layout(level)
     state = snapshot.state
@@ -87,6 +88,8 @@ def read_snapshot(data, levels):
             or any(item not in ITEM_NAMES for item in state.items.values())
             or not state.installed <= level.traps or not state.soldiers <= level.posts
             or not state.fitted_parts.keys() <= level.benches
+            or not state.cleared_spike_rows.keys() <= level.traps
+            or any(not rows <= {0, 1, 2} for rows in state.cleared_spike_rows.values())
             or any(value not in range(4) for value in state.mirror_rotations.values())):
         raise ValueError("현재 방과 맞지 않는 저장 정보")
     for replay, steps in ((state.recording, state.recording.inputs if state.recording else ()),
