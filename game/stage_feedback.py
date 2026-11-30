@@ -20,6 +20,18 @@ EXIT_GLOW_SECONDS = .34
 PALACE_BEAT_SECONDS = .42
 
 
+REPAIR_REPORTS = {
+    "stage_01": "정비실 가시 함정, 다시 작동합니다.",
+    "stage_02": "납골당 경비병이 초소로 돌아왔습니다.",
+    "stage_03": "서고의 가시 함정 두 곳이 다시 작동합니다.",
+    "stage_04": "지하 감옥에 다시 보초가 섰습니다.",
+    "stage_05": "배수로로 보낸 뼈가 경비병이 되었습니다.",
+    "stage_06": "중계실의 병사가 근무를 시작했습니다.",
+    "stage_07": "보물창고를 지킬 병사가 돌아왔습니다.",
+    "stage_08": "왕좌실까지 복구했습니다. 오늘 근무 끝!",
+}
+
+
 def palace_pulse(age, beat):
     phase = (age - beat * PALACE_BEAT_SECONDS) / PALACE_BEAT_SECONDS
     return sin(pi * phase) ** 2 if 0 < phase < 1 else 0.
@@ -31,6 +43,7 @@ class StageFeedback:
         self.entered_at = 0.0
         self.entry_duration = ENTRY_SECONDS
         self.completed_at = None
+        self.previous_best = None
         self.replay = False
 
     def enter(self, game, now, *, duration=ENTRY_SECONDS):
@@ -38,6 +51,7 @@ class StageFeedback:
         self.entered_at = now
         self.entry_duration = duration
         self.completed_at = None
+        self.previous_best = None
 
     def update(self, game, now):
         if self.game is not game:
@@ -124,12 +138,22 @@ class StageFeedback:
                 p.draw_line(x1, y1, x2, y2, *GOLD)
         view.centered(800, 564, game.level.title, 26, INK)
         remaining = game.remaining_actions
-        metrics = ((800, "사용 행동", game.state.moves),) if remaining is None else (
-            (620, "사용 행동", game.state.moves), (980, "남은 행동", remaining))
-        for center, label, value in metrics:
-            bevel((center - 150, 414, center + 150, 520), (31, 49, 52), (72, 104, 98))
-            view.centered(center, 493, label, 18, MUTED)
-            view.centered(center, 450, f"{value}회", 32, TEAL)
+        moves = game.state.moves
+        headline = REPAIR_REPORTS.get(game.level.id, "이 구역의 장치가 다시 작동합니다.")
+        detail = f"사용 행동 {moves}회"
+        if self.previous_best is not None:
+            saved = self.previous_best - moves
+            if saved > 0:
+                headline = f"최고 기록보다 {saved}회 단축!"
+            elif saved == 0:
+                headline = "최고 기록과 같은 횟수로 복구했습니다."
+            else:
+                headline = f"내 최고 기록 {self.previous_best}회"
+            detail = f"이번 복구 {moves}회  ·  이전 최고 {self.previous_best}회"
+        if remaining is not None:
+            detail += f"  ·  남은 행동 {remaining}회"
+        view.centered(800, 478, headline, 32, TEAL)
+        view.centered(800, 422, detail, 18, MUTED)
         tasks = []
         if game.level.traps:
             tasks.append(f"함정 {len(game.state.installed)} / {len(game.level.traps)} 가동")

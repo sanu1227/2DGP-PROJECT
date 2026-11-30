@@ -2131,6 +2131,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                 practice = game.level.id == PRACTICE_ID
                 if (progress is not None and not practice and (track_progress or feedback.replay)
                         and game.state.cleared and saved_clear is not game.state):
+                    feedback.previous_best = progress.records.get(game.level.id)
                     progress.complete(game.level.id, game.state.moves, replay=feedback.replay)
                     saved_clear = game.state
                 feedback.update(game, now)
