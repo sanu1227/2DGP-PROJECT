@@ -31,7 +31,7 @@ def report(as_of):
     for day in days:
         n = counts[day]
         bars.append(f'<div class="col" title="{day} · {n}회"><b>{n}</b>'
-                    f'<i style="height:{165*n/peak:.2f}px"></i><small>{day.day}</small></div>')
+                    f'<i style="height:{200*n/peak:.2f}px"></i><small>{day.day}</small></div>')
     rows = "".join(f"<tr><td>{day}</td><td>{counts[day]}</td></tr>" for day in days)
     return f"""<!doctype html><html lang="ko"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Git 개발 활동 보고서</title>
@@ -40,10 +40,10 @@ def report(as_of):
 main{{margin:auto;max-width:1180px;padding:5vw 4vw}}h1{{font-size:clamp(30px,5vw,56px);margin:0}}
 h2{{font-size:24px;margin-top:36px}}p{{color:#415a58}}dl{{display:flex;gap:5vw;flex-wrap:wrap;border-block:1px solid #acb6ae;padding:22px 0}}
 dd{{margin:4px 0 0;font-size:clamp(22px,2.5vw,34px);font-weight:bold}}
-.scroll{{overflow:auto}}.chart{{display:flex;align-items:end;gap:3px;min-width:max-content}}
+.scroll{{overflow:auto}}.chart{{display:flex;align-items:end;gap:1px;min-width:max-content}}
 .col{{min-width:24px;flex:1;text-align:center;display:flex;align-items:center;flex-direction:column;justify-content:end}}
-.col i{{background:#25796e;width:65%;display:block}}small{{border-top:1px solid #859e96;width:100%}}
-.col b,small{{font-size:12px}}td,th{{padding:3px 22px;border-bottom:1px solid #ccd5cd;text-align:left}}
+.col i{{background:#25796e;width:88%;display:block}}small{{border-top:1px solid #859e96;width:100%}}
+.col b,small{{font-size:13px}}td,th{{padding:3px 22px;border-bottom:1px solid #ccd5cd;text-align:left}}
 summary{{cursor:pointer}}@media print{{main{{padding:0}}.col i{{print-color-adjust:exact}}}}
 </style><main><h1>Git 개발 활동 보고서</h1><p>용사가 지나간 자리 · {branch} · {revision[:7]}</p>
 <dl><div><dt>첫 커밋</dt><dd>{first}</dd></div><div><dt>보고서 기준일</dt><dd>{as_of}</dd></div>
