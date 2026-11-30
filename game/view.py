@@ -1251,6 +1251,22 @@ class View:
         self.text(62, label_y, label, 16, GOLD)
         self.text(62, value_y, level.title, 26, INK)
 
+        if level.id == "stage_01":
+            if not state.active:
+                objective = "레버로 가동" if level.traps <= state.installed else "가시 함정 수리"
+            elif not game.ready_to_exit:
+                objective = "빈손으로 복귀 준비" if state.carrying else "출구 배선 복구"
+            else:
+                objective = "출구로 복귀" if self.exit_route_available(game) else "복귀 경로 확인"
+            right = WIDTH - 32
+            if state.carrying:
+                self.hud_item(state.carrying, right - 40, value_y + 6)
+                right -= 76
+            if not state.cleared:
+                bevel((right - 230, bottom, right, top), HUD_FILL, HUD_EDGE)
+                self.centered(right - 115, (bottom + top) / 2, objective, 22, TEAL if state.active else INK)
+            return
+
         tasks = []
         if level.traps:
             tasks.extend((
@@ -1351,6 +1367,9 @@ class View:
         self.text(details_x, y, details, 16, INK)
 
     def blueprint_status(self, game):
+        if (game.level.id == "stage_01" and not game.known_conduits
+                and not game.state.wires and not game.wiring_draft):
+            return
         self.blueprint_conditions(game)
         blocked = [(game.level.device_labels[wire.gate], stops[0]) for wire in game.state.wires
                    if (stops := wire_obstructions(game.level, game.state, wire))]
