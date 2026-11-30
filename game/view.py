@@ -896,7 +896,7 @@ class View:
             if left <= x <= right and bottom <= y <= top:
                 return None
         left, bottom, right, top = TUTORIAL_PANEL
-        if self.tutorial_visible and left <= x <= right and bottom <= y <= top:
+        if self.tutorial_visible and self.tutorial.instruction and left <= x <= right and bottom <= y <= top:
             return None
         if self.action_badge_bounds:
             left, bottom, right, top = self.action_badge_bounds
@@ -1169,7 +1169,7 @@ class View:
                 self.text(52, 732 - index * 42, line_text, 22, INK)
             return
         if hint.target is not None:
-            projection = self.projection(game.level)
+            projection = self.play_projection(game)
             sx, sy = projection.screen(hint.target)
             color = TEAL if game.state.player == hint.target else GOLD
             for inset in (3, 5):
@@ -1189,6 +1189,8 @@ class View:
             box(*bounds, color, filled=False)
             self.centered(sx, label_y, hint.target_label, 22, color)
             self.hit_regions.append((hint.target, bounds))
+        if not hint.instruction:
+            return
         bevel(TUTORIAL_PANEL, HUD_FILL, HUD_EDGE)
         self.text(52, 786, "첫 근무 안내", 22, GOLD)
         self.text(344, 786, f"{hint.step} / 5", 22, TEAL)

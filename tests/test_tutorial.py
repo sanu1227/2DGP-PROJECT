@@ -93,7 +93,8 @@ class TutorialTests(unittest.TestCase):
             self.assertTrue(game.act(action), game.message)
         hint = first_room_hint(game)
         self.assertEqual((hint.title, hint.target, hint.target_label),
-                         ("황동 배선관 찾기", game.state.player, "F  벽 살펴보기"))
+                         ("황동 배선관 찾기", game.state.player, "황동관 조사 위치"))
+        self.assertFalse(hint.instruction)
         self.assertNotIn(hint.target, level.gates)
         self.assertTrue(game.act("left"))
         self.assertEqual(first_room_hint(game).target, hint.target)

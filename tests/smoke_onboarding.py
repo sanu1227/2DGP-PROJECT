@@ -47,7 +47,10 @@ def check_tutorial_timing(levels):
                 display.draw(game, 0, len(levels))
             assert display.tutorial.step == step
             assert display.tutorial_visible == visible
-            assert any(call.args[2] == "첫 근무 안내" for call in labels.call_args_list) == visible
+            card_shown = any(call.args[2] == "첫 근무 안내" for call in labels.call_args_list)
+            assert card_shown == (visible and step >= 3)
+            if visible and step in (1, 2):
+                assert any(call.args[2] == "함정 부품" for call in labels.call_args_list)
 
         draw(10, 1, True)
         target_region = display.hit_regions[-1]

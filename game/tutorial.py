@@ -137,13 +137,13 @@ def first_room_hint(game: Game) -> TutorialHint | None:
                             None, complete=True)
     if state.active:
         if not game.blueprint_complete(state):
-            return TutorialHint(5, "출구 배선 복구", "B로 도면을 열고 청록색 통로를\n거쳐 발판과 문을 이으세요.",
+            return TutorialHint(5, "출구 배선 복구", "가동된 함정을 피해 벽 속 통로로 우회하세요.",
                                 None, persistent=True)
         return TutorialHint(5, "빈손으로 출구 복귀", "가동된 함정을 피해 출구로 가세요.",
                             level.exit, "출구로 이동")
     if level.paint_plates and not state.rubble.intersection(level.paint_plates):
-        instruction = ("E로 부품을 내려놓고 잔해를 미세요." if state.carrying else
-                       "잔해 왼쪽에서 D를 눌러\n발판 위까지 밀어 주세요.")
+        instruction = ("잔해는 빈손일 때만 밀 수 있어요." if state.carrying else
+                       "빈손으로 잔해 왼쪽에서 밀어 주세요.")
         step = 4 if state.installed == level.traps else 1
         opening = ()
         if not state.carrying and not state.installed and state.rubble == level.rubble:
@@ -152,16 +152,12 @@ def first_room_hint(game: Game) -> TutorialHint | None:
                             opening_dialogue=opening)
     if level.conduit_ports and not game.known_conduits:
         target = min(level.conduit_ports, key=lambda pos: (pos in level.gates, pos))
-        at_port = state.player == target
-        instruction = ("F로 들어가 벽을 보고\nE로 도면에 표시하세요." if at_port
-                       else "표시된 칸으로 이동하세요.")
         step = 4 if state.installed == level.traps else 1
-        return TutorialHint(step, "황동 배선관 찾기", instruction, target,
-                            "F  벽 살펴보기" if at_port else "배선관 조사 위치", persistent=True)
+        return TutorialHint(step, "황동 배선관 찾기", "", target, "황동관 조사 위치", persistent=True)
     if state.installed == level.traps:
         target = min(level.levers)
         if level.paint_plates and not state.wires:
-            return TutorialHint(4, "발판과 문 연결", "B로 도면 열기\n청록색 통로로 발판과 문 잇기",
+            return TutorialHint(4, "발판과 문 연결", "함정이 켜져도 문이 열리도록\n벽 속 통로를 이용하세요.",
                                 None, persistent=True)
         instruction = ("E로 가동. 가동하면 통과 불가."
                        if game.interaction_target() == target else
@@ -181,8 +177,6 @@ def first_room_hint(game: Game) -> TutorialHint | None:
     if parts:
         target = state.player if state.player in parts else parts[0]
         if state.player == target:
-            return TutorialHint(2, "부품 줍기", "부품 위에서 E를 누르세요.",
-                                target, "E / Space")
-        return TutorialHint(1, "부품까지 이동", "WASD / 방향키로 이동",
-                            target, "부품으로 이동")
+            return TutorialHint(2, "부품 줍기", "", target, "함정 부품")
+        return TutorialHint(1, "부품까지 이동", "", target, "함정 부품")
     return None
