@@ -38,8 +38,8 @@ RETURN_SECONDS = .39
 STOW_SECONDS = .29
 REVERSE_SPEED = 1.35
 
-BUTTONS = (Button("undo", "편집 취소", (833, 37, 1020, 99)),
-           Button("cancel", "Esc  닫기", (1041, 37, 1228, 99)),
+BUTTONS = (Button("undo", "한 획 되돌리기", (833, 37, 1020, 99)),
+           Button("cancel", "초안 보관하고 닫기", (1028, 37, 1240, 99)),
            Button("apply", "Space  적용", (1249, 37, 1525, 99)))
 TOOLS = (Button("pencil", "연필", (770, 884, 882, 930)),
          Button("eraser", "지우개", (894, 884, 1019, 930)))
@@ -517,7 +517,7 @@ class BlueprintEditor:
             view.text(42, 104, self.notice, 22, GOLD)
         elif len(self.stroke) > 1:
             view.text(42, 104, f"그리는 구간 {len(self.stroke) - 1}칸", 22, TEAL)
-        elif game.level.traps & self.visible:
+        elif self.wires and game.level.traps & self.visible:
             active = bool(self.active_traps)
             trap_hint = "가동된 함정" if active else "함정은 가동 시 배선 차단"
             trap_color = RED if active else GOLD
@@ -527,16 +527,19 @@ class BlueprintEditor:
                 x = 80 + view.text_width(trap_hint, 22)
                 box((x - 5, 99, x + 5, 109), TEAL, filled=False)
                 view.text(x + 14, 104, "벽 속 도선 통로", 22, TEAL)
-        if self.section:
-            help_text = "방에서 확인한 구역이 도면에 남아요."
-        elif game.level.id == "stage_01" and game.level.conduit_ports:
-            help_text = ("발판에서 표시한 황동관을 거쳐 문까지 이어요." if self.conduits
-                         else "방에서 황동관을 1인칭으로 살펴보세요.")
-        else:
-            help_text = "연필을 눌러 발판과 문을 이어요."
-        view.text(42, 72, help_text, 22, INK)
-        view.text(42, 38, "기존 선에서 이어 그리면 일부 수정  ·  지우개 또는 우클릭으로 삭제", 18, MUTED)
+        if not self.notice:
+            view.text(42, 72, self.drawing_hint(game), 22, INK)
         self.draw_buttons(view)
+
+    def drawing_hint(self, game):
+        if self.stroke:
+            return "문까지 이어 그리세요."
+        if self.wires != game.state.wires:
+            return "Space로 적용하세요."
+        if self.wires:
+            return ("지울 선을 클릭하세요." if self.tool == "eraser" else
+                    "기존 선에서 이어 그리면 경로를 바꿀 수 있어요.")
+        return "발판에서 문까지 선을 그으세요."
 
     def preview_wire_length(self, game):
         used = sum(wire.length for wire in self.wires)
@@ -596,8 +599,8 @@ class PracticeBlueprintEditor(BlueprintEditor):
         Button("eraser", "지우개", (1394, 873, 1542, 929)),
     )
     buttons = (
-        Button("cancel", "Esc  닫기", (820, 48, 1012, 106)),
-        Button("undo", "편집 취소", (1027, 48, 1244, 106)),
+        Button("cancel", "초안 보관하고 닫기", (806, 48, 1020, 106)),
+        Button("undo", "한 획 되돌리기", (1027, 48, 1244, 106)),
         Button("apply", "Space  적용", (1259, 48, 1562, 106)),
     )
 
@@ -636,10 +639,5 @@ class PracticeBlueprintEditor(BlueprintEditor):
             x, y = self.paper.screen(pos)
             view.centered(x, y - self.paper.cell_size * .30, label, 18, PAPER_INK)
         self.draw_tools(view)
-        view.text(824, 169, "도면의 발판에서 문까지 드래그하세요.", 22, INK)
-        if self.notice:
-            view.text(824, 129, self.notice, 18, GOLD)
-        elif self.wires:
-            view.text(824, 129, "연결 완료 · Space로 적용", 18, TEAL)
-        view.text(42, 169, "같은 위치의 발판과 문이 오른쪽 도면에 표시돼요.", 22, MUTED)
+        view.text(824, 169, self.notice or self.drawing_hint(game), 22, GOLD if self.notice else INK)
         self.draw_buttons(view)
