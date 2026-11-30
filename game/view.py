@@ -1153,6 +1153,8 @@ class View:
 
         now = self.now()
         phase = (game, hint.step, hint.title)
+        if hint.title == "잔해로 발판 누르기":
+            phase += (frozenset(game.state.rubble),)
         if self.tutorial_phase != phase:
             self.tutorial_phase = phase
             self.tutorial_started_at = now
@@ -1162,6 +1164,13 @@ class View:
         if not self.tutorial_visible:
             return
         hint = self.tutorial
+        if (hint.title == "잔해로 발판 누르기" and not game.state.carrying
+                and self.now() - self.tutorial_started_at < 8):
+            bevel(TUTORIAL_PANEL, HUD_FILL, HUD_EDGE)
+            self.text(52, 776, "수리공", 18, GOLD)
+            self.text(52, 732, "가시를 고쳐야 하는데…", 26, INK)
+            self.text(52, 688, "켜고 나면 돌아올 길이 막히겠네.", 22, INK)
+            return
         if hint.target is not None:
             projection = self.projection(game.level)
             sx, sy = projection.screen(hint.target)
@@ -2041,8 +2050,11 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                         if event.key in wasd:
                             held_wasd.pop(event.key, None)
                             held_wasd[event.key] = action
-                        if view.apply_board_action(game, action) and game.state.cleared:
-                            screen_changed = True
+                        if view.apply_board_action(game, action):
+                            if isinstance(game, PracticeGame) and action in DIRECTIONS:
+                                game.movement_keys = 1 if event.key in wasd else 0
+                            if game.state.cleared:
+                                screen_changed = True
             if screen_changed or play_menu.active or blueprint_editor is not None or front_end.screen != "playing":
                 restart_pressed_at = None
             elif restart_pressed_at is not None:

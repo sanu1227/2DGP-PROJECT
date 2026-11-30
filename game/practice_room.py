@@ -67,6 +67,7 @@ class PracticeGame(Game):
         super().restart()
         self.step = PracticeStep.MOVE
         self.moved_directions = set()
+        self.movement_keys = None
         self.bone_spawn = None
         self.stepped_on_plate = False
 
@@ -128,15 +129,17 @@ def draw_keycap(view, x, y, label, pressure, *, completed=False):
 
 def draw_keyboard_step(view, game, now):
     keyboard = p.SDL_GetKeyboardState(None)
-    for x, keys in KEY_GROUPS:
+    for group, (x, keys) in enumerate(KEY_GROUPS):
+        if game.movement_keys is not None:
+            if group != game.movement_keys:
+                continue
+            x = 650
         for (dx, y), (key, label), direction in zip(
                 ((0, 852), (-43, 810), (0, 810), (43, 810)), keys, ("up", "left", "down", "right")):
             pressed = float(bool(keyboard[p.SDL_GetScancodeFromKey(key)]))
             pressure = view.device_progress(view.practice_key_motions, key, pressed, now, KEYCAP_SECONDS)
             draw_keycap(view, x + dx, y, label, pressure, completed=direction in game.moved_directions)
-    view.text(800, 843, "방향키 또는 WASD", 26, INK)
-    view.text(800, 806, "네 방향으로 한 칸씩 움직여 보세요.", 22, INK)
-    view.text(800, 773, f"이동 방향 {len(game.moved_directions)} / {len(DIRECTIONS)}", 18, TEAL)
+    view.text(800, 821, "네 방향으로 한 칸씩 걸어 보세요.", 22, INK)
 
 
 def draw_action_step(view, step, now):
@@ -181,9 +184,6 @@ def draw_guide(view, game):
     step = game.step
     bevel(GUIDE_BOUNDS, (19, 29, 33), (116, 137, 124))
     view.centered(center, 899, PRACTICE_ROOM.title, 26, GOLD)
-    if step is not PracticeStep.EXIT:
-        number = 1 if step is PracticeStep.MOVE else 2 if step in (PracticeStep.PICK_UP, PracticeStep.DROP) else 3
-        view.text(1066, 899, f"{number} / 3", 18, MUTED)
     p.draw_line(center - 84, 880, center + 84, 880, 75, 93, 84)
     view.text(WIDTH - 210, 904, "R 길게   다시 시작", 18, MUTED)
     view.text(WIDTH - 178, 872, "Esc   메뉴", 18, MUTED)
