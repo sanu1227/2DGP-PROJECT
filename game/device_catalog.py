@@ -68,9 +68,9 @@ def present_devices(level):
 WALL_LEVER = DeviceCard("lever", "벽 레버 가동", (("wall_lever", "대기"), ("wall_lever_on", "가동")),
                         "함정을 모두 설치한 뒤 빈손으로 벽 레버 앞에서 F를 누르세요.",
                         "벽을 향해 E로 손잡이를 잡고 Space로 힘을 조절하세요.")
-INSPECTION_MIRROR = DeviceCard("mirror", "고정 거울", (("inspection_mirror", "점검 거울"), ("mana_receiver", "수신기")),
-                               "빈손으로 거울 옆에서 F를 누르고 거울을 바라보세요.",
-                               "E로 거울을 돌려 수신기에 빛을 보내세요.")
+MIXED_MIRRORS = DeviceCard("mirror", "두 종류의 거울", (("inspection_mirror", "점검 거울"), ("mirror", "이동 거울")),
+                           "점검 거울 옆에서 F를 누르고 거울을 바라보세요. 빈손으로 E를 눌러 돌려요.",
+                           "이동 거울은 빈손으로 밀 수 있어요. 옆에서 E를 누르면 돌아가요.")
 
 
 @lru_cache(maxsize=3)
@@ -142,8 +142,8 @@ def draw_catalog(view, game, page):
     for index, card in enumerate(cards):
         if card.kind == "lever" and game.level.wall_levers:
             card = WALL_LEVER
-        elif card.kind == "mirror" and game.level.inspection_mirrors == game.level.mirrors and game.level.mirrors:
-            card = INSPECTION_MIRROR
+        elif card.kind == "mirror" and game.level.inspection_mirrors and game.level.movable_mirrors:
+            card = MIXED_MIRRORS
         left, bottom, right, top = 94 + index * 476, 298, 530 + index * 476, 746
         in_room = card.kind in present
         bevel((left, bottom, right, top), (30, 48, 52), TEAL if in_room else (81, 99, 99))
