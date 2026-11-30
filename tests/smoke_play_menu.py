@@ -98,7 +98,7 @@ def input_checks(levels):
         [key(p.SDLK_ESCAPE)], [key(p.SDLK_DOWN), key(p.SDLK_RETURN), key(p.SDLK_d)],
         [key(p.SDLK_DOWN), key(p.SDLK_RETURN)],
         [key(p.SDLK_d)], [key(p.SDLK_ESCAPE)],
-        [key(p.SDLK_UP), key(p.SDLK_RETURN), key(p.SDLK_RETURN)],
+        [key(p.SDLK_UP), key(p.SDLK_UP), key(p.SDLK_RETURN)],
         [key(p.SDLK_1)], [], [key(p.SDLK_ESCAPE)],
         [click(800, 605), key(p.SDLK_d)], [key(p.SDLK_ESCAPE)],
         [SimpleNamespace(type=p.SDL_QUIT)],

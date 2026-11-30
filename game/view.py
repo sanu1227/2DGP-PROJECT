@@ -1427,7 +1427,7 @@ class View:
                 target = self.inspection_target(game, self.pick_cell(game, *self.mouse_position))
                 if target:
                     label = "연결된 문 확인" if target[0] == "receiver" else "인부 발걸음 확인"
-                    self.text(32, 27 if not self.show_coordinates else 108, f"우클릭 · {label}", 16, MUTED)
+                    self.text(32, 27 if not self.show_coordinates else 108, f"우클릭  {label}", 16, MUTED)
             return
         kind, origin = self.inspected
         if kind == "receiver":
