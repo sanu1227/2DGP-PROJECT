@@ -87,6 +87,9 @@ class PlayMenu:
         if self.mode == "confirm_restart":
             return (Button("cancel_restart", "메뉴로 돌아가기", (478, 406, 774, 472)),
                     Button("confirm_restart", "처음부터 다시 시작", (826, 406, 1122, 472)))
+        if self.mode == "confirm_discard":
+            return (Button("cancel_discard", "메뉴로 돌아가기", (478, 406, 774, 472)),
+                    Button("confirm_discard", "버리고 타이틀로", (826, 406, 1122, 472)))
         if self.mode == "catalog":
             return catalog_buttons()
         if self.mode == "blueprint_guide":
@@ -105,15 +108,24 @@ class PlayMenu:
                    ("controls", "조작법"), ("catalog", "장치 도감")]
         if self.has_blueprint:
             entries.append(("blueprint_guide", "마력 배선 안내"))
-        entries.append(("title", "타이틀로"))
         if self.can_save:
-            entries.append(("save_title", "저장하고 나가기"))
+            entries.extend((("save_title", "저장하고 타이틀로"), ("discard_title", "이번 진행 버리기")))
+        else:
+            entries.append(("title", "타이틀로"))
         spacing = 65 if self.can_save else 74 if self.has_blueprint else 80
         return tuple(Button(action, label, (550, 574 - i * spacing, 1050, 636 - i * spacing))
                      for i, (action, label) in enumerate(entries)) + (
                          Button("settings", "설정", (1016, 700, 1176, 758)),)
 
     def activate(self, action):
+        if action == "discard_title":
+            self.mode, self.selected = "confirm_discard", 0
+            return "prompt_discard"
+        if action == "confirm_discard":
+            return "title"
+        if action == "cancel_discard":
+            self.mode, self.selected = "pause", 0
+            return action
         if action == "restart":
             self.mode, self.selected = "confirm_restart", 0
             return "prompt_restart"
@@ -162,7 +174,8 @@ class PlayMenu:
                 return self.activate("catalog_prev" if event.key == p.SDLK_LEFT else "catalog_next")
             if event.key == p.SDLK_ESCAPE:
                 action = {"device": "guide_skip", "controls": "back", "catalog": "catalog_back",
-                          "blueprint_guide": "blueprint_back", "confirm_restart": "cancel_restart"}.get(self.mode, "resume")
+                          "blueprint_guide": "blueprint_back", "confirm_restart": "cancel_restart",
+                          "confirm_discard": "cancel_discard"}.get(self.mode, "resume")
                 return self.activate(action)
             if event.key in (p.SDLK_UP, p.SDLK_w, p.SDLK_DOWN, p.SDLK_s, p.SDLK_TAB):
                 step = -1 if event.key in (p.SDLK_UP, p.SDLK_w) else 1
@@ -179,11 +192,15 @@ class PlayMenu:
             view.centered((left + right) / 2, (bottom + top) / 2, button.label, 26, INK)
 
     def draw(self, view, game):
-        if self.mode == "confirm_restart":
+        if self.mode in ("confirm_restart", "confirm_discard"):
             fade_to_black(.72)
             bevel((380, 332, 1220, 666), (23, 36, 40), GOLD)
-            view.centered(800, 591, "이 방을 처음부터 다시 시작할까요?", 32, INK)
-            view.centered(800, 530, "이번 방에서 진행한 작업이 초기화됩니다.", 22, MUTED)
+            if self.mode == "confirm_discard":
+                title, detail = "이번 진행을 버리고 타이틀로 갈까요?", "마지막 저장 이후의 작업을 잃게 됩니다."
+            else:
+                title, detail = "이 방을 처음부터 다시 시작할까요?", "이번 방에서 진행한 작업이 초기화됩니다."
+            view.centered(800, 591, title, 32, INK)
+            view.centered(800, 530, detail, 22, MUTED)
             self.draw_buttons(view)
             return
         if self.mode == "catalog":
@@ -226,6 +243,7 @@ class PlayMenu:
             selected = self.buttons[self.selected].action
             hint = {"restart": "다시 시작하면 현재 방의 작업과 행동 횟수가 초기화됩니다.",
                     "save_title": "현재 작업을 저장하고 타이틀로 돌아갑니다.",
+                    "discard_title": "마지막 저장 이후의 작업을 버립니다.",
                     "title": "타이틀로 돌아가면 현재 방의 진행이 초기화됩니다."}.get(
                         selected, "이동과 장치가 멈춰 있습니다. 천천히 쉬어 가세요.")
             view.centered(800, 171 if self.has_blueprint else 198, self.save_error or hint, 18, GOLD if self.save_error else MUTED)
