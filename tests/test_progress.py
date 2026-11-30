@@ -115,7 +115,7 @@ class ProgressTests(TestCase):
         self.addCleanup(menu.close)
         menu.progress, menu.levels = loaded, levels
         menu.activate("title")
-        self.assertEqual([b.action for b in menu.buttons], ["continue", "story", "quit"])
+        self.assertEqual([b.action for b in menu.buttons], ["continue", "story", "quit", "settings"])
         resumed = Game(levels[0])
         loaded.suspended.restore(resumed)
         self.assertEqual((resumed.state, resumed.visited_cells, resumed.wiring_draft),
@@ -163,7 +163,7 @@ class ProgressTests(TestCase):
         menu.levels = self.levels
         menu.progress = self.load()
         menu.activate("title")
-        self.assertEqual([button.action for button in menu.buttons], ["story", "quit"])
+        self.assertEqual([button.action for button in menu.buttons], ["story", "quit", "settings"])
         menu.progress.complete("stage_01", 14)
         self.assertEqual(menu.buttons[0].action, "continue")
         menu.activate("rooms")

@@ -110,7 +110,8 @@ class PlayMenu:
             entries.append(("save_title", "저장하고 나가기"))
         spacing = 65 if self.can_save else 74 if self.has_blueprint else 80
         return tuple(Button(action, label, (550, 574 - i * spacing, 1050, 636 - i * spacing))
-                     for i, (action, label) in enumerate(entries))
+                     for i, (action, label) in enumerate(entries)) + (
+                         Button("settings", "설정", (1016, 700, 1176, 758)),)
 
     def activate(self, action):
         if action == "restart":

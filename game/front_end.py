@@ -141,14 +141,15 @@ class FrontEnd:
         if self.screen == "title":
             start = Button("story", "게임 시작", (600, 188, 1000, 266))
             quit_button = Button("quit", "게임 종료", (650, 100, 950, 162))
+            settings = Button("settings", "설정", (1010, 100, 1190, 162))
             if not self.cleared_rooms and not (self.progress and self.progress.suspended):
-                return start, quit_button
+                return start, quit_button, settings
             options = [start]
             if self.progress.checkpoint is not None:
                 options.insert(0, Button("continue", "이어하기", (330, 196, 580, 258)))
             if self.cleared_rooms:
                 options.append(Button("rooms", "방 선택", (1020, 196, 1270, 258)))
-            return (*options, quit_button)
+            return (*options, quit_button, settings)
         if self.screen == "rooms":
             return tuple(
                 Button(f"room:{index}", f"{index + 1:02d}   {level.title}",
@@ -190,6 +191,8 @@ class FrontEnd:
                 self.finish_logos(perf_counter())
             else:
                 self.logo_clock = perf_counter()
+            return action
+        if action == "settings":
             return action
         self.selected = 0
         comic = self.active_comic

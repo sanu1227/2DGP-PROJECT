@@ -54,6 +54,7 @@ from game.workbench_view import (
     FIT_TOLERANCES, SNAP_SECONDS, SUMMON_SECONDS, WorkbenchView, assembly_design,
     draw_deployment_frame, draw_finished_guard, draw_workbench_view,
 )
+from game.settings import SettingsMenu, apply_display
 from game.spike_repair_view import draw_spike_repair_view, open_spike_repair
 from game.trap_work_view import RETURN_SECONDS as TRAP_RETURN_SECONDS, TrapLeverView, draw_trap_lever_view
 from game.music import BackgroundMusic
@@ -1491,6 +1492,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
     try:
         if not p.window or not p.renderer:
             raise RuntimeError("SDL 게임 창 또는 렌더러를 만들 수 없습니다.")
+        settings_menu = SettingsMenu()
+        settings_open = False
+        apply_display(settings_menu.values.display)
         view = View()
         front_end = FrontEnd(show_title)
         front_end.progress = progress
@@ -1760,6 +1764,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                     restart_pressed_at = None
                 elif screen_changed:
                     continue
+                elif settings_open:
+                    if settings_menu.handle(event) == "back":
+                        settings_open = False
+                        screen_changed = True
                 elif (front_end.screen == "title" and event.type == p.SDL_KEYDOWN
                       and event.key in stage_keys and stage_keys[event.key] < len(levels)):
                     select_room(stage_keys[event.key])
@@ -1772,7 +1780,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                     result = front_end.handle(event)
                     if old_screen != "logo":
                         view.audio.menu(result, selection, front_end.selected)
-                    if result == "quit":
+                    if result == "settings":
+                        settings_open = True
+                        settings_menu.selected = 0
+                    elif result == "quit":
                         running = False
                     elif result == "practice":
                         enter_game(PracticeGame())
@@ -1795,7 +1806,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                     selection = play_menu.selected
                     result = play_menu.handle(event)
                     view.audio.menu(result, selection, play_menu.selected)
-                    if result == "save_title":
+                    if result == "settings":
+                        settings_open = True
+                        settings_menu.selected = 0
+                    elif result == "save_title":
                         if not progress.suspend(game, view.facing):
                             play_menu.save_error = progress.notice
                             continue
@@ -2040,7 +2054,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                 view.audio.enter(game.level.id if front_end.screen == "playing" else None)
             if running and front_end.screen == "playing" and view.audio.pending:
                 view.audio.tick(view.now(), game.state.player, view.play_projection(game).screen)
-            if blueprint_editor is not None:
+            if settings_open:
+                settings_menu.draw(view)
+            elif blueprint_editor is not None:
                 blueprint_editor.draw(view, game)
             elif isinstance(trap_work, TrapLeverView):
                 draw_trap_lever_view(view, game, trap_work,
