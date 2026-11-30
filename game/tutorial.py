@@ -27,99 +27,89 @@ class DeviceLesson:
     target: Pos
 
 
-def device_lessons(level: Level, state: State | None = None) -> tuple[DeviceLesson, ...]:
-    """현재 방의 물건과 장치에서 실제로 할 수 있는 행동을 설명한다."""
-    lessons = []
+def device_lessons(level: Level, state: State | None = None, *, visible=None) -> tuple[DeviceLesson, ...]:
+    """같은 종류는 한 번만 소개하고, 플레이 중에는 보이는 것 중 가까운 장치를 고른다."""
+    lessons = {}
+
+    def order(pos):
+        if visible is None:
+            return pos
+        px, py = state.player
+        return abs(pos[0] - px) + abs(pos[1] - py), pos
+
+    def add(kind, title, instruction, positions):
+        target = min((pos for pos in positions if visible is None or visible(pos)), key=order, default=None)
+        if target is None:
+            return
+        current = lessons.get((kind, title))
+        if current is None or order(target) < order(current.target):
+            lessons[kind, title] = DeviceLesson(kind, title, instruction, target)
+
     items = level.initial_items if state is None else state.items
     for kind, instruction in (
         ("part", "함정 하나를 고치는 데 부품 하나가 필요해요."),
         ("bone", "해골 병사를 만드는 재료예요."),
         ("soldier", "초소에 바로 배치할 수 있는 병사예요."),
     ):
-        target = min((pos for pos, item in items.items() if item == kind), default=None)
-        if target is not None:
-            lessons.append(DeviceLesson(kind, ITEM_NAMES[kind], instruction, target))
+        add(kind, ITEM_NAMES[kind], instruction, (pos for pos, item in items.items() if item == kind))
     if level.traps and level.levers:
         install_hint = ("함정 위에서 E를 눌러요. 시험 발판을 눌러 가시 줄의 움직임을 비교해요."
                         if level.first_person_traps else "부품을 들고 함정 칸에서 설치해요.")
-        lessons.append(DeviceLesson("trap", "함정", install_hint, min(level.traps)))
+        add("trap", "함정", install_hint, level.traps)
         lever_hint = "함정을 모두 설치한 뒤 레버 옆에서\n빈손으로 레버를 당겨요."
         if level.first_person_levers:
             lever_hint = "설치를 마치면 레버 옆에서 E를 눌러요.\n스페이스바로 화살표를 초록 구간에 유지해요."
-        if level.floor_levers:
-            lessons.append(DeviceLesson("trap", "가동 레버", lever_hint, min(level.floor_levers)))
+        add("trap", "가동 레버", lever_hint, level.floor_levers)
+        add("trap", "벽 레버", "벽 앞에서 F를 눌러 레버를 바라보세요.\n함정을 모두 설치하면 E로 잡고 Space로 힘을 조절해요.", level.wall_levers)
     if level.benches and level.posts:
         assembly_hint = ("뼈를 두 번 가져와 조립대 옆에서 각각 E를 눌러요.\n"
                          "두 번째에는 1인칭에서 바로 뼈 조각을 맞춰요."
                          if level.first_person_assembly else
                          "작업대 옆 칸에서 뼈를 한 묶음씩 넣어요.\n"
                          "같은 작업대에 두 묶음을 모으면 병사가 완성돼요.")
-        lessons.extend((
-            DeviceLesson("assembly", "조립대" if level.first_person_assembly else "작업대",
-                         assembly_hint, min(level.benches)),
-            DeviceLesson("assembly", "초소", "병사를 배치하면 이 칸을 지나갈 수 없어요.", min(level.posts)),
-        ))
-    fixed_plate_links = [(gate, control) for gate, control in level.gates.items() if control in level.plates]
-    if fixed_plate_links:
-        gate, plate = min(fixed_plate_links)
-        lessons.extend((
-            DeviceLesson("plate", "발판", "직접 밟거나 물건을 올려 연결문을 열어요.", plate),
-            DeviceLesson("plate", "연결문", "발판이 비면 문이 닫혀요.", gate),
-        ))
-    if level.chutes:
-        inlet, outlet = min(level.chutes.items())
-        lessons.extend((
-            DeviceLesson("chute", "뼈 투입구", "뼈를 넣으면 연결된 배출구로 나와요.", inlet),
-            DeviceLesson("chute", "배출구", "배출구 칸을 비워 두어야 뼈를 보낼 수 있어요.", outlet),
-        ))
+        add("assembly", "조립대" if level.first_person_assembly else "작업대", assembly_hint, level.benches)
+        add("assembly", "초소", "병사를 배치하면 이 칸을 지나갈 수 없어요.", level.posts)
+    for gate, plate in sorted(level.gates.items()):
+        if plate in level.plates:
+            add("plate", "발판", "직접 밟거나 물건을 올려 연결문을 열어요.", [plate])
+            add("plate", "연결문", "발판이 비면 문이 닫혀요.", [gate])
+    add("chute", "뼈 투입구", "뼈를 넣으면 연결된 배출구로 나와요.", level.chutes)
+    add("chute", "배출구", "배출구 칸을 비워 두어야 뼈를 보낼 수 있어요.", level.chutes.values())
     rubble = level.rubble if state is None else state.rubble
-    if rubble:
-        if level.rubble_track:
-            lessons.append(DeviceLesson("beam_switch", "차광 블록", "블록을 밀어 광선을 가려요.\n"
-                                        "빛이 닿는 수신기에 따라 열리는 문이 달라져요.", min(rubble)))
-        else:
-            lessons.append(DeviceLesson("rubble", "잔해", "빈손으로 잔해를 향해 움직이면 한 칸 밀 수 있어요.", min(rubble)))
+    if level.rubble_track:
+        add("beam_switch", "차광 블록", "블록을 밀어 광선을 가려요.\n빛이 닿는 수신기에 따라 열리는 문이 달라져요.", rubble)
+    else:
+        add("rubble", "잔해", "빈손으로 잔해를 향해 움직이면 한 칸 밀 수 있어요.", rubble)
     movable = level.movable_mirrors if state is None else state.movable_mirrors
     mirrors = level.mirrors if state is None else mirror_cells(level, state)
-    fixed = mirrors - movable - level.inspection_mirrors
-    if movable:
-        lessons.append(DeviceLesson("mirror", "이동 거울", "빈손으로 거울을 향해 움직이면 밀 수 있어요.\n"
-                                    "옆 칸에서 거울을 돌려 빛의 방향을 바꿔요.", min(movable)))
-    if fixed:
-        lessons.append(DeviceLesson("fixed_mirror", "고정 거울", "빈손으로 거울 옆 칸에 서서 돌려요.\n"
-                                    "빛은 거울의 화살표 방향으로 나가요.", min(fixed)))
-    if level.receivers:
-        lessons.append(DeviceLesson("receiver", "빛 수신기", "빛이 수신기에 닿는 동안 연결문이 열려요.", min(level.receivers)))
-    worker_doors = [gate for gate, station in level.gates.items()
-                    if station in level.replay_workers]
-    if worker_doors:
-        lessons.append(DeviceLesson("worker_door", "인부 전용 문",
-                                    "지정된 인부가 발판을 밟고 있으면 계속 열려요.\n인부가 떠나면 문이 닫혀요.", min(worker_doors)))
-    if level.echo_links:
-        station = min(level.echo_links)
-        workers = level.replay_workers if state is None else state.replay_workers
+    add("mirror", "이동 거울", "빈손으로 거울을 향해 움직이면 밀 수 있어요.\n옆 칸에서 거울을 돌려 빛의 방향을 바꿔요.", movable)
+    add("fixed_mirror", "고정 거울", "빈손으로 거울 옆 칸에 서서 돌려요.\n빛은 거울의 화살표 방향으로 나가요.",
+        mirrors - movable - level.inspection_mirrors)
+    add("inspection_mirror", "고정 거울 점검", "이 칸 옆에서 F를 눌러 거울을 바라보세요.\n빈손으로 E를 눌러 빛의 방향을 바꿔요.", level.inspection_mirrors)
+    add("receiver", "빛 수신기", "빛이 수신기에 닿는 동안 연결문이 열려요.", level.receivers)
+    add("worker_door", "인부 전용 문", "지정된 인부가 발판을 밟고 있으면 계속 열려요.\n인부가 떠나면 문이 닫혀요.",
+        (gate for gate, station in level.gates.items() if station in level.replay_workers))
+    workers = level.replay_workers if state is None else state.replay_workers
+    for station, (seals, steps) in sorted(level.echo_links.items()):
         has_worker = station in workers
-        seals, steps = level.echo_links[station]
         recording = (f"발판을 밟은 뒤 {steps}칸 움직이면 이동 방향이 기록돼요.\n"
                      "발판에서 R로 기록을 지우고 E로 다시 시작해요." if has_worker
                      else f"빈손으로 발판에서 기록을 시작해요.\n그다음 {steps}칸 움직여요.")
-        lessons.append(DeviceLesson("helper", "기록 발판", recording, station))
+        add("helper", "기록 발판", recording, [station])
         if has_worker:
-            lessons.append(DeviceLesson("helper", "해골 인부", "기록이 끝난 뒤 수리공이 행동할 때마다\n"
-                                        "인부도 기록한 방향으로 한 칸씩 움직여요.", workers[station]))
-        seal = min(seals.values())
-        title = "무게 발판" if seal in level.plates else "기록 문양"
+            add("helper", "해골 인부", "기록이 끝난 뒤 수리공이 행동할 때마다\n인부도 기록한 방향으로 한 칸씩 움직여요.", [workers[station]])
         actor = "인부가" if has_worker else "분신이"
         effect = (f"{actor} 이 칸을 밟으면 연결문이 열려요.\n바로 다음 걸음에 문을 건너세요." if station in level.timed_echoes
                   else f"{actor} 이 칸을 밟고 있는 동안 연결문이 열려요.")
-        lessons.append(DeviceLesson("helper", title, effect, seal))
-    winches = level.jobs - level.echo_links.keys()
-    if winches:
-        lessons.append(DeviceLesson("winch", "작업 윈치", "병사를 들고 윈치 옆에서 배치해요.\n"
-                                    "배치한 인부가 연결문을 열어 둬요.", min(winches)))
+        for seal in seals.values():
+            add("helper", "무게 발판" if seal in level.plates else "기록 문양", effect, [seal])
+    add("winch", "작업 윈치", "병사를 들고 윈치 옆에서 배치해요.\n배치한 인부가 연결문을 열어 둬요.", level.jobs - level.echo_links.keys())
     if level.paint_plates:
-        lessons.append(routing_lesson(level))
-    return tuple(lessons)
+        wiring = routing_lesson(level)
+        add(wiring.kind, wiring.title, wiring.instruction, level.paint_plates)
+    if visible is None:
+        return tuple(lessons.values())
+    return tuple(sorted(lessons.values(), key=lambda lesson: order(lesson.target)))
 
 
 def routing_lesson(level: Level) -> DeviceLesson:

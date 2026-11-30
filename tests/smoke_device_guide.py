@@ -138,7 +138,8 @@ def input_checks(levels):
             assert games[-1].level.id == stage
             assert games[-1].state.moves == 0 and not games[-1].history
             if mode == "device":
-                assert tuple(menus[-1].pages) == device_lessons(games[-1].level)
+                game = games[-1]
+                assert menus[-1].pages == device_lessons(game.level, game.state, visible=lambda pos: True)
         original_update()
 
     with patch.object(view, "Game", ObservedGame), patch.object(view, "PlayMenu", ObservedMenu), \

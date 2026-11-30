@@ -186,6 +186,8 @@ class BlueprintGuideTests(unittest.TestCase):
         menu = PlayMenu()
         game = Game(blueprint_rooms(load_levels())[-1])
         display = Mock()
+        display.work_section.return_value = None
+        display.play_projection.return_value.screen.return_value = (800, 480)
         menu.offer(game)
         menu.open(display)
         button = next(button for button in menu.buttons if button.action == "blueprint_guide")

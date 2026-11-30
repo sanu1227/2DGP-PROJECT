@@ -4,7 +4,7 @@ import pico2d.pico2d as p
 
 from game.blueprint_guide import draw_blueprint_guide
 from game.front_end import Button, bevel
-from game.layout import WIDTH, HEIGHT
+from game.layout import BOARD_BOTTOM, BOARD_TOP, WIDTH, HEIGHT
 from game.logo_mode import fade_to_black
 from game.tutorial import device_lessons
 from game.device_guide import target_region, card_bounds, draw_lesson, draw_guide_buttons
@@ -62,7 +62,16 @@ class PlayMenu:
         self.save_error = ""
         self.mode, self.selected = "pause", 0
         if self.room is not None:
-            self.lessons = device_lessons(self.room.level, self.room.state)
+            section = view.work_section(self.room)
+            board = view.play_projection(self.room)
+
+            def visible(pos):
+                if section and pos not in section.floor:
+                    return False
+                x, y = board.screen(pos)
+                return 0 <= x < WIDTH and BOARD_BOTTOM < y < BOARD_TOP
+
+            self.lessons = device_lessons(self.room.level, self.room.state, visible=visible)
         view.pause()
         view.mouse_position = None
 
@@ -214,7 +223,7 @@ class PlayMenu:
         if self.mode == "device":
             lesson = self.pages[self.page_index]
             lines = lesson.instruction.splitlines()
-            self.guide_region = target_region(view, game.level, lesson.target)
+            self.guide_region = target_region(view, game, lesson.target)
             self.guide_card = card_bounds(view, self.guide_region, lines)
             draw_lesson(view, lesson.title, lines, self.guide_region, self.guide_card, self.page_index, len(self.pages))
             draw_guide_buttons(view, self.buttons, self.selected)

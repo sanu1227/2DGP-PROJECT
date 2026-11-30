@@ -23,8 +23,8 @@ CARD_HEIGHT, CARD_GAP = 128, 34
 INSTRUCTION_SPACING = 27
 
 
-def target_region(view, level, pos):
-    projection = view.projection(level)
+def target_region(view, game, pos):
+    projection = view.play_projection(game)
     x, y = projection.screen(pos)
     bounds = [(x - projection.half_width, y - projection.half_height,
                x + projection.half_width, y + projection.half_height)]
