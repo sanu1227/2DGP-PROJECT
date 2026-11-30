@@ -1727,9 +1727,10 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
             return False
 
         wasd = {p.SDLK_w: "up", p.SDLK_s: "down", p.SDLK_a: "left", p.SDLK_d: "right"}
-        held_wasd = {}
+        held_moves = {}
+        movement = {**wasd, p.SDLK_UP: "up", p.SDLK_DOWN: "down", p.SDLK_LEFT: "left", p.SDLK_RIGHT: "right"}
         actions = {
-            **wasd, p.SDLK_UP: "up", p.SDLK_DOWN: "down", p.SDLK_LEFT: "left", p.SDLK_RIGHT: "right",
+            **movement,
             p.SDLK_e: "interact", p.SDLK_SPACE: "interact",
         }
         stage_keys = {
@@ -1898,7 +1899,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                         blueprint_editor.begin_close(result)
                         screen_changed = True
                 elif event.type == p.SDL_KEYDOWN and event.key == p.SDLK_r:
-                    held_wasd.clear()
+                    held_moves.clear()
                     start_reset()
                 elif trap_work is not None:
                     wall_lever_work = isinstance(trap_work, TrapLeverView) and trap_work.target in game.level.wall_levers
@@ -2043,7 +2044,7 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                         screen_changed = True
                     elif event.key == p.SDLK_BACKSPACE:
                         if game.level.id != PRACTICE_ID and not game.state.cleared and game.undo():
-                            held_wasd.clear()
+                            held_moves.clear()
                             facing = view.facing
                             view.reset_player()
                             view.facing = facing
@@ -2068,9 +2069,9 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                         if action == "interact" and (target := game.workbench_target()):
                             screen_changed = enter_workbench(target)
                             continue
-                        if event.key in wasd:
-                            held_wasd.pop(event.key, None)
-                            held_wasd[event.key] = action
+                        if event.key in movement:
+                            held_moves.pop(event.key, None)
+                            held_moves[event.key] = action
                         if view.apply_board_action(game, action):
                             if isinstance(game, PracticeGame) and action in DIRECTIONS:
                                 game.movement_keys = 1 if event.key in wasd else 0
@@ -2089,16 +2090,16 @@ def run(levels, index=0, smoke_frames=None, *, show_title=True, progress=None, d
                            and not play_menu.active and not game.state.cleared and not game.failed
                            and all(mode is None for mode in (blueprint_editor, inspection_look, workbench, trap_work)))
             if not board_input:
-                held_wasd.clear()
+                held_moves.clear()
                 view.queued_push = None
             elif view.queued_push is not None:
                 screen_changed = view.flush_push(game) and game.state.cleared
-            elif held_wasd:
+            elif held_moves:
                 keyboard = p.SDL_GetKeyboardState(None)
-                held_wasd = {key: direction for key, direction in held_wasd.items()
+                held_moves = {key: direction for key, direction in held_moves.items()
                              if keyboard[p.SDL_GetScancodeFromKey(key)]}
-                if held_wasd:
-                    direction = next(reversed(held_wasd.values()))
+                if held_moves:
+                    direction = next(reversed(held_moves.values()))
                     screen_changed = view.repeat_board_move(game, direction) and game.state.cleared
             if (running and not screen_changed and trap_work is None and inspection_look is not None
                     and inspection_look.pending_confirm and not inspection_look.turning):

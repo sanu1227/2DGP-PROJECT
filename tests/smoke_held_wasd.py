@@ -32,7 +32,7 @@ def main():
                   empty, empty, empty, empty, {}, rubble=frozenset({(4, 1)}),
                   mirrors=frozenset({(5, 2)}), movable_mirrors=frozenset({(5, 2)}))
     down, up = p.SDL_KEYDOWN, p.SDL_KEYUP
-    d, s, w, escape = p.SDLK_d, p.SDLK_s, p.SDLK_w, p.SDLK_ESCAPE
+    d, s, w, escape = p.SDLK_RIGHT, p.SDLK_s, p.SDLK_UP, p.SDLK_ESCAPE
     steps = deque([
         (1.00, ((down, d),), (2, 1), (4, 1), (5, 2)),
         (1.20, (), (2, 1), (4, 1), (5, 2)),
